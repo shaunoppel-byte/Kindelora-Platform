@@ -7,6 +7,7 @@ import {persistLivePendingOrder} from './payfast-live-order-persistence.js';
 import {buildPayFastLiveRedirect} from './payfast-live-redirect.js';
 import {verifyLivePlusD1Schema} from './payfast-live-d1-schema-preflight.js';
 import {verifyPlusEntitlement} from './plus-entitlement.js';
+import {findLivePendingCheckout} from './payfast-live-pending-resume.js';
 const deny=(status,reason)=>reply({ok:false,reason,checkoutReady:false},status);
 export async function onRequestPost({request,env}={}){
  if(!request||!ready(env)||env.PAYFAST_LIVE_CHECKOUT_ENABLED!=='true'||
@@ -30,7 +31,13 @@ export async function onRequestPost({request,env}={}){
   typeof env.PAYFAST_LIVE_ALLOWED_CIDRS!=='string'||!env.PAYFAST_LIVE_ALLOWED_CIDRS.trim())return deny(503,'merchant_unavailable');
  const schema=await verifyLivePlusD1Schema({db:env.DB,requireRecurring:true});
  if(!schema.ready)return deny(503,'live_schema_unavailable');
- const nowMs=Date.now(),reference='kin_'+random(),fxReference='fx_'+random();
+ const nowMs=Date.now();
+ const pending=await findLivePendingCheckout({db:env.DB,memberId:user.id,nowMs});
+ // Fail closed: do not reissue a potentially payable form until provider-side
+ // duplicate payment behaviour has been verified.
+ if(pending.ok)return deny(409,'checkout_already_pending_or_active');
+ if(pending.reason!=='no_pending')return deny(503,'pending_verification_unavailable');
+ const reference='kin_'+random(),fxReference='fx_'+random();
  // Reuse the strict trusted HTTPS FX provider adapter; convert only its
  // validated sandbox marker to the live quote contract, never browser-supplied FX.
  const fx=await issueTrustedSandboxFxQuote({plan:data.plan,nowMs,reference:fxReference,fxEndpoint:env.PAYFAST_LIVE_FX_ENDPOINT ?? 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=ZAR'});
