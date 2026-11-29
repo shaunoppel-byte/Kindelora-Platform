@@ -23,7 +23,7 @@ style.textContent=`
 `;
 document.head.appendChild(style);
 let current=null;
-function stop(){if('speechSynthesis' in window)window.speechSynthesis.cancel();if(current){current.button.textContent='▶ Listen';current.button.setAttribute('aria-pressed','false');current=null;}}
+function stop(){const previous=current;current=null;if(previous){clearTimeout(previous.timer);previous.button.textContent='▶ Listen';previous.button.setAttribute('aria-pressed','false');}if('speechSynthesis' in window)window.speechSynthesis.cancel();}
 cards.forEach((card)=>{
 const title=card.querySelector('h3')?.textContent.trim()||'An affirmation';
 const quote=card.querySelector('.affirmation-quote')?.textContent.trim().replace(/^[“"]|[”"]$/g,'')||'';
@@ -35,12 +35,17 @@ const listen=document.createElement('button');listen.type='button';listen.textCo
 listen.addEventListener('click',()=>{
  if(current?.button===listen){stop();status.textContent='Audio stopped.';return;}
  stop();
- if(!('speechSynthesis' in window)){status.textContent='Audio is not supported in this browser.';return;}
+ if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){status.textContent='Audio is not supported in this browser.';return;}
  const utterance=new SpeechSynthesisUtterance(quote);utterance.lang='en';utterance.rate=.9;
- utterance.onend=()=>{if(current?.button===listen){current=null;listen.textContent='▶ Listen';listen.setAttribute('aria-pressed','false');}};
- utterance.onerror=()=>{if(current?.button===listen){current=null;listen.textContent='▶ Listen';listen.setAttribute('aria-pressed','false');status.textContent='Audio unavailable. Please read the affirmation instead.';}};
- current={button:listen};listen.textContent='■ Stop';listen.setAttribute('aria-pressed','true');status.textContent='Reading aloud using your device voice.';
- window.speechSynthesis.speak(utterance);
+ const attempt={button:listen,timer:null};
+ const fail=()=>{if(current!==attempt)return;stop();status.textContent='Audio could not start or play. Check your device voice settings and try again.';};
+ utterance.onstart=()=>{if(current!==attempt)return;clearTimeout(attempt.timer);status.textContent='Reading aloud using your device voice.';};
+ utterance.onend=()=>{if(current!==attempt)return;stop();status.textContent='Finished reading.';};
+ utterance.onerror=fail;
+ current=attempt;listen.textContent='■ Stop';listen.setAttribute('aria-pressed','true');status.textContent='Starting audio…';
+ attempt.timer=setTimeout(fail,8000);
+ try{window.speechSynthesis.speak(utterance);}catch{fail();}
+
 });
 const share=document.createElement('button');share.type='button';share.textContent='↗ Share';share.setAttribute('aria-label','Share '+title);
 share.addEventListener('click',async()=>{
