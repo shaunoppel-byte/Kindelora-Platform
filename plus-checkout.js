@@ -25,17 +25,17 @@
    if(result?.ok!==true||result.checkoutReady!==true||redirect?.action!=='https://www.payfast.co.za/eng/process'||redirect?.method!=='POST'||!redirect.fields||typeof redirect.fields!=='object'||Array.isArray(redirect.fields))throw Error('Invalid payment handoff');
    const allowed=new Set(['merchant_id','merchant_key','return_url','cancel_url','notify_url','m_payment_id','amount','item_name','subscription_type','frequency','cycles','recurring_amount','signature']);
    if(Object.keys(redirect.fields).some(k=>!allowed.has(k))||!['merchant_id','merchant_key','m_payment_id','amount','signature'].every(k=>typeof redirect.fields[k]==='string'&&redirect.fields[k].length>0))throw Error('Invalid payment fields');
-   const form=document.createElement('form');form.method='POST';form.action=redirect.action;form.style.display='none';
+   const form=document.createElement('form');form.method='POST';form.action=redirect.action;form.setAttribute('aria-label','Secure PayFast handover');
    for(const [key,value] of Object.entries(redirect.fields)){if(typeof value!=='string')throw Error('Invalid payment field');const input=document.createElement('input');input.type='hidden';input.name=key;input.value=value;form.appendChild(input);}
-   document.body.appendChild(form);handoffPending=true;message('Redirecting to PayFast for final payment review…');
-   const retry=document.createElement('button');retry.type='button';retry.className='primary';retry.textContent='Retry existing PayFast handover';retry.hidden=true;submit.after(retry);
+   submit.after(form);handoffPending=true;message('Your checkout is prepared. Select Continue to PayFast below to review your payment.');
+   const proceed=document.createElement('button');proceed.type='submit';proceed.className='primary';proceed.textContent='Continue to PayFast';form.appendChild(proceed);
    document.addEventListener('securitypolicyviolation',event=>{
     if(event.effectiveDirective==='form-action'||event.violatedDirective==='form-action'){
-     retry.hidden=false;message('Browser security policy blocked the payment handover. Please check My KINDELORA before attempting another checkout.');
+     message('Browser security policy blocked the payment handover. Please check My KINDELORA before attempting another checkout.');
     }
    });
-   const send=()=>{retry.hidden=true;message('Redirecting to PayFast for final payment review…');setTimeout(()=>{retry.hidden=false;message('PayFast has not opened yet. Retry the existing checkout handover, or check My KINDELORA before starting another checkout.');},12000);try{HTMLFormElement.prototype.submit.call(form);}catch{retry.hidden=false;message('Unable to open PayFast. Retry the existing checkout handover.');}};
-   retry.addEventListener('click',send);send();return;
+   form.addEventListener('submit',()=>{proceed.disabled=true;message('Opening PayFast for final payment review…');setTimeout(()=>{message('PayFast has not opened yet. Check My KINDELORA before starting another checkout.');},12000);},{once:true});
+   return;
   }catch{message('Secure checkout could not be prepared. No payment has been taken. Please try again.');}
   finally{if(!handoffPending){busy=false;submit.disabled=!checkoutEnabled;}}
  });
