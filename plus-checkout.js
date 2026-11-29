@@ -29,6 +29,11 @@
    for(const [key,value] of Object.entries(redirect.fields)){if(typeof value!=='string')throw Error('Invalid payment field');const input=document.createElement('input');input.type='hidden';input.name=key;input.value=value;form.appendChild(input);}
    document.body.appendChild(form);handoffPending=true;message('Redirecting to PayFast for final payment review…');
    const retry=document.createElement('button');retry.type='button';retry.className='primary';retry.textContent='Retry existing PayFast handover';retry.hidden=true;submit.after(retry);
+   document.addEventListener('securitypolicyviolation',event=>{
+    if(event.effectiveDirective==='form-action'||event.violatedDirective==='form-action'){
+     retry.hidden=false;message('Browser security policy blocked the payment handover. Please check My KINDELORA before attempting another checkout.');
+    }
+   });
    const send=()=>{retry.hidden=true;message('Redirecting to PayFast for final payment review…');setTimeout(()=>{retry.hidden=false;message('PayFast has not opened yet. Retry the existing checkout handover, or check My KINDELORA before starting another checkout.');},12000);try{HTMLFormElement.prototype.submit.call(form);}catch{retry.hidden=false;message('Unable to open PayFast. Retry the existing checkout handover.');}};
    retry.addEventListener('click',send);send();return;
   }catch{message('Secure checkout could not be prepared. No payment has been taken. Please try again.');}
