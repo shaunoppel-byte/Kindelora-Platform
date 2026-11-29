@@ -1,5 +1,11 @@
 name: Wellbeing unit tests
 on:
+  push:
+    branches:
+      - 'feature/1023-wellbeing-foundation'
+    paths:
+      - 'wellbeing/**'
+      - '.github/workflows/wellbeing-tests.yml'
   pull_request:
     paths:
       - 'wellbeing/**'
