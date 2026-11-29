@@ -201,8 +201,8 @@ body{background:radial-gradient(ellipse 75% 22% at 50% 45%,#3d1649 0%,transparen
     audio.addEventListener('playing',function(){status.textContent='Narration playing.'});
     audio.addEventListener('ended',function(){status.textContent='Narration complete.'});
     audio.addEventListener('loadedmetadata',function(){status.textContent='Joanna recording loaded. Tap Play to listen.'});
-    audio.addEventListener('stalled',function(){status.textContent='Audio download stalled. This external recording needs first-party hosting.'});
-    audio.addEventListener('error',function(){status.textContent='Joanna recording unavailable (audio source failed). Please do not rely on this player until the MP3 is hosted on KINDELORA.'});
+    audio.addEventListener('stalled',function(){status.textContent='Audio playback has stalled. Please check your connection and retry.'});
+    audio.addEventListener('error',function(){status.textContent='Narration is temporarily unavailable. Please retry or sign in again if your session has expired.'});
   }
   var copy=document.getElementById('copy');
   if(copy)copy.addEventListener('click',function(){navigator.clipboard.writeText(link).then(function(){status.textContent='Message link copied.'}).catch(function(){status.textContent='Copy this page address to share.'})});
