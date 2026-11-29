@@ -35,7 +35,7 @@ export async function onRequestPost({request,env}={}){
  const pending=await findLivePendingCheckout({db:env.DB,memberId:user.id,nowMs});
  // Fail closed: do not reissue a potentially payable form until provider-side
  // duplicate payment behaviour has been verified.
- if(pending.ok)return deny(409,'checkout_already_pending_or_active');
+ if(pending.ok)return reply({ok:false,reason:'checkout_already_pending_or_active',checkoutReady:false,pendingCheckout:true,retryAfterSeconds:Math.max(1,Math.ceil((pending.order.quoteExpiresAtMs-nowMs)/1000))},409);
  if(pending.reason!=='no_pending')return deny(503,'pending_verification_unavailable');
  const reference='kin_'+random(),fxReference='fx_'+random();
  // Reuse the strict trusted HTTPS FX provider adapter; convert only its
