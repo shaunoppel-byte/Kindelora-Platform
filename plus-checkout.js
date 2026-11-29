@@ -4,7 +4,7 @@
  const buttons={monthly:document.getElementById('monthly'),annual:document.getElementById('annual')};
  const submit=document.getElementById('checkout-submit'),status=document.getElementById('checkout-status');
  let checkoutEnabled=false,signInRequired=false;
- let selected='monthly',busy=false;
+ let selected='monthly',busy=false,handoffPending=false;
  function choose(id){if(busy||!Object.hasOwn(plans,id))return;selected=id;for(const link of document.querySelectorAll('a[href^="/plus-account.html"]'))link.href='/plus-account.html?checkoutPlan='+id;for(const [key,button] of Object.entries(buttons))button.setAttribute('aria-pressed',String(key===id));const p=plans[id];for(const [field,value] of Object.entries({'summary-plan':p.name,'summary-price':p.price,'summary-term':p.term,'summary-total':p.price}))document.getElementById(field).textContent=value;}
  for(const [id,button] of Object.entries(buttons))button.addEventListener('click',()=>choose(id));
  function message(value){status.textContent=value;}
@@ -27,9 +27,12 @@
    if(Object.keys(redirect.fields).some(k=>!allowed.has(k))||!['merchant_id','merchant_key','m_payment_id','amount','signature'].every(k=>typeof redirect.fields[k]==='string'&&redirect.fields[k].length>0))throw Error('Invalid payment fields');
    const form=document.createElement('form');form.method='POST';form.action=redirect.action;form.style.display='none';
    for(const [key,value] of Object.entries(redirect.fields)){if(typeof value!=='string')throw Error('Invalid payment field');const input=document.createElement('input');input.type='hidden';input.name=key;input.value=value;form.appendChild(input);}
-   document.body.appendChild(form);message('Redirecting to PayFast for final payment review…');form.submit();return;
+   document.body.appendChild(form);handoffPending=true;message('Redirecting to PayFast for final payment review…');
+   const retry=document.createElement('button');retry.type='button';retry.className='primary';retry.textContent='Retry existing PayFast handover';retry.hidden=true;submit.after(retry);
+   const send=()=>{retry.hidden=true;message('Redirecting to PayFast for final payment review…');setTimeout(()=>{retry.hidden=false;message('PayFast has not opened yet. Retry the existing checkout handover, or check My KINDELORA before starting another checkout.');},12000);try{HTMLFormElement.prototype.submit.call(form);}catch{retry.hidden=false;message('Unable to open PayFast. Retry the existing checkout handover.');}};
+   retry.addEventListener('click',send);send();return;
   }catch{message('Secure checkout could not be prepared. No payment has been taken. Please try again.');}
-  finally{busy=false;submit.disabled=!checkoutEnabled;}
+  finally{if(!handoffPending){busy=false;submit.disabled=!checkoutEnabled;}}
  });
  choose(new URLSearchParams(location.search).get('plan')==='annual'?'annual':'monthly');
 })();
