@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KINDELORA | Session library preview</title><style>*{box-sizing:border-box}body{margin:0;background:#f7f3f8;color:#392d46;font:16px system-ui}main{max-width:900px;margin:auto;padding:24px}h1,h2{font-family:Georgia;font-weight:normal}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}a{color:#49335f}article{background:white;border-radius:16px;padding:20px}article a{display:inline-block;padding:12px 0}a:focus-visible{outline:3px solid #49335f}small{color:#65576f}</style><main><a href="./hub-preview.html">My Wellbeing</a><h1>Find your moment</h1><p>Internal development library · Draft sessions only. Not approved for publication.</p><div id="library"></div></main><script type="module">
+import {previewSessions} from './session-library.mjs';
+const root=document.querySelector('#library');
+for(const product of ['breathe','sleep','reset']){
+ const heading=document.createElement('h2');heading.textContent=product.toUpperCase();root.append(heading);
+ const grid=document.createElement('section');root.append(grid);
+ for(const session of previewSessions(product)){
+  const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('small'),link=document.createElement('a');
+  title.textContent=session.title;meta.textContent=session.minutes+' minutes · SEREN · Draft';
+  link.href=(product==='breathe'?'./preview.html':'./rest-preview.html')+'?session='+encodeURIComponent(session.id);
+  link.textContent='Open session preview';link.setAttribute('aria-label','Open '+session.title+' preview');
+  card.append(title,meta,document.createElement('br'),link);grid.append(card);
+ }
+}
+</script></html>
