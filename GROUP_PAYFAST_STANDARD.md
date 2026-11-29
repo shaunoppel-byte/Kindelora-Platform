@@ -1,0 +1,14 @@
+# Mandatory group PayFast payment integration standard
+Founder directive: 29 November 2026. Applies to all current and future Oppel Enterprises Group businesses, websites and installed apps.
+## Verified baseline
+KINDELORA PR #1018 native customer POST, #1019 checkout-only CSP correction, #1020 pending-order recovery UX. Production #1019 merge 60e46bf; monthly and annual hosted payment review and cancellation return verified 29 November. Actual live settlement, ITN, entitlement, renewal and finance synchronization remain separate verification gates.
+## Implementation requirements
+- Reuse the verified hosted-form signature (server-only), native customer POST to https://www.payfast.co.za/eng/process, and exact allowlisted redirect https://payment.payfast.io. Keep the original CSP directives and scope any form-action amendment to checkout only. Sandbox is isolated. Never wildcard or disable CSP.
+- Website and installed app share checkout behavior; no service worker interception of payment POST or cross-origin requests. Version assets, retain no-store checkout, verify deployed headers and real mobile/device navigation.
+- Server authenticates the customer, validates own brand/order/approved price, trusted FX and applicable tax status; stores immutable order/quote and verifies duplicate and entitlement gates before returning signed form. Use brand-specific return, cancel and authenticated ITN verification. Keep passphrase in server secrets, never browser or commits. Do not copy KINDELORA customer IDs, prices, order data, credentials, database or callback URLs.
+- Recurring only where product and merchant approval require it; service invoices and one-off purchases are not subscriptions. Verify signed notifications, reconciliation, refunds/cancellation, late settlement, idempotency and finance reporting. Browser return or quote expiration alone is not authoritative cancellation.
+- Do not enable payment routes or live charging before authentication, ledger, provider verification, business pricing and release gates pass. Never make a real test charge without approval. Zero additional infrastructure cost.
+## Release evidence required per business
+Record exact PR and CI, actual production deployment, both website and app navigation to hosted PayFast for applicable plans, recurring details where applicable, cancellation, payment/ITN/activation and finance evidence. Label each unverified step. No declaration of readiness from shared code alone.
+## Port status
+The generic handover component is a reusable implementation, not a live checkout route. Server signature helper is ported where a server integration is planned. Integrate with each business's actual backend, checkout and CSP before activation. KINDELORA remains the production reference, not a cross-brand payment proxy.
