@@ -29,3 +29,26 @@
  }
  refresh.addEventListener('click',load);load();
 })();
+
+/* Verified registration metrics: independent of receipts and traffic. */
+(()=>{'use strict';
+ const table=document.getElementById('overview-rows')?.closest('table');
+ if(!table)return;
+ const section=document.createElement('section');section.setAttribute('aria-label','Verified KINDELORA registrations');
+ const heading=document.createElement('h3');heading.textContent='KINDELORA · Verified active registrations';
+ const status=document.createElement('p');status.setAttribute('role','status');
+ const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Refresh registrations';
+ section.append(heading,status,refresh);table.before(section);
+ async function load(){
+  refresh.disabled=true;status.textContent='Checking verified registrations…';
+  try{
+   const response=await fetch('/api/member/executive-registrations',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+   if(!response.ok)throw Error('Unavailable');
+   const d=await response.json();
+   if(d.ok!==true||d.source!=='verified_member_registrations'||d.brand!=='KIN'||d.period!=='month_to_date_utc'||!Number.isSafeInteger(d.verifiedCount)||d.verifiedCount<0||typeof d.asOf!=='string'||!Number.isFinite(Date.parse(d.asOf))||d.from!==d.asOf.slice(0,7)+'-01T00:00:00.000Z')throw Error('Invalid source');
+   status.textContent=d.verifiedCount.toLocaleString('en-ZA')+' verified, non-disabled registrations · Month to date (UTC) · Refreshed '+new Date(d.asOf).toISOString();
+  }catch{status.textContent='Verified registrations unavailable — source or owner session not available. Last attempted '+new Date().toISOString();}
+  finally{refresh.disabled=false;}
+ }
+ refresh.addEventListener('click',load);load();
+})();
