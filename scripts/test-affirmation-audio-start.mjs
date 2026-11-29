@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+function element(textContent=''){return {textContent,children:[],events:{},setAttribute(k,v){this[k]=v},addEventListener(k,fn){this.events[k]=fn},append(...nodes){this.children.push(...nodes)},appendChild(node){this.children.push(node)}}}
+const details=element(),title=element('Hope'),quote=element('I can begin again.');
+const card={querySelector:s=>({'h3':title,'.affirmation-quote':quote,'.details':details}[s]||null)};
+const section={querySelectorAll:()=>[card],querySelector:()=>null};
+const document={getElementById:()=>section,createElement:()=>element(),head:element(),body:element(),addEventListener(){}};
+let utterance,timer;
+const speechSynthesis={cancel(){},speak(u){utterance=u}};
+class SpeechSynthesisUtterance{constructor(text){this.text=text}}
+const window={speechSynthesis,SpeechSynthesisUtterance,addEventListener(){}};
+runInNewContext(readFileSync('affirmation-card-actions.js','utf8'),{document,window,SpeechSynthesisUtterance,setTimeout:fn=>{timer=fn;return 1},clearTimeout(){}});
+const listen=details.children[0].children[0],status=details.children[1];
+listen.events.click();
+assert.match(status.textContent,/Starting audio/);
+const old=utterance;
+timer();
+assert.match(status.textContent,/could not start/);
+assert.equal(listen['aria-pressed'],'false');
+listen.events.click();
+old.onstart();
+assert.match(status.textContent,/Starting audio/);
+utterance.onstart();
+assert.match(status.textContent,/Reading aloud/);
+utterance.onend();
+assert.equal(listen['aria-pressed'],'false');
+assert.match(status.textContent,/Finished reading/);
+listen.events.click();
+utterance.onerror();
+assert.match(status.textContent,/could not start/);
+console.log('Homepage narration lifecycle regression passed');
