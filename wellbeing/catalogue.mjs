@@ -1,0 +1,9 @@
+// Editorial drafts only; never expose as published until review and audio rights are verified.
+const groups = {
+ breathe: [['A Moment of Calm',2],['Morning Balance',5],['Quiet the Mind',5],['Before the Big Moment',5],['Gentle Grounding',7],['Let Go of the Day',10],['Release and Restore',10],['Kindness for Yourself',10],['Evening Balance',5],['Sunday Sanctuary',15]],
+ sleep: [['Let the Day Go',5],['Quiet Evening',10],['Moonlit Lake',15],['Gentle Body Scan',10],['Rainy Window',15],['Forest at Dusk',15],['Ocean at Night',15],['Soft Shoulders',5],['Evening Gratitude',5],['A Peaceful Garden',10],['Starlight Story',15],['Rest Without Pressure',10],['Nighttime Grounding',5],['Quiet Harbour',15],['Goodnight Ritual',10]],
+ reset: [['Between Meetings',2],['After a Difficult Day',5],['Before an Interview',5],['A Moment for Yourself',2],['Desk Break',5],['Ground Through the Senses',5],['Unwind Your Shoulders',5],['When Plans Change',5],['A Kind Inner Voice',7],['Find Your Focus',5],['After a Disagreement',7],['Step Outside',5],['Let Thoughts Pass',10],['Start Again',5],['Weekend Reset',10]]
+};
+export const catalogue = Object.freeze(Object.entries(groups).flatMap(([product,entries])=>entries.map(([title,minutes],i)=>Object.freeze({id:product+'-'+String(i+1).padStart(2,'0'),product,title,minutes,guide:'SEREN',status:'draft',audio:null,reviewed:false,rightsVerified:false}))));
+export function publishedSessions(product){return catalogue.filter(s=>s.product===product&&s.status==='published'&&s.reviewed&&s.rightsVerified&&s.audio);}
+export const seren = Object.freeze({disclosure:'SEREN is an AI wellbeing guide, not a healthcare professional.',intro:'Welcome. Take this moment at your own pace. You can stop whenever you wish.',outro:'Thank you for making time for yourself. Return to your natural rhythm.',safety:'If an exercise feels uncomfortable, stop. Seek professional support when needed.'});
