@@ -1,0 +1,16 @@
+import {createNarrationTimeline} from './narration-timeline.mjs';
+// Shared browser/PWA client; never imports public draft content.
+export async function loadPrivateSession(id,{fetcher=globalThis.fetch,signal}={}){
+ if(!/^(?:breathe-(?:0[1-9]|10)|(?:sleep|reset)-(?:0[1-9]|1[0-5]))$/.test(id))throw new Error('invalid_session');
+ const options={credentials:'same-origin',cache:'no-store',redirect:'error',signal};
+ const gate=await fetcher('/api/wellbeing/access',options);
+ if(!gate.ok)throw new Error('access_unavailable');
+ const decision=await gate.json();
+ if(decision.entitled!==true||decision.available!==true)throw new Error('access_unavailable');
+ const response=await fetcher('/api/wellbeing/session?id='+encodeURIComponent(id),options);
+ if(!response.ok)throw new Error('session_unavailable');
+ const payload=await response.json(),s=payload.session;
+ if(payload.ok!==true||s?.id!==id||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0||!Array.isArray(s.cues)||!s.cues.length)throw new Error('invalid_payload');
+ createNarrationTimeline(s);
+ return {session:s,audioUrl:'/api/wellbeing/audio?id='+encodeURIComponent(id)};
+}
