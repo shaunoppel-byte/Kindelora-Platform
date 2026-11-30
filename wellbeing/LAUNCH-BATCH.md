@@ -1,6 +1,6 @@
 # Initial Wellbeing launch batch
 
-Proposed launch target 5–6 December 2026, conditional on release gates. Nine existing draft sessions, 54 minutes total. No public release approval implied.
+Proposed launch target 5–6 December 2026, conditional on release gates. Nine existing draft sessions, 41 minutes total. No public release approval implied.
 
 | ID | Title | Minutes |
 |---|---|---:|
@@ -8,11 +8,11 @@ Proposed launch target 5–6 December 2026, conditional on release gates. Nine e
 | breathe-02 | Morning Balance | 5 |
 | breathe-03 | Quiet the Mind | 5 |
 | sleep-01 | Let the Day Go | 5 |
-| sleep-02 | Quiet Evening | 10 |
-| sleep-03 | Moonlit Lake | 15 |
+| sleep-08 | Soft Shoulders | 5 |
+| sleep-12 | Rest Without Pressure | 10 |
 | reset-01 | Between Meetings | 2 |
-| reset-02 | After a Difficult Day | 5 |
-| reset-03 | Before an Interview | 5 |
+| reset-04 | A Moment for Yourself | 2 |
+| reset-06 | Ground Through the Senses | 5 |
 
 ## Production sequence
 1. Obtain Hallie sample using available free credits only; verify commercial distribution rights for the actual account and voice. No paid credits or unapproved substitutes.
