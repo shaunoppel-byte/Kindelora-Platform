@@ -1,0 +1,15 @@
+import {loadPrivateSession} from './private-session-client.mjs';
+const $=id=>document.getElementById(id),audio=$('player'),status=$('status'),abort=new AbortController();
+const id=new URLSearchParams(location.search).get('session')||'';
+let session=null,closed=false;
+function end(){closed=true;abort.abort();audio.pause();audio.removeAttribute('src');audio.load();audio.hidden=true;session=null;$('cue').textContent='';$('title').textContent='Your wellbeing session';$('stop').disabled=true;status.textContent='Session ended.';}
+$('stop').onclick=end;
+audio.addEventListener('timeupdate',()=>{if(!session)return;const cue=session.cues.findLast(([at])=>at<=audio.currentTime);$('cue').textContent=cue?.[1]||'';});
+audio.addEventListener('error',()=>{if(closed)return;end();status.textContent='Audio is currently unavailable.';});
+audio.addEventListener('ended',end);
+window.addEventListener('pagehide',end);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)end();});
+try{
+ const result=await loadPrivateSession(id,{signal:abort.signal});
+ if(!closed){session=result.session;document.body.classList.toggle('reset',id.startsWith('reset-'));document.body.classList.toggle('breathe',id.startsWith('breathe-'));$('title').textContent=session.title;audio.src=result.audioUrl;audio.hidden=false;$('stop').disabled=false;status.textContent='Ready when you are. Press play to begin.';}
+}catch{if(!closed)status.textContent='This session is not available right now.';}
