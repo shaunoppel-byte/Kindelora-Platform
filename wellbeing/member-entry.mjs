@@ -1,6 +1,6 @@
 const entry=document.getElementById('wellbeing-member-entry');
 let generation=0;
-function hide(){generation++;entry.hidden=true;entry.style.display='none';}
+function hide(){generation++;entry.hidden=true;entry.style.setProperty('display','none','important');}
 async function refresh(){
  hide();const current=generation;
  try{
@@ -12,7 +12,7 @@ async function refresh(){
  }catch{}
 }
 if(entry){
- document.getElementById('logout')?.addEventListener('click',hide,{capture:true});
+ for(const id of ['logout','signout'])document.getElementById(id)?.addEventListener('click',hide,{capture:true});
  window.addEventListener('pagehide',hide);
  window.addEventListener('pageshow',refresh);
  document.addEventListener('visibilitychange',()=>document.hidden?hide():refresh());
