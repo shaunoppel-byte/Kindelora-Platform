@@ -32,11 +32,18 @@
 
 (()=>{'use strict';
  const panel=document.getElementById('overview');if(!panel)return;
- const section=document.createElement('section'),heading=document.createElement('h3'),status=document.createElement('p'),refresh=document.createElement('button');
- heading.textContent='KINDELORA · Live registration counts';status.setAttribute('role','status');refresh.type='button';refresh.className='action';refresh.textContent='Refresh registrations';section.append(heading,status,refresh);panel.prepend(section);
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
+ const section=el('section',''),heading=el('h2','','KINDELORA · Customer performance'),status=el('p','muted'),refresh=el('button','action','Refresh registrations'),grid=el('div','stats');
+ section.setAttribute('aria-label','KINDELORA customer performance');status.setAttribute('role','status');refresh.type='button';
+ const values={};
+ for(const [key,label,note] of [['total','Total registrations','Includes owner account'],['non_owner_enabled','External enabled accounts','Excludes owner; may include tests'],['non_owner_verified','External verified accounts','Email verified; may include tests'],['free','Free customers','Classification not yet verified'],['paid','Paid subscribers','Subscription source not yet verified'],['visitors','Website visitors','Analytics source not yet connected'],['mrr','Monthly recurring revenue','Revenue source not yet verified']]){
+ const card=el('div','card'),value=el('div','metric','—');values[key]=value;card.append(el('div','muted',label),value,el('div','muted',note));grid.append(card);}
+ const controls=el('div','controls');controls.append(refresh);section.append(heading,grid,status,controls);panel.prepend(section);
+ const scope=document.getElementById('business');const filter=()=>{if(scope)section.hidden=scope.value!=='all'&&scope.value!=='KIN'&&scope.value.toLowerCase()!=='kindelora';};if(scope){scope.addEventListener('change',filter);filter();}
  let busy=false;
- async function load(){if(busy)return;busy=true;refresh.disabled=true;status.textContent='Checking registration source…';
- try{const res=await fetch('/api/member/executive-member-count',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!res.ok)throw Error('Unavailable');const d=await res.json(),c=d.counts;if(d.ok!==true||d.source!=='members'||!c||![c.total,c.non_owner_enabled,c.non_owner_verified].every(n=>Number.isSafeInteger(n)&&n>=0)||c.non_owner_verified>c.non_owner_enabled||c.non_owner_enabled>c.total||!Number.isFinite(Date.parse(d.asOf)))throw Error('Invalid source');status.textContent='Total registered: '+c.total+' · Non-owner enabled: '+c.non_owner_enabled+' · Non-owner verified: '+c.non_owner_verified+' · Updated '+new Date(d.asOf).toLocaleString()+' · Includes any non-owner test accounts; free/paid split not yet verified.';}
- catch{status.textContent='Registration counts unavailable — owner session or source not available.';}finally{busy=false;refresh.disabled=false;}}
- refresh.addEventListener('click',load);load();setInterval(()=>{if(!document.hidden)load();},60000);
+ async function load(){if(busy||section.hidden)return;busy=true;refresh.disabled=true;status.textContent='Checking registration source…';
+ try{const res=await fetch('/api/member/executive-member-count',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!res.ok)throw Error('Unavailable');const d=await res.json(),c=d.counts;if(d.ok!==true||d.source!=='members'||!c||![c.total,c.non_owner_enabled,c.non_owner_verified].every(n=>Number.isSafeInteger(n)&&n>=0)||c.non_owner_verified>c.non_owner_enabled||c.non_owner_enabled>c.total||!Number.isFinite(Date.parse(d.asOf)))throw Error('Invalid source');
+ for(const key of ['total','non_owner_enabled','non_owner_verified'])values[key].textContent=String(c[key]);status.textContent='Live registration source connected · Updated '+new Date(d.asOf).toLocaleString();}
+ catch{for(const key of Object.keys(values))values[key].textContent='—';status.textContent='Registration counts unavailable — owner session or source not available.';}finally{busy=false;refresh.disabled=false;}}
+ refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',load);load();setInterval(()=>{if(!document.hidden)load();},60000);
 })();
