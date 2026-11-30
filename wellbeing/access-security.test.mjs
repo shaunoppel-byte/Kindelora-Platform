@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {onRequestGet as access} from '../functions/api/wellbeing/access.js';
 import {onRequestGet as session} from '../functions/api/wellbeing/session.js';
+import {onRequestGet as audio} from '../functions/api/wellbeing/audio.js';
 const request=new Request('https://example.test/api/wellbeing/session?id=breathe-01');
-for(const handler of [access,session]){
+for(const handler of [access,session,audio]){
  test(handler.name+' release disabled never touches storage',async()=>{
   const env={WELLBEING_PRIVATE:{get(){assert.fail('storage accessed')}}};
   const response=await handler({request,env});
