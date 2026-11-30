@@ -12,3 +12,35 @@ test('disabled release never accesses private catalogue storage',async()=>{
  assert.equal(response.status,503);
  assert.equal((await response.json()).entitled,false);
 });
+
+function fixture({entitled=1,verified=true,rights='true',approved='true',size=128,duplicate=false}={}){
+ const reads=[];
+ const env={KINDELORA_WELLBEING_RELEASE_APPROVED:'true',MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'x'.repeat(32),
+ DB:{prepare(sql){return {bind(...args){return {async first(){
+ if(sql.includes('member_sessions')){assert.match(args[0],/^[a-f0-9]{64}$/);return verified?{id:'member-test'}:null;}
+ assert.match(sql,/plus_subscriptions/);assert.equal(args[0],'member-test');return {entitled};
+ }}}}}},
+ WELLBEING_PRIVATE:{async get(key){reads.push(key);return {async json(){return key==='approved/catalogue.json'?{approved:true,sessions:duplicate?[{...entry,approved:true},{...entry,approved:true}]:[{...entry,approved:true}]}:valid;}};},
+ async head(key){reads.push(key);return {size,customMetadata:{approved,commercialRightsVerified:rights},httpMetadata:{contentType:'audio/mpeg'}};}}};
+ const request=new Request('https://example.test/api/wellbeing/catalogue',{headers:{cookie:'kindelora_session='+'a'.repeat(64)}});
+ return {env,request,reads};
+}
+test('verified entitled member receives only safe catalogue metadata',async()=>{
+ const f=fixture();const response=await onRequestGet(f);
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,sessions:[entry]});
+ assert.match(response.headers.get('cache-control'),/private.*no-store/);assert.equal(response.headers.get('vary'),'Cookie');
+ assert.equal(f.reads.length,3);
+});
+test('verified free member and invalid session never read private storage',async()=>{
+ for(const [options,status] of [[{entitled:0},403],[{verified:false},401]]){
+ const f=fixture(options);assert.equal((await onRequestGet(f)).status,status);assert.deepEqual(f.reads,[]);
+ }
+});
+test('missing rights, approval or audio bytes exclude the session',async()=>{
+ for(const options of [{rights:'false'},{approved:'false'},{size:0}]){
+ const response=await onRequestGet(fixture(options));assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,sessions:[]});
+ }
+});
+test('duplicate catalogue entries fail closed',async()=>{
+ const response=await onRequestGet(fixture({duplicate:true}));assert.equal(response.status,503);
+});
