@@ -1,0 +1,25 @@
+import {onRequestGet as access} from './access.js';
+import {reply} from '../member/_auth.js';
+const validId=/^(?:breathe-(?:0[1-9]|10)|(?:sleep|reset)-(?:0[1-9]|1[0-5]))$/;
+export async function onRequestGet(context){
+ const gate=await access(context);
+ if(gate.status!==200)return gate;
+ const decision=await gate.json();
+ if(decision.entitled!==true||decision.available!==true)return reply({ok:false},403);
+ const store=context.env.WELLBEING_PRIVATE;
+ try{
+  const object=await store.get('approved/catalogue.json');
+  if(!object)return reply({ok:false},503);
+  const data=await object.json();
+  if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>40)return reply({ok:false},503);
+  const seen=new Set(),sessions=[];
+  for(const s of data.sessions){
+   if(!validId.test(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
+   seen.add(s.id);
+   const [session,audio]=await Promise.all([store.head('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
+   if(!session||!audio||audio.customMetadata?.approved!=='true'||audio.customMetadata?.commercialRightsVerified!=='true'||audio.httpMetadata?.contentType!=='audio/mpeg'||!audio.size)continue;
+   sessions.push({id:s.id,title:s.title,duration:s.duration});
+  }
+  return reply({ok:true,sessions},200,{'cache-control':'private, no-store','vary':'Cookie'});
+ }catch{return reply({ok:false},503)}
+}
