@@ -1,0 +1,26 @@
+# Initial Wellbeing launch batch
+
+Proposed launch target 5–6 December 2026, conditional on release gates. Nine existing draft sessions, 54 minutes total. No public release approval implied.
+
+| ID | Title | Minutes |
+|---|---|---:|
+| breathe-01 | A Moment of Calm | 2 |
+| breathe-02 | Morning Balance | 5 |
+| breathe-03 | Quiet the Mind | 5 |
+| sleep-01 | Let the Day Go | 5 |
+| sleep-02 | Quiet Evening | 10 |
+| sleep-03 | Moonlit Lake | 15 |
+| reset-01 | Between Meetings | 2 |
+| reset-02 | After a Difficult Day | 5 |
+| reset-03 | Before an Interview | 5 |
+
+## Production sequence
+1. Obtain Hallie sample using available free credits only; verify commercial distribution rights for the actual account and voice. No paid credits or unapproved substitutes.
+2. Review editorial safety, optional participation, AI disclosure, and pacing. Existing drafts are sparse cue outlines; review long silence intervals and expand guidance where needed. Do not claim professional review has occurred.
+3. Produce one complete short session first, then remaining sessions; verify each cue fits its allotted window, actual audio duration, natural delivery, silence quality, and audible start/end. Record evidence per session.
+4. Use private WELLBEING_PRIVATE storage only: approved/sessions/<id>.json and approved/audio/<id>.mp3. Require actual approval and commercialRightsVerified metadata and audio/mpeg content type. Publish approved/catalogue.json only for reviewed assets. No placeholder or public fallback.
+5. Verify staging binding, free and signed-out denial, active PLUS access, playback/seek/pause/stop, foreground return, reduced motion, desktop/mobile/installed PWA, and existing registration/payment regression. Record evidence before release flag change.
+6. Release only approved sessions; retain remaining 31 as drafts. Promotional film is independent. No production data writes or real charges under this checklist.
+
+## Status
+All nine remain draft. Audio, rights, actual listening QA, private storage verification and real browser/PWA QA outstanding. Initial source review found no obvious forced breathing or treatment claims; this is not professional or final editorial approval.
