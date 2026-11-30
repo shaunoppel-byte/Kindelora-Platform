@@ -52,7 +52,8 @@ export async function onRequest(context) {
   // This does NOT authorize a payment: checkout.js remains fail-closed until
   // signed requests, verified ITNs, durable orders and entitlements are ready.
   // Do not allow the public status endpoint to imply that checkout is enabled.
-  if ((path === '/api/wellbeing/audio' && context.request.method === 'GET') ||
+  if ((path === '/api/wellbeing/catalogue' && context.request.method === 'GET') ||
+      (path === '/api/wellbeing/audio' && context.request.method === 'GET') ||
       (path === '/api/wellbeing/session' && context.request.method === 'GET') ||
       (path === '/api/wellbeing/access' && context.request.method === 'GET') ||
       (path === '/api/plus/subscription' && context.request.method === 'GET') ||
