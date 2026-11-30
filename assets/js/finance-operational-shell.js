@@ -36,14 +36,29 @@
  const section=el('section',''),heading=el('h2','','KINDELORA · Customer performance'),status=el('p','muted'),refresh=el('button','action','Refresh registrations'),grid=el('div','stats');
  section.setAttribute('aria-label','KINDELORA customer performance');status.setAttribute('role','status');refresh.type='button';
  const values={};
- for(const [key,label,note] of [['total','Total registrations','Includes owner account'],['non_owner_enabled','External enabled accounts','Excludes owner; may include tests'],['non_owner_verified','External verified accounts','Email verified; may include tests'],['free','Free customers','Classification not yet verified'],['paid','Paid subscribers','Subscription source not yet verified'],['visitors','Website visitors','Analytics source not yet connected'],['mrr','Monthly recurring revenue','Revenue source not yet verified']]){
- const card=el('div','card'),value=el('div','metric','—');values[key]=value;card.append(el('div','muted',label),value,el('div','muted',note));grid.append(card);}
+ for(const [key,label,note] of [['total','Total registrations','Includes owner account'],['non_owner_enabled','External enabled accounts','Excludes owner; may include tests'],['non_owner_verified','External verified accounts','Email verified; may include tests'],['free','Free customers','Classification not yet verified'],['paid','Paid subscribers','Subscription source not yet verified'],['visitors','Website visits','Month to date (UTC)'],['mrr','Monthly recurring revenue','Revenue source not yet verified']]){
+ const card=el('div','card'),value=el('div','metric','—');values[key]=value;if(key==='visitors')value.id='kin-live-visits';card.append(el('div','muted',label),value,el('div','muted',note));grid.append(card);}
  const controls=el('div','controls');controls.append(refresh);section.append(heading,grid,status,controls);panel.prepend(section);
  const scope=document.getElementById('business');const filter=()=>{if(scope)section.hidden=scope.value!=='all'&&scope.value!=='KIN'&&scope.value.toLowerCase()!=='kindelora';};if(scope){scope.addEventListener('change',filter);filter();}
  let busy=false;
  async function load(){if(busy||section.hidden)return;busy=true;refresh.disabled=true;status.textContent='Checking registration source…';
  try{const res=await fetch('/api/member/executive-member-count',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!res.ok)throw Error('Unavailable');const d=await res.json(),c=d.counts;if(d.ok!==true||d.source!=='members'||!c||![c.total,c.non_owner_enabled,c.non_owner_verified].every(n=>Number.isSafeInteger(n)&&n>=0)||c.non_owner_verified>c.non_owner_enabled||c.non_owner_enabled>c.total||!Number.isFinite(Date.parse(d.asOf)))throw Error('Invalid source');
  for(const key of ['total','non_owner_enabled','non_owner_verified'])values[key].textContent=String(c[key]);status.textContent='Live registration source connected · Updated '+new Date(d.asOf).toLocaleString();}
- catch{for(const key of Object.keys(values))values[key].textContent='—';status.textContent='Registration counts unavailable — owner session or source not available.';}finally{busy=false;refresh.disabled=false;}}
+ catch{for(const key of ['total','non_owner_enabled','non_owner_verified'])values[key].textContent='—';status.textContent='Registration counts unavailable — owner session or source not available.';}finally{busy=false;refresh.disabled=false;}}
  refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',load);load();setInterval(()=>{if(!document.hidden)load();},60000);
+})();
+
+(()=>{'use strict';
+const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');if(!panel)return;
+const make=(tag,cls,txt)=>{const n=document.createElement(tag);n.className=cls||'';n.textContent=txt||'';return n;};
+const section=make('section',''),grid=make('div','stats'),status=make('p','muted'),refresh=make('button','action','Refresh website analytics'),details=make('details','card'),table=make('table'),body=make('tbody');
+status.setAttribute('role','status');refresh.type='button';details.append(make('summary','','Daily website traffic'),table);const head=make('thead'),tr=make('tr');for(const x of ['Date (UTC)','Visits','Page views'])tr.append(make('th','',x));head.append(tr);table.append(head,body);
+const metrics={};for(const [key,label] of [['launch','Visits since launch'],['today','Visits today'],['month','Visits month to date'],['pageviews','Page views month to date']]){const card=make('div','card'),v=make('div','metric','—');metrics[key]=v;card.append(make('div','muted',label),v);grid.append(card);}
+section.append(make('h2','','KINDELORA · Website performance'),grid,status,refresh,details);panel.after(section);
+const scope=document.getElementById('business');function filter(){section.hidden=panel.hidden;}if(scope)scope.addEventListener('change',filter);filter();
+let busy=false;async function load(){if(busy||section.hidden)return;busy=true;refresh.disabled=true;const results=await Promise.all(['launch','today','month'].map(async period=>{try{const res=await fetch('/api/member/executive-traffic?period='+period,{credentials:'same-origin',cache:'no-store'});const d=await res.json();if(!res.ok||d.ok!==true||d.source!=='cloudflare_web_analytics'||d.brand!=='KIN'||d.period!==period||![d.visits,d.pageviews].every(n=>Number.isSafeInteger(n)&&n>=0)||!Array.isArray(d.daily))return null;return d;}catch{return null;}}));
+for(let i=0;i<3;i++)metrics[['launch','today','month'][i]].textContent=results[i]?.visits?.toLocaleString()??'—';
+const m=results[2];metrics.pageviews.textContent=m?.pageviews?.toLocaleString()??'—';const v=document.getElementById('kin-live-visits');if(v)v.textContent=metrics.month.textContent;body.replaceChildren();if(m)for(const row of m.daily){const tr=make('tr');for(const x of [row.date,row.visits,row.pageviews])tr.append(make('td','',String(x)));body.append(tr);}
+status.textContent=m?'Cloudflare Web Analytics · UTC · Updated '+m.asOf+' · Visits are not unique people.':'Analytics unavailable — authorised source configuration or verification required.';refresh.disabled=false;busy=false;}
+refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',load);load();
 })();
