@@ -1,5 +1,10 @@
 import {onRequestGet as access} from './access.js';
 import {reply} from '../member/_auth.js';
+import {createNarrationTimeline} from '../../../wellbeing/narration-timeline.mjs';
+export function approvedSession(data,s){
+ if(data?.approved!==true||data.id!==s.id||data.title!==s.title||data.duration!==s.duration||!Array.isArray(data.cues)||!data.cues.length)return false;
+ try{createNarrationTimeline(data);return true;}catch{return false;}
+}
 const validId=/^(?:breathe-(?:0[1-9]|10)|(?:sleep|reset)-(?:0[1-9]|1[0-5]))$/;
 export async function onRequestGet(context){
  const gate=await access(context);
@@ -16,8 +21,9 @@ export async function onRequestGet(context){
   for(const s of data.sessions){
    if(!validId.test(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
    seen.add(s.id);
-   const [session,audio]=await Promise.all([store.head('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
+   const [session,audio]=await Promise.all([store.get('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
    if(!session||!audio||audio.customMetadata?.approved!=='true'||audio.customMetadata?.commercialRightsVerified!=='true'||audio.httpMetadata?.contentType!=='audio/mpeg'||!audio.size)continue;
+   if(!approvedSession(await session.json(),s))continue;
    sessions.push({id:s.id,title:s.title,duration:s.duration});
   }
   return reply({ok:true,sessions},200,{'cache-control':'private, no-store','vary':'Cookie'});
