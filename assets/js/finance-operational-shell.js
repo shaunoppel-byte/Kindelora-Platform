@@ -29,3 +29,14 @@
  }
  refresh.addEventListener('click',load);load();
 })();
+
+(()=>{'use strict';
+ const panel=document.getElementById('overview');if(!panel)return;
+ const section=document.createElement('section'),heading=document.createElement('h3'),status=document.createElement('p'),refresh=document.createElement('button');
+ heading.textContent='KINDELORA · Live registration counts';status.setAttribute('role','status');refresh.type='button';refresh.className='action';refresh.textContent='Refresh registrations';section.append(heading,status,refresh);panel.prepend(section);
+ let busy=false;
+ async function load(){if(busy)return;busy=true;refresh.disabled=true;status.textContent='Checking registration source…';
+ try{const res=await fetch('/api/member/executive-member-count',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!res.ok)throw Error('Unavailable');const d=await res.json(),c=d.counts;if(d.ok!==true||d.source!=='members'||!c||![c.total,c.non_owner_enabled,c.non_owner_verified].every(n=>Number.isSafeInteger(n)&&n>=0)||c.non_owner_verified>c.non_owner_enabled||c.non_owner_enabled>c.total||!Number.isFinite(Date.parse(d.asOf)))throw Error('Invalid source');status.textContent='Total registered: '+c.total+' · Non-owner enabled: '+c.non_owner_enabled+' · Non-owner verified: '+c.non_owner_verified+' · Updated '+new Date(d.asOf).toLocaleString()+' · Includes any non-owner test accounts; free/paid split not yet verified.';}
+ catch{status.textContent='Registration counts unavailable — owner session or source not available.';}finally{busy=false;refresh.disabled=false;}}
+ refresh.addEventListener('click',load);load();setInterval(()=>{if(!document.hidden)load();},60000);
+})();
