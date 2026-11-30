@@ -2,6 +2,8 @@
 // Do NOT publish premium payloads under static paths. A real PLUS entitlement
 // service must replace this deny-by-default policy before paid launch.
 const protectedPaths = [
+  /^\/wellbeing\/(?!hub-preview\.html$|library-preview\.html$|preview\.html$|rest-preview\.html$)[^/]*premium[^/]*(?:\/|$)/i,
+  /^\/api\/wellbeing(?:\/|$)/i,
   /^\/content\/motivational-monday-2026-11-16-approved\.json(?:\/|$)/i,
   /^\/(?:api\/)?(?:finance|owner-finance|admin-finance)(?:\/|$)/i,
   /^\/assets\/audio\/(?:heygen-speech-2|motivational-monday-2026-11-16-approved|motivational-monday-joanna)\.mp3$/i,
@@ -50,7 +52,8 @@ export async function onRequest(context) {
   // This does NOT authorize a payment: checkout.js remains fail-closed until
   // signed requests, verified ITNs, durable orders and entitlements are ready.
   // Do not allow the public status endpoint to imply that checkout is enabled.
-  if ((path === '/api/plus/subscription' && context.request.method === 'GET') ||
+  if ((path === '/api/wellbeing/access' && context.request.method === 'GET') ||
+      (path === '/api/plus/subscription' && context.request.method === 'GET') ||
       (path === '/api/plus/entitlement' && context.request.method === 'GET') ||
       (path === '/api/plus/schema-readiness' && context.request.method === 'GET') ||
       (path === '/api/plus/checkout' && ['GET', 'POST'].includes(context.request.method)) ||
