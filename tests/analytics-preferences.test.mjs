@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readPreference,writePreference} from '../assets/js/analytics-preferences.mjs';
+test('default deny and reversible choice',()=>{const m=new Map(),s={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};assert.equal(readPreference(s),'unset');assert.equal(writePreference(s,'granted'),true);assert.equal(readPreference(s),'granted');assert.equal(writePreference(s,'denied'),true);assert.equal(readPreference(s),'denied');assert.equal(writePreference(s,'invalid'),false);});
+test('storage unavailable fails closed',()=>{const s={getItem(){throw Error()},setItem(){throw Error()}};assert.equal(readPreference(s),'unset');assert.equal(writePreference(s,'granted'),false);});
