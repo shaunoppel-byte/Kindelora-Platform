@@ -13,7 +13,7 @@ export function createGoogleTransport({win,doc,allowed}){
  function tag(){win.dataLayer.push(arguments);}
  script=doc.createElement('script');script.async=true;script.referrerPolicy='no-referrer';
  script.src='https://www.googletagmanager.com/gtag/js?id='+measurementId;
- script.onload=()=>{if(current!==generation||!allowed()||win.location.search||win.location.hash||!publicAnalyticsConfig({origin:win.location.origin,pathname:win.location.pathname,consent:'granted'})){stop();return;}tag('js',new Date());tag('config',measurementId,config);tag('event','page_view',config);};
+ script.onload=()=>{if(current!==generation)return;if(!allowed()||win.location.search||win.location.hash||!publicAnalyticsConfig({origin:win.location.origin,pathname:win.location.pathname,consent:'granted'})){stop();return;}tag('js',new Date());tag('config',measurementId,config);tag('event','page_view',config);};
  script.onerror=()=>{if(current===generation)stop();};
  doc.head.append(script);
  }
