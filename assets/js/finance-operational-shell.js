@@ -62,3 +62,29 @@ const m=results[2];metrics.pageviews.textContent=m?.pageviews?.toLocaleString()?
 status.textContent=m?'Cloudflare Web Analytics · UTC · Updated '+m.asOf+' · Visits are not unique people.':'Analytics unavailable — authorised source configuration or verification required.';refresh.disabled=false;busy=false;}
 refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',load);load();
 })();
+
+/* Customer journey reporting: no inferred conversions from unrelated traffic totals. */
+(()=>{'use strict';
+const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');
+if(!panel)return;
+const make=(tag,cls,txt)=>{const n=document.createElement(tag);n.className=cls;n.textContent=txt;return n;};
+const section=make('section','',''),grid=make('div','stats','');
+section.setAttribute('aria-label','KINDELORA customer journey analytics');
+section.append(make('h2','','KINDELORA · Customer journey analytics'),make('p','muted','Unavailable — verified behavioural source not connected. Website visits and account totals cannot establish session conversion.'));
+for(const [label,definition] of [
+ ['Immediate visitor drop-off','Immediate exits / landing sessions'],
+ ['CTA click-through rate','Sessions clicking CTA / sessions exposed to CTA'],
+ ['Average engagement time','Active engagement seconds / measured sessions'],
+ ['50% scroll depth','Sessions reaching halfway / eligible sessions'],
+ ['Registration conversion','Registered sessions / eligible sessions'],
+ ['Checkout abandonment','Abandoned checkout sessions / resolved checkout sessions'],
+ ['Paid membership conversion','Paid sessions / eligible sessions']
+]){
+ const card=make('details','card',''),summary=make('summary','',label);
+ card.append(summary,make('div','metric','—'),make('p','muted','Unavailable — no verified measurement'),make('p','muted',definition));grid.append(card);
+}
+section.append(grid);panel.after(section);
+const scope=document.getElementById('business');
+const filter=()=>{section.hidden=panel.hidden;};
+if(scope)scope.addEventListener('change',filter);filter();
+})();
