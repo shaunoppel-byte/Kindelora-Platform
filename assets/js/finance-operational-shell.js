@@ -12,17 +12,28 @@
  const heading=document.createElement('h3');heading.textContent='KINDELORA · Verified gross receipts';
  const status=document.createElement('p');status.setAttribute('role','status');
  const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Refresh verified receipts';
- section.append(heading,status,refresh);table.before(section);
+ const detail=document.createElement('button');detail.type='button';detail.className='metric';detail.style.textDecoration='underline';detail.textContent='—';detail.disabled=true;section.append(heading,detail,status,refresh);table.before(section);
  const money=n=>new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR'}).format(n/100);
  const valid=n=>Number.isSafeInteger(n)&&n>=0;
+ let snapshot=null;
+ detail.addEventListener('click',()=>{const d=snapshot,dialog=document.getElementById('finance-detail');if(!d||!dialog||dialog.open)return;const r=d.receipts;
+ const row=(tag,values)=>{const tr=document.createElement('tr');for(const value of values){const cell=document.createElement(tag);cell.textContent=String(value);tr.append(cell);}return tr;};
+ document.getElementById('finance-detail-title').textContent='KINDELORA · Verified gross receipts';
+ document.getElementById('finance-detail-context').textContent=r.from+' to '+r.to+' (exclusive) · ZAR · UTC · Refreshed '+d.asOf;
+ document.getElementById('finance-detail-total').textContent=money(r.gross_minor)+' · '+r.receipt_count+' receipts';
+ document.getElementById('finance-detail-head').replaceChildren(row('th',['Reference','Verified (UTC)','Plan','Type','Gross ZAR']));
+ document.getElementById('finance-detail-body').replaceChildren(...r.transactions.map(t=>row('td',[t.reference,t.verified_at,t.plan,t.kind,money(t.amount_minor)])));
+ dialog.addEventListener('close',()=>detail.focus(),{once:true});dialog.showModal();document.getElementById('finance-detail-x').focus();
+ });
  async function load(){
- refresh.disabled=true;status.textContent='Checking verified receipts…';
+ snapshot=null;detail.disabled=true;detail.textContent='—';refresh.disabled=true;status.textContent='Checking verified receipts…';
  const now=new Date(),from=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)).toISOString().slice(0,10),to=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)).toISOString().slice(0,10);
  try{
  const response=await fetch('/api/member/executive-receipts?'+new URLSearchParams({from,to}),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
  if(!response.ok)throw new Error('Unavailable');
  const data=await response.json(),r=data.receipts;
  if(data.ok!==true||data.source!=='verified_payfast_receipts'||!r||r.brand!=='KIN'||r.currency!=='ZAR'||r.from!==from||r.to!==to||!valid(r.gross_minor)||!valid(r.receipt_count)||typeof data.asOf!=='string'||!Number.isFinite(Date.parse(data.asOf)))throw new Error('Invalid source');
+ if(Array.isArray(r.transactions)&&r.transactions.length===r.receipt_count&&new Set(r.transactions.map(t=>t.reference)).size===r.receipt_count&&r.transactions.every(t=>typeof t.reference==='string'&&t.reference&&valid(t.amount_minor)&&t.amount_minor>0&&Number.isFinite(Date.parse(t.verified_at))&&['monthly','annual'].includes(t.plan)&&['initial','renewal'].includes(t.kind))&&r.transactions.reduce((sum,t)=>sum+t.amount_minor,0)===r.gross_minor){snapshot=data;detail.disabled=false;}detail.textContent=money(r.gross_minor);
  status.textContent=money(r.gross_minor)+' · '+r.receipt_count+' verified receipts · Month to date (UTC) · Refreshed '+new Date(data.asOf).toISOString()+' · Fees and bank settlement unavailable';
  }catch{status.textContent='Verified receipts unavailable — source or owner session not available. Last attempted '+new Date().toISOString();}
  finally{refresh.disabled=false;}

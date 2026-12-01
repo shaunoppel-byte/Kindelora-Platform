@@ -19,5 +19,5 @@ export async function readVerifiedReceipts(db,{from,to}){
  if(result.success!==true||!Array.isArray(result.results)||result.results.length>10000)throw new Error('Receipt query unavailable or range too large');
  const seen=new Set();let gross=0;const plans={monthly:{count:0,gross_minor:0},annual:{count:0,gross_minor:0}};
  for(const row of result.results){if(typeof row.reference!=='string'||!row.reference||seen.has(row.reference)||!Object.hasOwn(plans,row.plan)||!Number.isSafeInteger(row.amount_minor)||row.amount_minor<=0)throw new Error('Receipt integrity failure');seen.add(row.reference);gross+=row.amount_minor;plans[row.plan].count++;plans[row.plan].gross_minor+=row.amount_minor;if(!Number.isSafeInteger(gross))throw new Error('Receipt total overflow');}
- return {brand:'KIN',currency:'ZAR',from,to,gross_minor:gross,receipt_count:seen.size,plans,fees_minor:null,net_settlement_minor:null,bank_reconciled:null};
+ return {brand:'KIN',currency:'ZAR',from,to,gross_minor:gross,receipt_count:seen.size,plans,transactions:result.results.map(row=>({reference:row.reference,amount_minor:row.amount_minor,verified_at:row.verified_at,plan:row.plan,kind:row.kind})),fees_minor:null,net_settlement_minor:null,bank_reconciled:null};
 }
