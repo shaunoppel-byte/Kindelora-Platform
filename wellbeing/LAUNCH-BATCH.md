@@ -15,7 +15,7 @@ Proposed launch target 3 December 2026 (accelerated target), conditional on rele
 | reset-06 | Ground Through the Senses | 5 |
 
 ## Production sequence
-1. Obtain SEREN narration using the previously approved HeyGen Hallie voice using available free credits only; verify commercial distribution rights for the actual account and voice. No paid credits or unapproved substitutes. Confirm free quota and commercial distribution authorization, and verify the actual provider voice ID before recording; the manifest intentionally leaves it unset.
+1. Produce SEREN narration with founder-selected Kokoro Heart (af_heart), speed 0.75, CPU, no paid credits. Verify model and voice commercial distribution rights before publishing. Historical HeyGen discovery below is superseded by this selection.
 2. Review editorial safety, optional participation, AI disclosure, and pacing. Existing drafts are sparse cue outlines; review long silence intervals and expand guidance where needed. Do not claim professional review has occurred.
 3. Produce one complete short session first, then remaining sessions; verify each cue fits its allotted window, actual audio duration, natural delivery, silence quality, and audible start/end. Record evidence per session.
 4. Use private WELLBEING_PRIVATE storage only: approved/sessions/<id>.json and approved/audio/<id>.mp3. Require actual approval and commercialRightsVerified metadata and audio/mpeg content type. Publish approved/catalogue.json only for reviewed assets. No placeholder or public fallback.
@@ -30,3 +30,6 @@ HeyGen public voice search returned one active Hallie match: Hallie - Gentle & E
 
 ## Minimum launch production wave
 Prioritize breathe-01 (120s), sleep-01 (300s), reset-01 (120s), totaling 540 seconds. Produce and verify one complete recording first. Remaining six initial-batch sessions follow only after the same gates. This is production prioritization, not release approval; do not advertise unavailable sessions.
+
+## First mastered session
+Founder selected Heart at 0.75 after three samples. Generate breathe-01 cue segments individually; insert silence at exact cue offsets, verify no overlap, normalize levels and listen to full 120-second master. No production approval until rights and listening QA are recorded.
