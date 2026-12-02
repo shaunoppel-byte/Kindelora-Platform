@@ -10,6 +10,7 @@ export function parseAudioRange(value,size){
  const start=a===null?Math.max(0,size-b):a,end=a===null||b===null?size-1:Math.min(b,size-1);
  return start<size&&end>=start?{offset:start,length:end-start+1}:null;
 }
+export const validAudioSize=size=>Number.isSafeInteger(size)&&size>0;
 const approved=o=>o?.customMetadata?.approved==='true'&&o?.customMetadata?.commercialRightsVerified==='true'&&o?.httpMetadata?.contentType==='audio/mpeg';
 const headers={'content-type':'audio/mpeg','cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin','accept-ranges':'bytes'};
 export async function onRequestGet(context){
@@ -28,7 +29,7 @@ export async function onRequestGet(context){
    if(typeof store.head!=='function')return reply({ok:false,reason:'audio_unavailable'},503);
    const meta=await store.head(key);
    if(!meta)return reply({ok:false,reason:'audio_unavailable'},404);
-   if(!approved(meta)||!meta.etag)return reply({ok:false,reason:'audio_unavailable'},503);
+   if(!approved(meta)||!meta.etag||!validAudioSize(meta.size))return reply({ok:false,reason:'audio_unavailable'},503);
    const part=parseAudioRange(range,meta.size);
    if(!part)return new Response(null,{status:416,headers:{...headers,'content-range':'bytes */'+meta.size}});
    const object=await store.get(key,{range:part,onlyIf:{etagMatches:meta.etag}});
@@ -37,7 +38,7 @@ export async function onRequestGet(context){
   }
   const object=await store.get(key);
   if(!object)return reply({ok:false,reason:'audio_unavailable'},404);
-  if(object.customMetadata?.approved!=='true'||object.customMetadata?.commercialRightsVerified!=='true'||object.httpMetadata?.contentType!=='audio/mpeg'||!object.body)return reply({ok:false,reason:'audio_unavailable'},503);
-  return new Response(object.body,{headers:{'content-type':'audio/mpeg','cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin','accept-ranges':'bytes'}});
+  if(!approved(object)||!object.body||!validAudioSize(object.size))return reply({ok:false,reason:'audio_unavailable'},503);
+  return new Response(object.body,{headers:{...headers,'content-length':String(object.size)}});
  }catch{return reply({ok:false,reason:'audio_unavailable'},503)}
 }
