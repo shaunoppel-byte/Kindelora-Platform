@@ -1,0 +1,43 @@
+name: SEREN draft CPU render
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install kokoro==0.9.4 soundfile
+      - name: Cache public model and voice
+        run: |
+          python - <<'PY'
+          from kokoro import KPipeline
+          p=KPipeline(lang_code='a',repo_id='hexgrad/Kokoro-82M',device='cpu')
+          list(p('Welcome.',voice='af_heart',speed=0.75))
+          PY
+      - name: Render draft
+        run: |
+          mkdir -p draft-output
+          node wellbeing/export-production-plan.mjs breathe-01 > draft-output/plan.json
+          python wellbeing/render_seren.py draft-output/plan.json draft-output/breathe-01.wav
+          python - <<'PY'
+          import wave
+          with wave.open('draft-output/breathe-01.wav') as w:
+              assert w.getframerate()==24000
+              assert w.getnframes()==120*24000
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seren-breathe-01-DRAFT
+          path: draft-output/
+          retention-days: 3
