@@ -1,6 +1,12 @@
 name: SEREN draft CPU render
 on:
   workflow_dispatch:
+    inputs:
+      batch:
+        description: 'Draft sessions to render'
+        type: choice
+        options: [remaining, breathe]
+        default: remaining
 permissions:
   contents: read
 jobs:
@@ -25,19 +31,34 @@ jobs:
           p=KPipeline(lang_code='a',repo_id='hexgrad/Kokoro-82M',device='cpu')
           list(p('Welcome.',voice='af_heart',speed=0.75))
           PY
-      - name: Render draft
+      - name: Render draft batch
+        env:
+          BATCH: ${{ inputs.batch }}
         run: |
           mkdir -p draft-output
-          node wellbeing/export-production-plan.mjs breathe-01 > draft-output/plan.json
-          python wellbeing/render_seren.py draft-output/plan.json draft-output/breathe-01.wav
+          case "$BATCH" in
+            remaining) sessions='sleep-01 reset-01' ;;
+            breathe) sessions='breathe-01' ;;
+            *) exit 1 ;;
+          esac
+          for id in $sessions; do
+            node wellbeing/export-production-plan.mjs "$id" > "draft-output/$id.json"
+            python wellbeing/render_seren.py "draft-output/$id.json" "draft-output/$id.wav" &
+            if [ "$id" = sleep-01 ]; then sleep_pid=$!; else other_pid=$!; fi
+          done
+          failed=0
+          for pid in ${sleep_pid:-} ${other_pid:-}; do wait "$pid" || failed=1; done
+          test "$failed" = 0
           python - <<'PY'
-          import wave
-          with wave.open('draft-output/breathe-01.wav') as w:
-              assert w.getframerate()==24000
-              assert w.getnframes()==120*24000
+          import json, wave
+          from pathlib import Path
+          for plan in Path('draft-output').glob('*.json'):
+              with wave.open(str(plan.with_suffix('.wav'))) as w:
+                  assert w.getframerate()==24000
+                  assert w.getnframes()==json.loads(plan.read_text())['duration']*24000
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: seren-breathe-01-DRAFT
+          name: seren-${{ inputs.batch }}-DRAFT
           path: draft-output/
           retention-days: 3
