@@ -6,6 +6,6 @@ export function launchBatch(){
  return ids.map(id=>{
  const session=draftLibrary.find(s=>s.id===id),recording=manifest.find(s=>s.id===id);
  if(!session||!recording)throw new Error('Missing launch session '+id);
- return {...recording,title:session.title,product:session.product,voice:'Seren',voiceId:null,approved:false,commercialRightsVerified:false};
+ return {...recording,title:session.title,product:session.product,voice:'Seren',provider:'HeyGen',providerVoice:'Hallie',voiceId:null,approved:false,commercialRightsVerified:false};
  });
 }
