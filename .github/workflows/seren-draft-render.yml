@@ -5,8 +5,8 @@ on:
       batch:
         description: 'Draft sessions to render'
         type: choice
-        options: [remaining, breathe]
-        default: remaining
+        options: [all, remaining, breathe]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -37,18 +37,15 @@ jobs:
         run: |
           mkdir -p draft-output
           case "$BATCH" in
+            all) sessions='breathe-01 sleep-01 reset-01' ;;
             remaining) sessions='sleep-01 reset-01' ;;
             breathe) sessions='breathe-01' ;;
             *) exit 1 ;;
           esac
           for id in $sessions; do
             node wellbeing/export-production-plan.mjs "$id" > "draft-output/$id.json"
-            python wellbeing/render_seren.py "draft-output/$id.json" "draft-output/$id.wav" &
-            if [ "$id" = sleep-01 ]; then sleep_pid=$!; else other_pid=$!; fi
+            python wellbeing/render_seren.py "draft-output/$id.json" "draft-output/$id.wav"
           done
-          failed=0
-          for pid in ${sleep_pid:-} ${other_pid:-}; do wait "$pid" || failed=1; done
-          test "$failed" = 0
           python - <<'PY'
           import json, wave
           from pathlib import Path
