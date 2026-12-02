@@ -37,10 +37,12 @@ test('verified free member and invalid session never read private storage',async
  }
 });
 test('missing rights, approval or audio bytes exclude the session',async()=>{
- for(const options of [{rights:'false'},{approved:'false'},{size:0}]){
+ for(const options of [{rights:'false'},{approved:'false'},{size:0},{size:-1},{size:1.5},{size:'128'}]){
  const response=await onRequestGet(fixture(options));assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,sessions:[]});
  }
 });
 test('duplicate catalogue entries fail closed',async()=>{
  const response=await onRequestGet(fixture({duplicate:true}));assert.equal(response.status,503);
 });
+
+test('session validation rejects blank or oversized titles and excessive duration',()=>{for(const change of [{title:' '},{title:'x'.repeat(121)},{duration:3601}]){const candidate={...valid,...change};assert.equal(approvedSession(candidate,candidate),false);}});
