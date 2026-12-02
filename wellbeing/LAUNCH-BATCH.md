@@ -24,3 +24,6 @@ Proposed launch target 3 December 2026 (accelerated target), conditional on rele
 
 ## Status
 All nine remain draft. Audio, rights, actual listening QA, private storage verification and real browser/PWA QA outstanding. Initial source review found no obvious forced breathing or treatment claims; this is not professional or final editorial approval.
+
+## Provider discovery — 2 December 2026
+HeyGen public voice search returned one active Hallie match: Hallie - Gentle & Expressive (en-US), ID `8f71d16d1fa84544a4db41a18264d613`. This establishes current provider availability, not proof of identity with the founder-approved sample. Compare against the prior sample before assigning the manifest ID. Free quota and commercial distribution rights remain unverified; do not generate or publish audio until resolved.
