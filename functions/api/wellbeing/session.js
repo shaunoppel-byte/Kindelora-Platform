@@ -1,5 +1,6 @@
 // Private, read-only session delivery. Never fall back to public draft scripts.
 import {onRequestGet as access} from './access.js';
+import {approvedSession} from './catalogue.js';
 import {reply} from '../member/_auth.js';
 export async function onRequestGet(context){
  const gate=await access(context);
@@ -14,7 +15,7 @@ export async function onRequestGet(context){
   const object=await store.get('approved/sessions/'+id+'.json');
   if(!object)return reply({ok:false,reason:'session_unavailable'},404);
   const data=await object.json();
-  if(data?.id!==id||data?.approved!==true||typeof data.title!=='string'||!Number.isInteger(data.duration)||data.duration<=0||!Array.isArray(data.cues))return reply({ok:false,reason:'content_unavailable'},503);
+  if(!approvedSession(data,{id,title:data?.title,duration:data?.duration}))return reply({ok:false,reason:'content_unavailable'},503);
   return reply({ok:true,session:{id,title:data.title,duration:data.duration,cues:data.cues} },200,{'cache-control':'private, no-store','vary':'Cookie'});
  }catch{return reply({ok:false,reason:'content_unavailable'},503)}
 }
