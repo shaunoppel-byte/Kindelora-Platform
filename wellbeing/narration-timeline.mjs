@@ -1,8 +1,11 @@
 // Shared pure cue scheduler. Audio playback remains a separate, user-controlled adapter.
 export function createNarrationTimeline(script) {
- if (!script || !Number.isFinite(script.duration) || script.duration <= 0 || !Array.isArray(script.cues)) throw new TypeError('Invalid script');
+ if (!script || !Number.isFinite(script.duration) || script.duration <= 0 || !Array.isArray(script.cues) || !script.cues.length) throw new TypeError('Invalid script');
  let previous=-1;
- const cues=script.cues.map(([at,text])=>{
+ const cues=script.cues.map((cue,index)=>{
+  if(!Array.isArray(cue)||cue.length!==2)throw new TypeError('Invalid cue shape');
+  const [at,text]=cue;
+  if(index===0&&at!==0)throw new RangeError('Missing opening cue');
   if(!Number.isFinite(at)||at<0||at>=script.duration||at<=previous||typeof text!=='string'||!text.trim()) throw new RangeError('Invalid cue');
   previous=at;return Object.freeze({at,text});
  });
