@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readPreference,writePreference} from '../assets/js/intro-analytics-consent.mjs';
+test('unknown by default and reversible preference',()=>{const m=new Map();const s={getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};assert.equal(readPreference(s),'unknown');assert.equal(writePreference(s,'granted'),true);assert.equal(readPreference(s),'granted');assert.equal(writePreference(s,'denied'),true);assert.equal(readPreference(s),'denied');assert.equal(writePreference(s,'invalid'),false);});
+test('storage failure is not consent',()=>{assert.equal(readPreference(undefined),'unknown');assert.equal(writePreference(undefined,'granted'),false);});
