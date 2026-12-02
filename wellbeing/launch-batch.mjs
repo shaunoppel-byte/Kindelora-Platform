@@ -9,3 +9,10 @@ export function launchBatch(){
  return {...recording,title:session.title,product:session.product,voice:'Seren',provider:'HeyGen',providerVoice:'Hallie',voiceId:null,approved:false,commercialRightsVerified:false};
  });
 }
+
+// First production wave only; this does not approve or publish content.
+export function minimumLaunchBatch(){
+ const ids=['breathe-01','sleep-01','reset-01'];
+ const batch=launchBatch();
+ return ids.map(id=>{const entry=batch.find(s=>s.id===id);if(!entry)throw new Error('Missing minimum launch session '+id);return entry;});
+}

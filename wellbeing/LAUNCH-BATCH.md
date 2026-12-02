@@ -27,3 +27,6 @@ All nine remain draft. Audio, rights, actual listening QA, private storage verif
 
 ## Provider discovery — 2 December 2026
 HeyGen public voice search returned one active Hallie match: Hallie - Gentle & Expressive (en-US), ID `8f71d16d1fa84544a4db41a18264d613`. This establishes current provider availability, not proof of identity with the founder-approved sample. Compare against the prior sample before assigning the manifest ID. Free quota and commercial distribution rights remain unverified; do not generate or publish audio until resolved.
+
+## Minimum launch production wave
+Prioritize breathe-01 (120s), sleep-01 (300s), reset-01 (120s), totaling 540 seconds. Produce and verify one complete recording first. Remaining six initial-batch sessions follow only after the same gates. This is production prioritization, not release approval; do not advertise unavailable sessions.
