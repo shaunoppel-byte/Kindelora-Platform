@@ -16,3 +16,5 @@ assert.ok(middleware.includes('(?:finance|owner-finance|admin-finance)'));
 assert.ok(!/<form\b/i.test(html));
 assert.ok(!/finance-(design|analytics|reporting|assistant)-preview\.js/.test(html),'No synthetic preview scripts on operational page');
 console.log('PASS: operational Finance shell, unavailable source states, disabled actions and finance deny guard');
+
+for(const message of ['Registration counts unavailable — owner session or source not available.','Unavailable — authorised ledger source not verified.']) assert.ok(shell.includes(message+" Last attempted '+new Date().toISOString()"),message);
