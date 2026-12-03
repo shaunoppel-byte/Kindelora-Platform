@@ -1,0 +1,64 @@
+name: Wellbeing combined remaining category candidates
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/combined-fallback-plans.mjs'
+      - 'wellbeing/render-combined-fallbacks.py'
+      - '.github/workflows/wellbeing-combined-candidates.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'For private transfer type PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED after checking R2 capacity; otherwise render only'
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate fallback plans
+        run: node --test wellbeing/combined-fallback-plans.test.mjs
+      - name: Install free CPU audio toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install kokoro==0.9.4 soundfile
+      - name: Render both original fallback recordings and capture provenance
+        run: python3 wellbeing/render-combined-fallbacks.py
+      - name: Retrieve verified nature candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED'
+        uses: actions/download-artifact@v4
+        with:
+          name: wellbeing-nature-private-candidates-DRAFT
+          run-id: 47113049704
+          github-token: ${{ github.token }}
+          path: nature-draft
+      - name: Transfer all three remaining category drafts privately
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 wellbeing/transfer-combined-candidates.py
+      - name: Remove temporary draft files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/combined-fallback-drafts" nature-draft
