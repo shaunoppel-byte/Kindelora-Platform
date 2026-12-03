@@ -1,0 +1,12 @@
+# Curated launch — draft only
+Target six: BREATHE revised Seren, RESET Seren, SLEEP Seren, Mindfulness of the Breath, Learn to Relax, gentle nature soundscape. Expand toward 60 only after individual QA.
+
+## Source register (checked 2026-12-03)
+- https://mindpod.io/guided/ — Mindfulness of the Breath (Ven. Lozang Yonten), Learn to Relax (Gordon Rosenberg). Aggregator claims CC0; original recording and underlying music rights unverified. Do not publish yet.
+- https://freesound.org/people/myLoop/packs/46669/ — creator declares CC0 for 12 field recordings. Select gentle rain or forest; verify individual asset, download, hash, listening QA and retain creator credit. No assets acquired yet.
+- https://www.uclahealth.org/uclamindful/guided-meditations — BY-NC-ND; benchmark only, no redistribution or adaptation.
+- https://www.freemindfulness.org/download — noncommercial; exclude from paid catalogue.
+- https://www.hellohilite.com/learn/guides/can-you-sell-guided-meditations-you-record — commercial recording permission advertised; verify specific script terms before adapting.
+
+## Gate
+Record original asset URL, creator, license evidence, acquisition date, SHA256, adaptation details, listening reviewer and score, duration, attribution, rights approval. No automatic approval based on source reputation. Existing private PLUS release gate remains unchanged. Human recordings must retain accurate creator identity, not be labeled as Seren. No paid credits or production writes. Website/PWA parity required.
