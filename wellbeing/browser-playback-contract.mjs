@@ -10,6 +10,7 @@ import {onRequestGet as catalogue} from '../functions/api/wellbeing/catalogue.js
 import {onRequestGet as session} from '../functions/api/wellbeing/session.js';
 import {onRequestGet as audio} from '../functions/api/wellbeing/audio.js';
 import {scripts} from './seren-scripts.mjs';
+import {fallbackPlans} from './combined-fallback-plans.mjs';
 
 const root=process.env.WELLBEING_EXACT_DRAFT_ROOT;
 const pw=process.env.WELLBEING_PLAYWRIGHT_MODULE;
@@ -23,6 +24,27 @@ for(const [id,digest] of Object.entries(hashes)){
  const bytes=await readFile(join(root,id+'.mp3'));
  assert.equal(sha(bytes),digest);
  records.set(id,{bytes,meta:{size:bytes.length,etag:digest,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,title:titles[id],duration:scripts[id].duration,cues:scripts[id].cues,approved:true}});
+}
+const combinedRoot=process.env.WELLBEING_COMBINED_DRAFT_ROOT;
+const natureRoot=process.env.WELLBEING_NATURE_DRAFT_ROOT;
+assert.equal(Boolean(combinedRoot),Boolean(natureRoot),'Both additional draft roots must be provided together');
+if(combinedRoot){
+ const evidence=JSON.parse(await readFile(join(combinedRoot,'render-evidence.json'),'utf8'));
+ assert.equal(evidence.model.approved,false);
+ assert.equal(evidence.model.commercialRightsVerified,false);
+ assert.deepEqual(Object.keys(evidence.audio).sort(),['daily-calm-01','meditate-01']);
+ function append(id,bytes,digest,session){
+  assert.match(digest,/^[a-f0-9]{64}$/);assert.equal(sha(bytes),digest);
+  assert.ok(!records.has(id));
+  records.set(id,{bytes,meta:{size:bytes.length,etag:digest,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,...session,approved:true}});
+ }
+ for(const p of fallbackPlans){
+  const plan=JSON.parse(await readFile(join(combinedRoot,p.id+'.json'),'utf8'));
+  assert.deepEqual(plan,p);
+  append(p.id,await readFile(join(combinedRoot,p.id+'.mp3')),evidence.audio[p.id],{title:p.title,duration:p.duration,cues:p.cues.map(({at,text})=>[at,text])});
+ }
+ append('soundscapes-01',await readFile(join(natureRoot,'soundscapes-01.mp3')),'acb01230839cf3b452a13ac746fd684b2acb8b3ab05e753d300fdcf42f8f0525',{title:'Lake Ontario Waves',duration:287,cues:[],mode:'recorded',creator:'Dsw4',attribution:'Dsw4, Lake Ontario water sounds, Wikimedia Commons, public domain; converted to MP3.'});
+ assert.equal(records.size,6);
 }
 const pepper='local-browser-test-only'.repeat(3);
 const plus='a'.repeat(64),free='b'.repeat(64);
@@ -77,25 +99,30 @@ try{
    for(const identity of [null,free]){
     await context.clearCookies();
     if(identity)await context.addCookies([{name:'kindelora_session',value:identity,domain:'127.0.0.1',path:'/api',httpOnly:true}]);
-    await page.goto(player('breathe-01'));
-    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('not available'));
-    assert.equal(await page.locator('#player').isVisible(),false);
+    for(const id of records.keys()){
+     await page.goto(player(id));
+     await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('not available'));
+     assert.equal(await page.locator('#player').isVisible(),false);
+     const status=await page.evaluate(async id=>(await fetch('/api/wellbeing/audio?id='+id,{cache:'no-store'})).status,id);
+     assert.equal(status,identity?403:401);
+    }
    }
    await context.clearCookies();
    await context.addCookies([{name:'kindelora_session',value:plus,domain:'127.0.0.1',path:'/api',httpOnly:true}]);
    await page.goto(origin+'/wellbeing/member-hub.html');
    await page.waitForFunction(()=>!document.querySelector('#sessions').hidden);
-   assert.equal(await page.locator('#sessions a').count(),3);
+   assert.equal(await page.locator('#sessions a').count(),records.size);
    for(const id of records.keys()){
     await page.goto(player(id));
     await page.waitForFunction(()=>!document.querySelector('#player').hidden);
-    assert.equal(await page.locator('#title').textContent(),titles[id]);
+    assert.equal(await page.locator('#title').textContent(),records.get(id).session.title);
+    if(records.get(id).session.mode==='recorded')assert.match(await page.locator('#status').textContent(),/Dsw4/);
     await page.locator('#player').evaluate(a=>a.play());
     await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
     await page.locator('#player').evaluate(a=>a.pause());
     assert.equal(await page.locator('#player').evaluate(a=>a.paused),true);
     const duration=await page.locator('#player').evaluate(a=>a.duration);
-    assert.ok(Math.abs(duration-scripts[id].duration)<0.5);
+    assert.ok(Math.abs(duration-records.get(id).session.duration)<0.5);
     await page.locator('#player').evaluate(a=>{a.currentTime=30;});
     await page.waitForFunction(()=>{const a=document.querySelector('#player');return !a.seeking&&Math.abs(a.currentTime-30)<1;});
     await page.locator('#player').evaluate(a=>a.play());
@@ -103,7 +130,7 @@ try{
     await page.locator('#stop').click();
     assert.equal(await page.locator('#player').isVisible(),false);
     assert.equal(await page.locator('#player').getAttribute('src'),null);
-    console.log('PASS:',name,id,'Chromium media clock, pause, seek, resume, stop');
+    console.log('PASS:',name,id,'Chromium media clock, pause, seek, resume, stop',records.get(id).meta.etag);
    }
    // Register the real service worker at loopback and ensure private audio cannot be read offline.
    await page.goto(player('breathe-01'));
@@ -140,5 +167,5 @@ try{
    console.log('PASS:',name,'real service-worker origin transport failure denial and recovery; private cache empty');
   }finally{await context.close();}
  }
- console.log('PASS: loopback Chromium with real player, real uploaded bytes and synthetic entitlements; no live Pages or installed PWA claim.');
+ console.log('PASS: loopback Chromium with real player, '+records.size+' exact draft recordings and synthetic entitlements; no live Pages or installed PWA claim.');
 }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}
