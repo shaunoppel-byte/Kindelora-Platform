@@ -1,0 +1,97 @@
+name: Wellbeing exact isolation audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Verify identities, private domains and preview configuration without writes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error, urllib.parse
+          account = os.environ.get('CF_ACCOUNT') or os.environ.get('CF_ACCOUNT_VAR','')
+          pages = os.environ.get('PAGES_TOKEN','')
+          resources = os.environ.get('RESOURCE_TOKEN','')
+          if not re.fullmatch(r'[0-9a-fA-F]{32}', account) or not pages or not resources:
+              sys.exit('BLOCKED: credentials unavailable')
+          base = 'https://api.cloudflare.com/client/v4/accounts/' + account
+          def get(path, token):
+              req = urllib.request.Request(base+path, headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as response:
+                      payload=json.load(response)
+              except urllib.error.HTTPError as e:
+                  sys.exit('BLOCKED: read-only API HTTP '+str(e.code))
+              except Exception:
+                  sys.exit('BLOCKED: read-only API request failed')
+              if not payload.get('success') or payload.get('result') is None:
+                  sys.exit('BLOCKED: unsuccessful API result')
+              return payload['result']
+          cfg=get('/pages/projects/kindelora',pages).get('deployment_configs') or {}
+          prod, preview=cfg.get('production') or {},cfg.get('preview') or {}
+          def binding_map(config,family,field):
+              result={}
+              for k,v in (config.get(family) or {}).items():
+                  value=v.get(field) if isinstance(v,dict) else v
+                  if not isinstance(value,str) or not value:
+                      sys.exit('BLOCKED: unrecognized binding format')
+                  result[k]=value
+              return result
+          pr,sr=binding_map(prod,'r2_buckets','name'),binding_map(preview,'r2_buckets','name')
+          pd,sd=binding_map(prod,'d1_databases','id'),binding_map(preview,'d1_databases','id')
+          name='kindelora-wellbeing-preview'
+          dbs=get('/d1/database?'+urllib.parse.urlencode({'name':name,'per_page':100}),resources)
+          matches=[d for d in dbs if d.get('name')==name] if isinstance(dbs,list) and len(dbs)<100 else []
+          dbid=matches[0].get('uuid') if len(matches)==1 else None
+          checks={
+              'Exact production R2 binding':pr.get('WELLBEING_PRIVATE')=='kindelora-wellbeing-production',
+              'Exact preview R2 binding':sr.get('WELLBEING_PRIVATE')==name,
+              'Exact preview D1 binding':bool(dbid and re.fullmatch(r'[0-9a-fA-F-]{36}',str(dbid)) and sd.get('DB')==dbid),
+              'Production DB present':bool(pd.get('DB')),
+              'No shared D1 binding identities':not bool(set(pd.values()) & set(sd.values())),
+              'No shared R2 binding identities':not bool(set(pr.values()) & set(sr.values())),
+          }
+          for stage,bucket_name in [('production','kindelora-wellbeing-production'),('preview',name)]:
+              path='/r2/buckets/'+bucket_name
+              bucket=get(path,resources)
+              managed=get(path+'/domains/managed',resources)
+              custom=get(path+'/domains/custom',resources)
+              checks[stage+' Standard private bucket']=bucket.get('name')==bucket_name and bucket.get('storage_class')=='Standard' and managed.get('enabled') is False and custom.get('domains')==[]
+          def status(config,key):
+              item=(config.get('env_vars') or {}).get(key)
+              if item is None:return 'missing'
+              if not isinstance(item,dict) or item.get('type')!='plain_text':return 'opaque'
+              if item.get('value')=='true':return 'enabled'
+              if item.get('value')=='false':return 'disabled'
+              return 'other'
+          for stage,config in [('production',prod),('preview',preview)]:
+              print(stage+' Wellbeing release flag: '+status(config,'KINDELORA_WELLBEING_RELEASE_APPROVED'))
+              print(stage+' member auth: '+status(config,'MEMBER_AUTH_ENABLED'))
+              print(stage+' auth pepper configured: '+str('MEMBER_AUTH_PEPPER' in (config.get('env_vars') or {})))
+              checks[stage+' Wellbeing not activated']=status(config,'KINDELORA_WELLBEING_RELEASE_APPROVED') in ('missing','disabled')
+          for key in ('PAYFAST_LIVE_CHECKOUT_ENABLED','PAYFAST_LIVE_ITN_ENABLED','PAYFAST_LIVE_RENEWAL_ITN_ENABLED','PAYFAST_LIVE_INITIAL_RECURRING_LINK_ENABLED','KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED','PAYFAST_SANDBOX_CHECKOUT_ENABLED','PAYFAST_SANDBOX_ITN_ENABLED'):
+              flag=status(preview,key)
+              print('Preview '+key+': '+flag)
+              checks['Preview '+key+' inactive']=flag in ('missing','disabled')
+          for label,ok in checks.items():
+              print(label+': '+('PASS' if ok else 'BLOCKED'))
+          print('Historical preview difference cannot be reconstructed from prior logs.')
+          print('No API writes, secrets exposed, production changes, schema writes or activation.')
+          print('Runtime deployment, other binding types, secret isolation, approved media and playback require separate verification.')
+          if not all(checks.values()):
+              sys.exit('BLOCKED: isolation audit failed')
+          PY
