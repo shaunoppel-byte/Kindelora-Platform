@@ -1,3 +1,4 @@
+import {acceptanceComplete} from './recording-acceptance.mjs';
 import {validRecordedSession} from './recorded-session.mjs';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -10,7 +11,7 @@ export function validateCandidate(s,bytes){
  if(!validSessionId(s?.id)||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600||!Array.isArray(s.cues))throw Error('Invalid session');
  if(s.mode==='recorded'){if(!validRecordedSession(s))throw Error('Invalid recorded session');}else if(categoryOf(s.id)!=='soundscapes'||s.cues.length)createNarrationTimeline(s);
  if(!bytes.length||createHash('sha256').update(bytes).digest('hex')!==s.sha256)throw Error('Audio checksum mismatch');
- if(s.commercialRightsVerified!==true||s.approved!==true||!Number.isFinite(s.listeningScore)||s.listeningScore<9.5||s.listeningScore>10||!['reviewer','rightsEvidence','source','creator'].every(k=>typeof s[k]==='string'&&s[k].trim()))throw Error('Release evidence incomplete');
+ if(s.commercialRightsVerified!==true||s.approved!==true||!acceptanceComplete(s)||!['reviewer','rightsEvidence','source','creator'].every(k=>typeof s[k]==='string'&&s[k].trim()))throw Error('Release evidence incomplete');
  return {id:s.id,title:s.title,duration:s.duration,cues:s.cues,approved:true,...(s.mode==='recorded'?{mode:s.mode,creator:s.creator,attribution:s.attribution}:{})};
 }
 export function verifyAudio(path,duration){
