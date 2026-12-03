@@ -86,8 +86,13 @@ def main():
     before=project()
     require(before.get("production_branch")=="main" and BRANCH!="main","Production branch guard failed")
     prod,prev,env=validate(before["deployment_configs"],target)
-    # Refuse to overwrite any existing Preview authentication configuration or unrelated variables.
-    require(set(env)<=set(PAYMENT_FLAGS),"Preview already has variables requiring review")
+    # Permit only a fresh setup or the exact auth configuration left by our prior empty-DB smoke.
+    auth_keys={"MEMBER_AUTH_ENABLED","MEMBER_AUTH_PEPPER"}
+    existing_auth=set(env)&auth_keys
+    require(set(env)<=set(PAYMENT_FLAGS)|auth_keys,"Unexpected Preview variables")
+    require(not existing_auth or (existing_auth==auth_keys and env["MEMBER_AUTH_ENABLED"].get("type")=="plain_text" and env["MEMBER_AUTH_ENABLED"].get("value")=="true" and env["MEMBER_AUTH_PEPPER"].get("type")=="secret_text"),"Unexpected Preview authentication configuration")
+    # Existing test pepper can be rotated only after verifying every isolated table is empty.
+    preserved_env={k:v for k,v in env.items() if k not in auth_keys}
     path="/r2/buckets/"+NAME
     bucket=api(path,resources)
     managed=api(path+"/domains/managed",resources)
@@ -113,7 +118,7 @@ def main():
     try:
         # No existing secrets are read or transmitted. Only the isolated Preview configuration is patched.
         api(PROJECT,pages,"PATCH",{"deployment_configs":{"preview":{"env_vars":{
-            **env,"MEMBER_AUTH_ENABLED":{"type":"plain_text","value":"true"},
+            **preserved_env,"MEMBER_AUTH_ENABLED":{"type":"plain_text","value":"true"},
             "MEMBER_AUTH_PEPPER":{"type":"secret_text","value":pepper}}}}})
         updated=True
         after=project()
@@ -122,7 +127,7 @@ def main():
         require(all(v.get(k)==value for k,value in prev.items() if k != "env_vars"),"Unexpected Preview configuration difference")
         require(e.get("MEMBER_AUTH_ENABLED",{}).get("value")=="true" and e.get("MEMBER_AUTH_PEPPER",{}).get("type")=="secret_text","Preview auth readback failed")
         require(set(e)==set(env)|{"MEMBER_AUTH_ENABLED","MEMBER_AUTH_PEPPER"},"Unexpected Preview variables")
-        require(all(e.get(k)==value for k,value in env.items()),"Preview flag changed")
+        require(all(e.get(k)==value for k,value in preserved_env.items()),"Preview flag changed")
         print("PASS: isolated Preview authentication configured; production unchanged")
         seeded=True
         for member_id,token in tokens.items():
@@ -156,7 +161,7 @@ def main():
         parsed=urllib.parse.urlsplit(origin)
         require(parsed.scheme=="https" and re.fullmatch(r"[a-z0-9-]+\.kindelora\.pages\.dev",parsed.hostname or "") and not parsed.username and not parsed.password and parsed.port is None and parsed.path in ("","/") and not parsed.query and not parsed.fragment,"Unexpected Preview origin")
         def probe(route,token=None):
-            headers={"Accept":"application/json","Cache-Control":"no-store"}
+            headers={"Accept":"application/json","Cache-Control":"no-store","User-Agent":"KINDELORA-QA/1.0 (+https://kindelora.pages.dev)"}
             if token:
                 headers["Cookie"]="kindelora_session="+token
             req=urllib.request.Request(origin.rstrip("/")+route,headers=headers)
@@ -166,6 +171,7 @@ def main():
                 response=exc
             with response:
                 require("no-store" in response.headers.get("Cache-Control","").lower(),"Response not private")
+                print("Preview probe "+route+" HTTP "+str(response.status))
                 return response.status,json.load(response)
         status,body=probe("/api/member/entitlement")
         require(status==401 and body.get("authenticated") is False,"Anonymous entitlement denial failed")
