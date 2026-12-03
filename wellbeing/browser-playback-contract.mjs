@@ -43,11 +43,17 @@ const handlers={'/api/wellbeing/access':access,'/api/wellbeing/catalogue':catalo
 const cwd=resolve('.');
 const allowedRoot=new Set(['/index.html','/app.js','/affirmation-preview.js','/member-favourites.js','/member-favourites.css','/message-catalogue.json','/manifest.webmanifest','/icon.svg','/privacy.html','/terms.html','/sw.js']);
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
+let apiTransportDown=false, audioOriginRequests=0, droppedAudioRequests=0;
 const server=createServer(async(req,res)=>{
  try{
   if(req.method!=='GET'){res.writeHead(405);res.end();return;}
   const url=new URL(req.url,'http://127.0.0.1'),path=decodeURIComponent(url.pathname);
   if(handlers[path]){
+   if(path==='/api/wellbeing/audio')audioOriginRequests++;
+   if(apiTransportDown){
+    if(path==='/api/wellbeing/audio')droppedAudioRequests++;
+    req.socket.destroy();return;
+   }
    const response=await handlers[path]({env,request:new Request('http://127.0.0.1'+req.url,{headers:req.headers})});
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;
   }
@@ -105,13 +111,33 @@ try{
    await page.reload();
    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    await page.waitForFunction(()=>!document.querySelector('#player').hidden);
-   const cacheContainsAudio=await page.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);for(const r of await c.keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;}return false;});
-   assert.equal(cacheContainsAudio,false);
-   await context.setOffline(true);
-   const status=await page.evaluate(async()=> (await fetch('/api/wellbeing/audio?id=breathe-01')).status);
-   assert.equal(status,503);
-   await context.setOffline(false);
-   console.log('PASS:',name,'real service-worker offline denial; private cache empty');
+   const hasPrivateCache=()=>page.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);for(const r of await c.keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;}return false;});
+   // Establish that a controlled page really reaches the origin and can play the media.
+   const before=audioOriginRequests;
+   await page.locator('#player').evaluate(a=>a.play());
+   await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
+   await page.locator('#stop').click();
+   assert.ok(audioOriginRequests>before,'Controlled playback did not reach origin');
+   assert.equal(await hasPrivateCache(),false);
+   // Chromium context offline emulation did not reliably cut service-worker loopback traffic.
+   // Drop the transport at the test origin instead of weakening the expected 503.
+   const dropsBefore=droppedAudioRequests;
+   apiTransportDown=true;
+   try{
+    const failure=await page.evaluate(async()=>{
+     const r=await fetch('/api/wellbeing/audio?id=breathe-01',{cache:'no-store'});
+     return {status:r.status,cache:r.headers.get('cache-control'),body:await r.text()};
+    });
+    assert.ok(droppedAudioRequests>dropsBefore,'Origin transport failure not exercised');
+    assert.equal(failure.status,503);
+    assert.match(failure.cache||'',/no-store/);
+    assert.equal(failure.body,'Wellbeing requires an online connection.');
+    assert.equal(await hasPrivateCache(),false);
+   }finally{apiTransportDown=false;}
+   const recovery=await page.evaluate(async()=>{const r=await fetch('/api/wellbeing/audio?id=breathe-01',{headers:{Range:'bytes=0-1023'},cache:'no-store'});return {status:r.status,length:(await r.arrayBuffer()).byteLength};});
+   assert.deepEqual(recovery,{status:206,length:1024});
+   assert.equal(await hasPrivateCache(),false);
+   console.log('PASS:',name,'real service-worker origin transport failure denial and recovery; private cache empty');
   }finally{await context.close();}
  }
  console.log('PASS: loopback Chromium with real player, real uploaded bytes and synthetic entitlements; no live Pages or installed PWA claim.');
