@@ -51,9 +51,7 @@ def main():
         prepared.append((sid,raw,digest))
         print("PASS:",sid,"technical draft validation",digest)
     print("MODEL EVIDENCE:",json.dumps(evidence,sort_keys=True))
-    if os.environ.get("CONFIRM")=="PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED":
-        transfer.transfer(prepared)
-    else:
-        print("STOP: render-only evidence; no storage transfer or approval.")
+    (root/"render-evidence.json").write_text(json.dumps({"model":evidence,"audio":{sid:digest for sid,_,digest in prepared}},sort_keys=True))
+    print("STOP: render-only evidence; no storage transfer or approval.")
 if __name__=="__main__":
     main()
