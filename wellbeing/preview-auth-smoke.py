@@ -13,6 +13,7 @@ import urllib.error
 
 NAME = "kindelora-wellbeing-preview"
 BRANCH = "wellbeing-staging-runtime"
+EXPECTED_COMMIT = "af8d9f2f79f8fdf3131682764a578a2695abff2e"
 PROJECT = "/pages/projects/kindelora"
 PAYMENT_FLAGS = (
     "PAYFAST_LIVE_CHECKOUT_ENABLED", "PAYFAST_LIVE_ITN_ENABLED",
@@ -118,7 +119,7 @@ def main():
         after=project()
         p,v,e=validate(after["deployment_configs"],target)
         require(p==prod,"Unexpected production configuration difference")
-        require(all(v.get(k)==value for k,value in prev.items() if k not in ("env_vars","always_use_latest_compatibility_date")),"Unexpected Preview configuration difference")
+        require(all(v.get(k)==value for k,value in prev.items() if k != "env_vars"),"Unexpected Preview configuration difference")
         require(e.get("MEMBER_AUTH_ENABLED",{}).get("value")=="true" and e.get("MEMBER_AUTH_PEPPER",{}).get("type")=="secret_text","Preview auth readback failed")
         require(set(e)==set(env)|{"MEMBER_AUTH_ENABLED","MEMBER_AUTH_PEPPER"},"Unexpected Preview variables")
         require(all(e.get(k)==value for k,value in env.items()),"Preview flag changed")
@@ -150,6 +151,7 @@ def main():
             time.sleep(5)
         else:
             raise Stop("Preview build not completed within bounded test")
+        require(dep.get("deployment_trigger",{}).get("metadata",{}).get("commit_hash")==EXPECTED_COMMIT,"Unexpected Preview commit")
         origin=dep.get("url","")
         parsed=urllib.parse.urlsplit(origin)
         require(parsed.scheme=="https" and re.fullmatch(r"[a-z0-9-]+\.kindelora\.pages\.dev",parsed.hostname or "") and not parsed.username and not parsed.password and parsed.port is None and parsed.path in ("","/") and not parsed.query and not parsed.fragment,"Unexpected Preview origin")
