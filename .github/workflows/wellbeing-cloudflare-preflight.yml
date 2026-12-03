@@ -57,13 +57,15 @@ jobs:
           print('Production R2 binding present: ' + str(bool(p_r2)))
           print('Preview R2 binding present: ' + str(bool(s_r2)))
           print('R2 bindings distinct: ' + str(bool(p_r2 and s_r2 and p_r2 != s_r2)))
+          exact_r2 = p_r2 == 'kindelora-wellbeing-production' and s_r2 == 'kindelora-wellbeing-preview'
+          print('Exact dedicated R2 bindings match: ' + str(exact_r2))
           print('Production member DB binding present: ' + str(bool(p_db)))
           print('Preview member DB binding present: ' + str(bool(s_db)))
           print('DB bindings distinct: ' + str(bool(p_db and s_db and p_db != s_db)))
           print('Production release flag: ' + flag(prod, 'KINDELORA_WELLBEING_RELEASE_APPROVED'))
           print('Preview release flag: ' + flag(preview, 'KINDELORA_WELLBEING_RELEASE_APPROVED'))
-          print('Not verified: bucket public-access policy, write credentials, approved media, authenticated playback, quota.')
+          print('Not verified: preview D1 identity beyond distinct ID, bucket public-access policy, write credentials, approved media, authenticated playback, quota.')
           print('No Cloudflare writes, payment changes, account changes, or activation attempted.')
-          if not (p_r2 and s_r2 and p_r2 != s_r2 and p_db and s_db and p_db != s_db):
+          if not (exact_r2 and p_db and s_db and p_db != s_db):
               sys.exit('BLOCKED: binding configuration or isolation incomplete')
           PY
