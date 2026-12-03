@@ -29,8 +29,12 @@ jobs:
           path: source-draft
       - name: Ensure free runner audio tools are available
         run: |
-          command -v ffmpeg
-          command -v ffprobe
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Remaster and transfer only private Preview drafts
         env:
           CONFIRM: ${{ inputs.confirmation }}
