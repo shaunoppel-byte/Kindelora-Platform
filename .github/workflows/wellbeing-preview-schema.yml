@@ -1,0 +1,55 @@
+name: Wellbeing initialize isolated preview schema
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type INITIALIZE_EMPTY_PREVIEW_ONLY'
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - 'wellbeing/initialize-preview-schema.py'
+      - '.github/workflows/wellbeing-preview-schema.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  local-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise actual migration statements against in-memory SQLite
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import runpy, sqlite3
+          from pathlib import Path
+          m=runpy.run_path("wellbeing/initialize-preview-schema.py")
+          db=sqlite3.connect(":memory:")
+          for _ in range(2):
+              for s in m["statements"](Path(".")):
+                  db.execute(s)
+          names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          assert names==m["TABLES"]
+          for n in names:
+              assert db.execute("SELECT COUNT(*) FROM "+n).fetchone()[0]==0
+          print("PASS: ten empty schema tables; idempotent local migration")
+          PY
+  initialize:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: local-contract
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 wellbeing/initialize-preview-schema.py
