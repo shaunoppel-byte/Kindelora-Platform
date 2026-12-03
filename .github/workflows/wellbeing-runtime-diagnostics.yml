@@ -80,15 +80,17 @@ jobs:
           allowed={'configuration','schema','crypto','ready','member_auth_not_configured','wellbeing_not_released','authentication_required','member_service_unavailable','entitlement_unavailable'}
           results={}
           for route in ('/api/member/login-readiness','/api/member/me','/api/member/entitlement','/api/wellbeing/access'):
-              req=urllib.request.Request('https://'+origin.hostname+route,headers={'Accept':'application/json','Cache-Control':'no-store'})
+              req=urllib.request.Request('https://'+origin.hostname+route,headers={'Accept':'application/json','Cache-Control':'no-store','User-Agent':'KINDELORA-QA/1.0 (+https://kindelora.pages.dev)'})
               try:
                   try: response=opener.open(req,timeout=15)
                   except urllib.error.HTTPError as e: response=e
                   with response:
                       status=response.status
                       private='no-store' in response.headers.get('Cache-Control','').lower()
+                      raw=response.read(16384)
+                      print(route+'; challenge='+str(response.headers.get('cf-mitigated')=='challenge')+'; edge_1010='+str(status==403 and bool(re.search(rb'(?:error[ :]+1010|error code[ :]+1010)',raw,re.I))))
                       try:
-                          body=json.loads(response.read(16384))
+                          body=json.loads(raw)
                       except Exception: body={}
                       if not isinstance(body,dict): body={}
                       stage=body.get('stage') or body.get('reason')
