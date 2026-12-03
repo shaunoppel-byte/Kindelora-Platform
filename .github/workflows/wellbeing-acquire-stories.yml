@@ -9,7 +9,7 @@ permissions:
 jobs:
   acquire:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - name: Ensure audio validation toolchain
         run: |
@@ -17,8 +17,8 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          ffmpeg -version | head -n 1
-          ffprobe -version | head -n 1
+          ffmpeg -version
+          ffprobe -version
       - name: Acquire original story recordings
         run: |
           mkdir -p drafts
@@ -46,7 +46,7 @@ jobs:
                   if links: break
           print("Candidate audio links:",len(links))
           results=[]
-          for i,url in enumerate(links[:3],1):
+          for i,url in enumerate(links[:6],1):
               entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
               try:
                   host=urllib.parse.urlparse(url).hostname
