@@ -11,7 +11,7 @@ export async function loadPrivateSession(id,{fetcher=globalThis.fetch,signal}={}
  const response=await fetcher('/api/wellbeing/session?id='+encodeURIComponent(id),options);
  if(!response.ok)throw new Error('session_unavailable');
  const payload=await response.json(),s=payload.session;
- if(payload.ok!==true||s?.id!==id||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0||!Array.isArray(s.cues)||!s.cues.length)throw new Error('invalid_payload');
- createNarrationTimeline(s);
+ if(payload.ok!==true||s?.id!==id||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0||!Array.isArray(s.cues))throw new Error('invalid_payload');
+ if(categoryOf(id)!=='soundscapes'||s.cues.length!==0)createNarrationTimeline(s);
  return {session:s,audioUrl:'/api/wellbeing/audio?id='+encodeURIComponent(id)};
 }

@@ -3,8 +3,8 @@ import {onRequestGet as access} from './access.js';
 import {reply} from '../member/_auth.js';
 import {createNarrationTimeline} from '../../../wellbeing/narration-timeline.mjs';
 export function approvedSession(data,s){
- if(typeof s?.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600||data?.approved!==true||data.id!==s.id||data.title!==s.title||data.duration!==s.duration||!Array.isArray(data.cues)||!data.cues.length)return false;
- try{createNarrationTimeline(data);return true;}catch{return false;}
+ if(typeof s?.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600||data?.approved!==true||data.id!==s.id||data.title!==s.title||data.duration!==s.duration||!Array.isArray(data.cues))return false;
+ try{if(categoryOf(s.id)==='soundscapes'&&data.cues.length===0)return true;createNarrationTimeline(data);return true;}catch{return false;}
 }
 
 export async function onRequestGet(context){
