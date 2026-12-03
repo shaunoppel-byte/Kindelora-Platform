@@ -35,7 +35,7 @@ async function check(){
    li.append(a);const category=categoryOf(s.id);if(!groups.has(category))groups.set(category,document.createElement('ul'));groups.get(category).append(li);
   }
   if(!data.sessions.length){status.textContent='No wellbeing sessions are currently available.';return;}
-  for(const [category,label] of Object.entries(categories)){if(!groups.has(category))continue;const heading=document.createElement('h2');heading.textContent=label;sessions.append(heading,groups.get(category));}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
+  for(const [category,label] of Object.entries(categories)){const heading=document.createElement('h2');heading.textContent=label;if(groups.has(category)){sessions.append(heading,groups.get(category));}else{const note=document.createElement('p');note.textContent='Coming soon';sessions.append(heading,note);}}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
  }catch{if(!stale())status.textContent='Wellbeing sessions are not currently available. Please check again later.';}
 }
 check();
