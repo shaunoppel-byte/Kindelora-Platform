@@ -1,0 +1,16 @@
+name: Wellbeing ingestion integrity
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/ingest-recordings.py'
+      - 'wellbeing/test_ingest_recordings.py'
+      - '.github/workflows/wellbeing-ingestion-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 wellbeing/test_ingest_recordings.py
