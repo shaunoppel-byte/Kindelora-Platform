@@ -1,0 +1,26 @@
+name: Wellbeing production closure
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'wellbeing/production-closure.mjs'
+      - '.github/workflows/wellbeing-production-closure.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node wellbeing/production-closure.mjs https://kindelora.pages.dev | tee wellbeing-production-evidence.json
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wellbeing-production-evidence
+          path: wellbeing-production-evidence.json
+          retention-days: 3
