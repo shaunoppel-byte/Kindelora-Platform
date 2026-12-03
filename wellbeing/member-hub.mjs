@@ -1,3 +1,4 @@
+import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 const status=document.getElementById('availability');
 const sessions=document.getElementById('sessions');
 let generation=0;
@@ -19,17 +20,17 @@ async function check(){
   if(!catalogue.ok)throw new Error('unavailable');
   const data=await catalogue.json();
   if(stale())return;
-  if(data.ok!==true||!Array.isArray(data.sessions)||data.sessions.length>40)throw new Error('unavailable');
-  const list=document.createElement('ul');
+  if(data.ok!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)throw new Error('unavailable');
+  const groups=new Map();
   for(const s of data.sessions){
-   if(typeof s.id!=='string'||!/^(?:breathe-(?:0[1-9]|10)|(?:sleep|reset)-(?:0[1-9]|1[0-5]))$/.test(s.id)||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0)throw new Error('unavailable');
+   if(typeof s.id!=='string'||!validSessionId(s.id)||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0)throw new Error('unavailable');
    const li=document.createElement('li'),a=document.createElement('a');
    a.href='./private-player.html?session='+encodeURIComponent(s.id);
    a.textContent=s.title+' · '+Math.ceil(s.duration/60)+' min';
-   li.append(a);list.append(li);
+   li.append(a);const category=categoryOf(s.id);if(!groups.has(category))groups.set(category,document.createElement('ul'));groups.get(category).append(li);
   }
   if(!data.sessions.length){status.textContent='No guided sessions are currently available.';return;}
-  sessions.append(list);sessions.hidden=false;status.textContent='Choose a moment for yourself.';
+  for(const [category,label] of Object.entries(categories)){if(!groups.has(category))continue;const heading=document.createElement('h2');heading.textContent=label;sessions.append(heading,groups.get(category));}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
  }catch{if(!stale())status.textContent='Guided sessions are not currently available. Please check again later.';}
 }
 check();
