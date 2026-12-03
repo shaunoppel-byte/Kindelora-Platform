@@ -17,6 +17,6 @@ export async function onRequestGet(context){
   if(!object)return reply({ok:false,reason:'session_unavailable'},404);
   const data=await object.json();
   if(!approvedSession(data,{id,title:data?.title,duration:data?.duration}))return reply({ok:false,reason:'content_unavailable'},503);
-  return reply({ok:true,session:{id,title:data.title,duration:data.duration,cues:data.cues} },200,{'cache-control':'private, no-store','vary':'Cookie'});
+  return reply({ok:true,session:{id,title:data.title,duration:data.duration,cues:data.cues,...(data.mode==='recorded'?{mode:data.mode,creator:data.creator,attribution:data.attribution}:{})} },200,{'cache-control':'private, no-store','vary':'Cookie'});
  }catch{return reply({ok:false,reason:'content_unavailable'},503)}
 }
