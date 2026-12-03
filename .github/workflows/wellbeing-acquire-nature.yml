@@ -9,7 +9,7 @@ permissions:
 jobs:
   acquire:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - name: Acquire and verify source audio
         shell: bash
@@ -31,11 +31,32 @@ jobs:
                   if len(data)!=info["size"] or not data.startswith(b"OggS") or hashlib.sha1(data).hexdigest()!=info["sha1"]: raise ValueError("integrity mismatch")
                   metadata=info.get("extmetadata",{})
                   pathlib.Path("drafts",key+".ogg").write_bytes(data)
-                  results.append(dict(id=key,creator=creator,source=info["descriptionurl"],download=info["url"],sha256=hashlib.sha256(data).hexdigest(),licenseClaim="public domain",licenseEvidence={k:metadata.get(k,{}).get("value","") for k in ("LicenseShortName","LicenseUrl","Artist","Credit","UsageTerms")},approved=False,commercialRightsVerified=False))
+                  results.append(dict(id=key,creator=creator,source=info["descriptionurl"],download=info["url"],sha256=hashlib.sha256(data).hexdigest(),licenseClaim=metadata.get("LicenseShortName",{}).get("value","unknown"),licenseEvidence={k:metadata.get(k,{}).get("value","") for k in ("LicenseShortName","LicenseUrl","Artist","Credit","UsageTerms")},approved=False,commercialRightsVerified=False))
               except Exception as e:
                   results.append(dict(id=key,error=str(e),approved=False))
           pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2,ensure_ascii=False))
           if not any("sha256" in x for x in results): raise SystemExit("No source acquired")
+          PY
+      - name: Prepare acquired recordings for editorial review
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib,json,subprocess,hashlib
+          root=pathlib.Path("drafts")
+          register=json.loads((root/"register.json").read_text())
+          for entry in register:
+              if "sha256" not in entry: continue
+              source=root/(entry["id"]+".ogg")
+              target=root/(entry["id"]+".mp3")
+              try:
+                  subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(source),"-map","0:a:0","-vn","-c:a","libmp3lame","-b:a","192k",str(target)],check=True,timeout=90)
+                  duration=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(target)]))
+                  subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(target),"-f","null","-"],check=True,timeout=90)
+                  entry["reviewAudio"]={"file":target.name,"durationSeconds":duration,"sha256":hashlib.sha256(target.read_bytes()).hexdigest(),"directReuseCandidate":duration>=120}
+              except Exception as e:
+                  target.unlink(missing_ok=True)
+                  entry["preparationError"]=str(e)
+          (root/"register.json").write_text(json.dumps(register,indent=2,ensure_ascii=False))
           PY
       - name: Retain draft evidence
         if: always()
