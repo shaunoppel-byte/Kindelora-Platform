@@ -4,3 +4,5 @@ Keep draft audio outside public Pages assets. Require independent listening scor
 Local prerequisites: Node.js, ffprobe and ffmpeg on PATH. Packaging rejects missing tools, invalid MP3, decode errors and duration mismatch. Test-only injected probes are not used by the CLI.
 
 For existing recordings, editorial acceptance is delegated; no founder per-recording approval. Acquisition artifacts remain drafts. Use original creator and license evidence, preserve required attribution, and prefer direct reuse of longer recordings. Technical decoding is not a listening score. Test signed-out, free and PLUS access on both website and installed PWA before activation.
+
+Before any private upload run `node wellbeing/audit-upload-plan.mjs NEW_OUTPUT`. Reject mismatched hashes, duplicate keys, missing objects, inconsistent session metadata or catalogue not last. This audit is offline and does not authorize deployment.
