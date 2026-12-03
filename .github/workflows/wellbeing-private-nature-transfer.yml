@@ -1,0 +1,48 @@
+name: Wellbeing private nature draft transfer
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED after checking R2 usage'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare free audio toolchain
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Retrieve pinned nature candidates
+        uses: actions/download-artifact@v4
+        with:
+          name: wellbeing-nature-private-candidates-DRAFT
+          run-id: 47113049704
+          github-token: ${{ github.token }}
+          path: nature-draft
+      - name: Verify and transfer selected nature draft only
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 wellbeing/transfer-nature-draft.py
+      - name: Remove transient files
+        if: always()
+        run: rm -rf nature-draft

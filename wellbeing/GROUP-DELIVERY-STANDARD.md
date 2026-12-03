@@ -1,0 +1,28 @@
+# Oppel Enterprises Group engineering delivery standard
+
+Founder directive: 3 December 2026. Applies to every Group company Website and App, existing and future.
+
+- Maximise each PR's meaningful, compatible scope before merge. Execute independent workstreams concurrently where safe. Include implementation, automated tests, deployment/rollback evidence and documentation where applicable. Do not use unrelated changes, line counts or skipped checks to inflate progress.
+- Prioritise the largest safe coherent batch; isolate urgent hotfixes and risky or separately gated production operations. Never delay a ready critical fix solely to increase PR size.
+- Continue until all approved requirements are complete, with Website/App parity, zero additional expenditure, security, privacy, legitimate content rights, payment protection and rollback maintained. Do not bypass existing authorization or release gates.
+- After every verified merge, report previous and current total launch completion and percentage-point change. Base progress on a stable, explicit weighted milestone denominator, cite verification evidence and distinguish merged code, passing CI, staging and production. Credit only achieved gates; disclose scope changes and recalculate baseline transparently. 100% requires all approved requirements and production acceptance.
+- Report remaining critical blockers, the next largest safe batch, and founder actions only when genuinely necessary. Never fabricate scores, test outcomes, costs or deployment results.
+
+## KINDELORA combined Phase 1 + 2 initial launch baseline (100 points)
+
+Assumption from the existing curated-launch register: initial six categories, minimum one accepted session per category; 60-session expansion is a separately tracked target. Do not represent initial coverage as completion of the expansion.
+
+| Gate | Points available | Evidence at last merged PR #1146 |
+|---|---:|---:|
+| Isolated infrastructure | 15 | 15 — verified Preview and production bindings |
+| Membership authentication and entitlement | 15 | 15 — run 47171194164 |
+| Six-category hub and shared player implementation | 10 | 10 — existing member-hub and private-player; deployed device acceptance separate |
+| Technically verified audio candidate | 12 (2/category) | 6 — BREATHE, RESET, SLEEP |
+| Private Preview draft transfer | 12 (2/category) | 6 — run 47178356960 |
+| Browser media playback and transport protection | 12 (2/category) | 6 — run 47183220845; loopback Chromium, synthetic membership |
+| Final rights + listening acceptance | 12 (2/category; both mandatory) | 0 |
+| Live isolated Website and installed App acceptance | 6 | 0 |
+| Production package transfer, activation and regression acceptance | 6 | 0 |
+| Total | 100 | **58/100** |
+
+PR #1147's proposed technically verified nature recording adds 2 points after verified merge (60/100); its proposed transfer code is not evidence of a live transfer. Record nature transfer and additional category progress only after execution and evidence. No current final content acceptance credit. 60-session expansion: 4 categories have technically checked candidate audio including nature; 0/60 final approved recordings evidenced. This is a deliberately more conservative new baseline than earlier subjective engineering-only estimates; do not compare those percentages as equivalent.
