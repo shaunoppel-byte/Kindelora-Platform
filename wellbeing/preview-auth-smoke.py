@@ -1,0 +1,203 @@
+"""Preview-only ephemeral authentication smoke; no real members, charges or media."""
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import secrets
+import sys
+import time
+import urllib.parse
+import urllib.request
+import urllib.error
+
+NAME = "kindelora-wellbeing-preview"
+BRANCH = "wellbeing-staging-runtime"
+EXPECTED_COMMIT = "af8d9f2f79f8fdf3131682764a578a2695abff2e"
+PROJECT = "/pages/projects/kindelora"
+PAYMENT_FLAGS = (
+    "PAYFAST_LIVE_CHECKOUT_ENABLED", "PAYFAST_LIVE_ITN_ENABLED",
+    "PAYFAST_LIVE_RENEWAL_ITN_ENABLED", "PAYFAST_LIVE_INITIAL_RECURRING_LINK_ENABLED",
+    "KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED", "PAYFAST_SANDBOX_CHECKOUT_ENABLED",
+    "PAYFAST_SANDBOX_ITN_ENABLED", "KINDELORA_WELLBEING_RELEASE_APPROVED",
+)
+UUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+EXPECTED_TABLES = {"members","member_sessions","member_login_limits","member_invitations",
+    "member_email_verifications","member_registration_limits","plus_customers","plus_orders",
+    "plus_payment_events","plus_subscriptions"}
+
+class Stop(Exception):
+    pass
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+opener = urllib.request.build_opener(NoRedirect())
+
+def require(ok, message):
+    if not ok:
+        raise Stop(message)
+
+def iso(minutes=0):
+    return (dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=minutes)).isoformat(timespec="milliseconds").replace("+00:00","Z")
+
+def binding(config, family, field):
+    return {k:v[field] for k,v in (config.get(family) or {}).items()}
+
+def disabled(env, key):
+    value=env.get(key)
+    return value is None or (isinstance(value,dict) and value.get("type")=="plain_text" and value.get("value")=="false")
+
+def validate(configs, target):
+    prod, prev=configs["production"],configs["preview"]
+    pd,sd=binding(prod,"d1_databases","id"),binding(prev,"d1_databases","id")
+    pr,sr=binding(prod,"r2_buckets","name"),binding(prev,"r2_buckets","name")
+    require(bool(pd.get("DB")) and sd=={"DB":target} and not set(pd.values())&set(sd.values()),"D1 isolation failed")
+    require(pr.get("WELLBEING_PRIVATE")=="kindelora-wellbeing-production" and sr=={"WELLBEING_PRIVATE":NAME} and not set(pr.values())&set(sr.values()),"R2 isolation failed")
+    for key in ("kv_namespaces","durable_object_namespaces","services","service_bindings","hyperdrive_bindings","queue_producers","queues","vectorize_bindings","analytics_engine_datasets","ai_bindings","ai"):
+        require(not prev.get(key),"Unexpected additional Preview binding")
+    env=prev.get("env_vars") or {}
+    require(all(disabled(env,key) for key in PAYMENT_FLAGS),"Preview payment/release flag not inactive")
+    return prod,prev,env
+
+def main():
+    require(os.environ.get("CONFIRM")=="TEST_PREVIEW_AUTH_ONLY","Confirmation missing")
+    account=os.environ.get("CF_ACCOUNT") or os.environ.get("CF_ACCOUNT_VAR","")
+    pages=os.environ.get("PAGES_TOKEN","")
+    resources=os.environ.get("RESOURCE_TOKEN","")
+    require(re.fullmatch(r"[0-9a-fA-F]{32}",account) and pages and resources,"Required credentials unavailable")
+    base="https://api.cloudflare.com/client/v4/accounts/"+account
+    def api(path,token,method="GET",data=None,ctype="application/json"):
+        if isinstance(data,dict):
+            data=json.dumps(data).encode()
+        req=urllib.request.Request(base+path,data=data,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/json","Content-Type":ctype})
+        with opener.open(req,timeout=20) as response:
+            payload=json.load(response)
+        require(payload.get("success") and payload.get("result") is not None,"Cloudflare API unsuccessful")
+        return payload["result"]
+    def project():
+        return api(PROJECT,pages)
+    dbs=api("/d1/database?"+urllib.parse.urlencode({"name":NAME,"per_page":100}),resources)
+    require(isinstance(dbs,list) and len(dbs)<100,"D1 inventory ambiguous")
+    found=[d for d in dbs if d.get("name")==NAME]
+    target=found[0].get("uuid") if len(found)==1 else None
+    require(isinstance(target,str) and re.fullmatch(UUID,target),"Dedicated D1 identity unavailable")
+    before=project()
+    require(before.get("production_branch")=="main" and BRANCH!="main","Production branch guard failed")
+    prod,prev,env=validate(before["deployment_configs"],target)
+    # Refuse to overwrite any existing Preview authentication configuration or unrelated variables.
+    require(set(env)<=set(PAYMENT_FLAGS),"Preview already has variables requiring review")
+    path="/r2/buckets/"+NAME
+    bucket=api(path,resources)
+    managed=api(path+"/domains/managed",resources)
+    custom=api(path+"/domains/custom",resources)
+    require(bucket.get("name")==NAME and bucket.get("storage_class")=="Standard" and managed.get("enabled") is False and custom.get("domains")==[],"Preview bucket privacy failed")
+    def query(sql,params=()):
+        result=api("/d1/database/"+target+"/query",resources,"POST",{"sql":sql,"params":list(params)})
+        require(isinstance(result,list) and len(result)==1 and result[0].get("success"),"Preview D1 query unsuccessful")
+        return result[0].get("results") or []
+    tables={r["name"] for r in query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'")}
+    require(tables==EXPECTED_TABLES,"Preview schema mismatch")
+    require(all(query("SELECT COUNT(*) AS n FROM "+name)[0]["n"]==0 for name in sorted(tables)),"Preview database must be empty")
+    pepper=secrets.token_hex(32)
+    suffix=secrets.token_hex(12)
+    plus_id="wellbeing-qa-plus-"+suffix
+    free_id="wellbeing-qa-free-"+suffix
+    customer="wellbeing-qa-customer-"+suffix
+    subscription="wellbeing-qa-subscription-"+suffix
+    tokens={plus_id:secrets.token_hex(32),free_id:secrets.token_hex(32)}
+    updated=False
+    seeded=False
+    deployment_id=None
+    try:
+        # No existing secrets are read or transmitted. Only the isolated Preview configuration is patched.
+        api(PROJECT,pages,"PATCH",{"deployment_configs":{"preview":{"env_vars":{
+            **env,"MEMBER_AUTH_ENABLED":{"type":"plain_text","value":"true"},
+            "MEMBER_AUTH_PEPPER":{"type":"secret_text","value":pepper}}}}})
+        updated=True
+        after=project()
+        p,v,e=validate(after["deployment_configs"],target)
+        require(p==prod,"Unexpected production configuration difference")
+        require(all(v.get(k)==value for k,value in prev.items() if k != "env_vars"),"Unexpected Preview configuration difference")
+        require(e.get("MEMBER_AUTH_ENABLED",{}).get("value")=="true" and e.get("MEMBER_AUTH_PEPPER",{}).get("type")=="secret_text","Preview auth readback failed")
+        require(set(e)==set(env)|{"MEMBER_AUTH_ENABLED","MEMBER_AUTH_PEPPER"},"Unexpected Preview variables")
+        require(all(e.get(k)==value for k,value in env.items()),"Preview flag changed")
+        print("PASS: isolated Preview authentication configured; production unchanged")
+        seeded=True
+        for member_id,token in tokens.items():
+            query("INSERT INTO members(id,email_normalized,password_salt,password_hash,email_verified_at) VALUES(?,?,?,?,?)",
+                  (member_id,member_id+"@example.invalid",secrets.token_hex(32),secrets.token_hex(32),iso()))
+            query("INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)",
+                  (hashlib.sha256((token+pepper).encode()).hexdigest(),member_id,iso(10)))
+        query("INSERT INTO plus_customers(id,identity_subject) VALUES(?,?)",(customer,plus_id))
+        query("INSERT INTO plus_subscriptions(id,customer_id,brand,status,current_period_end) VALUES(?,?,?,?,?)",
+              (subscription,customer,"KIN","active",iso(10)))
+        print("PASS: ephemeral synthetic free and PLUS identities seeded; no payment rows")
+        boundary="wellbeing-"+secrets.token_hex(12)
+        form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\n"+BRANCH+"\r\n--"+boundary+"--\r\n").encode()
+        dep=api(PROJECT+"/deployments",pages,"POST",form,"multipart/form-data; boundary="+boundary)
+        require(dep.get("environment")=="preview" and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH,"Deployment is not the named Preview branch")
+        deployment_id=dep.get("id")
+        require(isinstance(deployment_id,str) and re.fullmatch(UUID,deployment_id),"Deployment identity invalid")
+        for _ in range(36):
+            dep=api(PROJECT+"/deployments/"+deployment_id,pages)
+            require(dep.get("environment")=="preview" and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH,"Deployment boundary changed")
+            latest=dep.get("latest_stage") or {}
+            if latest.get("status") in ("failure","canceled","cancelled"):
+                raise Stop("Preview build failed")
+            if latest.get("name")=="deploy" and latest.get("status")=="success":
+                break
+            time.sleep(5)
+        else:
+            raise Stop("Preview build not completed within bounded test")
+        require(dep.get("deployment_trigger",{}).get("metadata",{}).get("commit_hash")==EXPECTED_COMMIT,"Unexpected Preview commit")
+        origin=dep.get("url","")
+        parsed=urllib.parse.urlsplit(origin)
+        require(parsed.scheme=="https" and re.fullmatch(r"[a-z0-9-]+\.kindelora\.pages\.dev",parsed.hostname or "") and not parsed.username and not parsed.password and parsed.port is None and parsed.path in ("","/") and not parsed.query and not parsed.fragment,"Unexpected Preview origin")
+        def probe(route,token=None):
+            headers={"Accept":"application/json","Cache-Control":"no-store"}
+            if token:
+                headers["Cookie"]="kindelora_session="+token
+            req=urllib.request.Request(origin.rstrip("/")+route,headers=headers)
+            try:
+                response=opener.open(req,timeout=15)
+            except urllib.error.HTTPError as exc:
+                response=exc
+            with response:
+                require("no-store" in response.headers.get("Cache-Control","").lower(),"Response not private")
+                return response.status,json.load(response)
+        status,body=probe("/api/member/entitlement")
+        require(status==401 and body.get("authenticated") is False,"Anonymous entitlement denial failed")
+        for member_id,expected in [(free_id,False),(plus_id,True)]:
+            status,body=probe("/api/member/me",tokens[member_id])
+            require(status==200 and body.get("authenticated") is True and body.get("member",{}).get("id")==member_id,"Synthetic identity check failed")
+            status,body=probe("/api/member/entitlement",tokens[member_id])
+            require(status==200 and body.get("authenticated") is True and body.get("memberId")==member_id and body.get("plus") is expected,"Synthetic entitlement check failed")
+            status,body=probe("/api/wellbeing/access",tokens[member_id])
+            require(status==503 and body.get("reason")=="wellbeing_not_released","Wellbeing release guard failed")
+        print("PASS: Preview anonymous denial, free/PLUS identity and entitlement, unreleased Wellbeing guard")
+    finally:
+        if seeded:
+            query("DELETE FROM plus_subscriptions WHERE id=? AND customer_id=?",(subscription,customer))
+            query("DELETE FROM plus_customers WHERE id=? AND identity_subject=?",(customer,plus_id))
+            for member_id in tokens:
+                query("DELETE FROM member_sessions WHERE member_id=?",(member_id,))
+                query("DELETE FROM members WHERE id=?",(member_id,))
+            require(all(query("SELECT COUNT(*) AS n FROM "+name)[0]["n"]==0 for name in sorted(tables)),"Synthetic fixture cleanup incomplete")
+            print("PASS: synthetic identities and sessions removed; Preview tables empty")
+        if updated:
+            current=project()["deployment_configs"]
+            require(current["production"]==prod,"Unexpected production configuration difference")
+            print("Preview authentication configuration remains in place; no session secrets retained. No release flag or production change.")
+    print("STOP: actual media deployment and browser/PWA playback still require verification.")
+
+if __name__=="__main__":
+    try:
+        main()
+    except Stop as exc:
+        sys.exit("BLOCKED: "+str(exc))
+    except urllib.error.HTTPError as exc:
+        sys.exit("BLOCKED: HTTP "+str(exc.code)+"; inspect state before retry")
+    except Exception:
+        sys.exit("BLOCKED: unexpected staging error; inspect state before retry")
