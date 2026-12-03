@@ -132,39 +132,38 @@ try{
     assert.equal(await page.locator('#player').getAttribute('src'),null);
     console.log('PASS:',name,id,'Chromium media clock, pause, seek, resume, stop',records.get(id).meta.etag);
    }
-   // Register the real service worker at loopback and ensure private audio cannot be read offline.
+   // Test each recording through the real service worker, not just the first category.
    await page.goto(player('breathe-01'));
    await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
-   await page.reload();
-   await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
-   await page.waitForFunction(()=>!document.querySelector('#player').hidden);
-   const hasPrivateCache=()=>page.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);for(const r of await c.keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;}return false;});
-   // Establish that a controlled page really reaches the origin and can play the media.
-   const before=audioOriginRequests;
-   await page.locator('#player').evaluate(a=>a.play());
-   await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
-   await page.locator('#stop').click();
-   assert.ok(audioOriginRequests>before,'Controlled playback did not reach origin');
-   assert.equal(await hasPrivateCache(),false);
-   // Chromium context offline emulation did not reliably cut service-worker loopback traffic.
-   // Drop the transport at the test origin instead of weakening the expected 503.
-   const dropsBefore=droppedAudioRequests;
-   apiTransportDown=true;
-   try{
-    const failure=await page.evaluate(async()=>{
-     const r=await fetch('/api/wellbeing/audio?id=breathe-01',{cache:'no-store'});
-     return {status:r.status,cache:r.headers.get('cache-control'),body:await r.text()};
-    });
-    assert.ok(droppedAudioRequests>dropsBefore,'Origin transport failure not exercised');
-    assert.equal(failure.status,503);
-    assert.match(failure.cache||'',/no-store/);
-    assert.equal(failure.body,'Wellbeing requires an online connection.');
+   for(const id of records.keys()){
+    await page.goto(player(id));
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await page.waitForFunction(()=>!document.querySelector('#player').hidden);
+    const hasPrivateCache=()=>page.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);for(const r of await c.keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;}return false;});
+    const before=audioOriginRequests;
+    await page.locator('#player').evaluate(a=>a.play());
+    await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
+    await page.locator('#stop').click();
+    assert.ok(audioOriginRequests>before,'Controlled playback did not reach origin');
     assert.equal(await hasPrivateCache(),false);
-   }finally{apiTransportDown=false;}
-   const recovery=await page.evaluate(async()=>{const r=await fetch('/api/wellbeing/audio?id=breathe-01',{headers:{Range:'bytes=0-1023'},cache:'no-store'});return {status:r.status,length:(await r.arrayBuffer()).byteLength};});
-   assert.deepEqual(recovery,{status:206,length:1024});
-   assert.equal(await hasPrivateCache(),false);
-   console.log('PASS:',name,'real service-worker origin transport failure denial and recovery; private cache empty');
+    const dropsBefore=droppedAudioRequests;
+    apiTransportDown=true;
+    try{
+     const failure=await page.evaluate(async id=>{
+      const r=await fetch('/api/wellbeing/audio?id='+id,{cache:'no-store'});
+      return {status:r.status,cache:r.headers.get('cache-control'),body:await r.text()};
+     },id);
+     assert.ok(droppedAudioRequests>dropsBefore,'Origin transport failure not exercised');
+     assert.equal(failure.status,503);
+     assert.match(failure.cache||'',/no-store/);
+     assert.equal(failure.body,'Wellbeing requires an online connection.');
+     assert.equal(await hasPrivateCache(),false);
+    }finally{apiTransportDown=false;}
+    const recovery=await page.evaluate(async id=>{const r=await fetch('/api/wellbeing/audio?id='+id,{headers:{Range:'bytes=0-1023'},cache:'no-store'});return {status:r.status,length:(await r.arrayBuffer()).byteLength};},id);
+    assert.deepEqual(recovery,{status:206,length:1024});
+    assert.equal(await hasPrivateCache(),false);
+    console.log('PASS:',name,id,'service-worker origin transport failure denial and recovery; private cache empty');
+   }
   }finally{await context.close();}
  }
  console.log('PASS: loopback Chromium with real player, '+records.size+' exact draft recordings and synthetic entitlements; no live Pages or installed PWA claim.');
