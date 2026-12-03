@@ -22,6 +22,11 @@ def main():
     for name in files:
         default=pathlib.Path(hf_hub_download(repo,name))
         transfer.require(hashlib.sha256(default.read_bytes()).hexdigest()==evidence["files"][name],"Default model revision changed")
+    from kokoro import KPipeline
+    list(KPipeline(lang_code="a",repo_id=repo,device="cpu")("Welcome.",voice="af_heart",speed=0.75))
+    for name in files:
+        default=pathlib.Path(hf_hub_download(repo,name,local_files_only=True))
+        transfer.require(hashlib.sha256(default.read_bytes()).hexdigest()==evidence["files"][name],"Cached model revision changed")
     prepared=[]
     for plan in plans:
         sid=plan["id"]
