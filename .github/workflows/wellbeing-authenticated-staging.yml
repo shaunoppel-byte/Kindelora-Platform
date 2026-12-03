@@ -1,0 +1,30 @@
+name: Wellbeing authenticated staging verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify isolated staging configuration
+        env:
+          WELLBEING_PROBE_BASE: ${{ vars.WELLBEING_STAGING_ORIGIN }}
+          WELLBEING_PROBE_ALLOWED_ORIGIN: ${{ vars.WELLBEING_STAGING_ALLOWED_ORIGIN }}
+        run: |
+          node --input-type=module -e 'const a=new URL(process.env.WELLBEING_PROBE_BASE); if(a.protocol!=="https:" || a.origin!==process.env.WELLBEING_PROBE_ALLOWED_ORIGIN || !a.hostname.endsWith(".kindelora.pages.dev") || a.username || a.password) throw Error("Isolated preview origin required");'
+      - name: Verify private delivery
+        env:
+          WELLBEING_PROBE_BASE: ${{ vars.WELLBEING_STAGING_ORIGIN }}
+          WELLBEING_PROBE_ALLOWED_ORIGIN: ${{ vars.WELLBEING_STAGING_ALLOWED_ORIGIN }}
+          WELLBEING_PROBE_SESSION: ${{ vars.WELLBEING_STAGING_SESSION }}
+          WELLBEING_PROBE_PLUS_COOKIE: ${{ secrets.WELLBEING_STAGING_PLUS_COOKIE }}
+          WELLBEING_PROBE_FREE_COOKIE: ${{ secrets.WELLBEING_STAGING_FREE_COOKIE }}
+        run: node wellbeing/authenticated-release-probe.mjs
