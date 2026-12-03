@@ -1,0 +1,42 @@
+name: Wellbeing nature acquisition (draft)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Acquire and verify source audio
+        shell: bash
+        run: |
+          mkdir -p drafts
+          python3 - <<'PY'
+          import urllib.request, urllib.parse, hashlib, json, pathlib
+          sources=[("rain","Rain.ogg","ジダネ"),("heavy-rain","Rain (1).ogg","ezwa"),("rainforest","Walk in the rainforest.ogg","ezwa")]
+          results=[]
+          for key,name,creator in sources:
+              try:
+                  query=urllib.parse.urlencode({"action":"query","titles":"File:"+name,"prop":"imageinfo","iiprop":"url|sha1|size","format":"json"})
+                  def fetch(url):
+                      return urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"KindeloraWellbeingDraft/1.0 (https://github.com/shaunoppel-byte/Kindelora-Platform)"}),timeout=30)
+                  with fetch("https://commons.wikimedia.org/w/api.php?"+query) as response:
+                      info=next(iter(json.load(response)["query"]["pages"].values()))["imageinfo"][0]
+                  if not info["url"].startswith("https://upload.wikimedia.org/") or info["size"]>10000000: raise ValueError("unexpected source")
+                  with fetch(info["url"]) as response: data=response.read(10000001)
+                  if len(data)!=info["size"] or not data.startswith(b"OggS") or hashlib.sha1(data).hexdigest()!=info["sha1"]: raise ValueError("integrity mismatch")
+                  pathlib.Path("drafts",key+".ogg").write_bytes(data)
+                  results.append(dict(id=key,creator=creator,source=info["descriptionurl"],download=info["url"],sha256=hashlib.sha256(data).hexdigest(),licenseClaim="public domain",approved=False,commercialRightsVerified=False))
+              except Exception as e:
+                  results.append(dict(id=key,error=str(e),approved=False))
+          pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2,ensure_ascii=False))
+          if not any("sha256" in x for x in results): raise SystemExit("No source acquired")
+          PY
+      - name: Retain draft evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellbeing-nature-DRAFT
+          path: drafts/
+          retention-days: 3
