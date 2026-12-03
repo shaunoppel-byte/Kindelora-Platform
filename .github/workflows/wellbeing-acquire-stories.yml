@@ -4,13 +4,30 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wellbeing-acquire-stories.yml'
+      - 'wellbeing/acquire-story-drafts.py'
       - 'wellbeing/ingest-recordings.py'
 permissions:
   contents: read
 jobs:
-  acquire:
+  contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source parsing and deduplication without network
+        run: |
+          python3 - <<'PY'
+          import runpy
+          m=runpy.run_path('wellbeing/acquire-story-drafts.py')
+          urls=['http://archive.org/download/test/story_64kb.mp3','https://archive.org/download/test/story_128kb.mp3','https://evil.example/story.mp3','https://archive.org.evil.example/story.mp3','https://archive.org/download/test/other.mp3']
+          assert m['deduplicate'](urls)==[urls[1],urls[4]]
+          print('PASS: bounded source selection and bitrate deduplication')
+          PY
+  acquire:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - name: Ensure audio validation toolchain
@@ -19,97 +36,16 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          ffmpeg -version
-          ffprobe -version
-      - name: Acquire original story recordings
-        run: |
-          mkdir -p drafts
-          python3 - <<'PY'
-          import urllib.request, urllib.parse, re, pathlib, json, hashlib, subprocess
-          from html import unescape
-          page="https://librivox.org/fairy-tales-and-stories-by-hans-christian-andersen/"
-          def fetch(url,limit):
-              with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"Kindelora draft acquisition"}),timeout=45) as response:
-                  if urllib.parse.urlparse(response.url).hostname not in ("librivox.org","www.librivox.org","archive.org") and not urllib.parse.urlparse(response.url).hostname.endswith(".archive.org"): raise ValueError("Unexpected host")
-                  data=response.read(limit+1)
-                  if len(data)>limit: raise ValueError("Size limit")
-                  return data
-          html=fetch(page,2000000).decode()
-          links=list(dict.fromkeys(unescape(x) for x in re.findall(r'href=["\'](https?://[^"\']+\.mp3)["\']',html,re.I)))
-          links=[u.replace("http://","https://",1) for u in links if urllib.parse.urlparse(u).hostname and (urllib.parse.urlparse(u).hostname=="archive.org" or urllib.parse.urlparse(u).hostname.endswith(".archive.org"))]
-          if not links:
-              api="https://librivox.org/api/feed/audiobooks/?title=Fairy%20Tales%20and%20Stories&format=json&extended=1"
-              books=json.loads(fetch(api,2000000)).get("books",[])
-              for book in books:
-                  if "andersen" not in json.dumps(book.get("authors",[])).lower(): continue
-                  for section in book.get("sections",[]):
-                      url=section.get("listen_url","").replace("http://","https://",1)
-                      if url.endswith(".mp3"): links.append(url)
-                  if links: break
-          unique={}
-          for url in links:
-              key=re.sub(r'_(64|128)kb\.mp3
-          results=[]
-          for i,url in enumerate(links[:10],1):
-              entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
-              try:
-                  host=urllib.parse.urlparse(url).hostname
-                  if not (host=="archive.org" or host.endswith(".archive.org")): raise ValueError("Unexpected audio host")
-                  data=fetch(url,20000000)
-                  path=pathlib.Path("drafts",entry["id"]+".mp3")
-                  path.write_bytes(data)
-                  subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=90)
-                  entry["durationSeconds"]=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]))
-                  entry["sha256"]=hashlib.sha256(data).hexdigest()
-              except Exception as e:
-                  entry["error"]=str(e)
-                  print(entry["id"],entry["error"])
-                  pathlib.Path("drafts",entry["id"]+".mp3").unlink(missing_ok=True)
-              results.append(entry)
-          pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2))
-          if not any("sha256" in e for e in results): raise SystemExit("No stories acquired")
-          PY
-      - name: Prepare private draft candidates
+      - name: Acquire and technically validate draft candidates
+        run: python3 wellbeing/acquire-story-drafts.py
+      - name: Verify draft ingestion
         run: python3 wellbeing/ingest-recordings.py drafts private-candidates sleep
-      - name: Retain private candidate package
+      - name: Retain source metadata only, never audio binaries
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wellbeing-stories-private-candidates-DRAFT
-          path: private-candidates/
-          retention-days: 3
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wellbeing-stories-DRAFT
-          path: drafts/
-          retention-days: 3
-, '.mp3', urllib.parse.urlparse(url).path)
-              if key not in unique or url.endswith("_128kb.mp3"): unique[key]=url
-          links=list(unique.values())
-          print("Unique candidate audio links:",len(links))
-          results=[]
-          for i,url in enumerate(links[:6],1):
-              entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
-              try:
-                  host=urllib.parse.urlparse(url).hostname
-                  if not (host=="archive.org" or host.endswith(".archive.org")): raise ValueError("Unexpected audio host")
-                  data=fetch(url,20000000)
-                  path=pathlib.Path("drafts",entry["id"]+".mp3")
-                  path.write_bytes(data)
-                  subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=90)
-                  entry["durationSeconds"]=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]))
-                  entry["sha256"]=hashlib.sha256(data).hexdigest()
-              except Exception as e:
-                  entry["error"]=str(e)
-                  print(entry["id"],entry["error"])
-                  pathlib.Path("drafts",entry["id"]+".mp3").unlink(missing_ok=True)
-              results.append(entry)
-          pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2))
-          if not any("sha256" in e for e in results): raise SystemExit("No stories acquired")
-          PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: wellbeing-stories-DRAFT
-          path: drafts/
+          name: wellbeing-story-draft-evidence
+          path: |
+            drafts/register.json
+            private-candidates/release.json
           retention-days: 3
