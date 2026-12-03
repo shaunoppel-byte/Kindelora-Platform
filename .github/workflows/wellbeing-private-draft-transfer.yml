@@ -1,0 +1,41 @@
+name: Wellbeing private SEREN draft transfer
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED after checking R2 usage'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve pinned original draft recording batch
+        uses: actions/download-artifact@v4
+        with:
+          name: seren-launch-batch-DRAFT
+          run-id: 47051293280
+          github-token: ${{ github.token }}
+          path: source-draft
+      - name: Ensure free runner audio tools are available
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+      - name: Remaster and transfer only private Preview drafts
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 wellbeing/transfer-private-draft.py
