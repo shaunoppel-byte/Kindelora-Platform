@@ -1,4 +1,5 @@
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {validSessionId,MAX_SESSIONS,categoryOf} from './catalogue-policy.mjs';
@@ -21,5 +22,6 @@ export async function prepare(input,output){
  for(const {session,bytes} of verified){await writeFile(join(output,'audio',session.id+'.mp3'),bytes);await writeFile(join(output,'sessions',session.id+'.json'),JSON.stringify(session));}
  await writeFile(join(output,'catalogue.json'),JSON.stringify({approved:true,sessions:verified.map(({session:{id,title,duration}})=>({id,title,duration,approved:true}))}));
  await writeFile(join(output,'evidence.json'),JSON.stringify(manifest,null,2));
+ await writeFile(join(output,'upload-plan.json'),JSON.stringify([...verified.flatMap(({session:s})=>[{file:'audio/'+s.id+'.mp3',key:'approved/audio/'+s.id+'.mp3',contentType:'audio/mpeg',customMetadata:{approved:'true',commercialRightsVerified:'true'}},{file:'sessions/'+s.id+'.json',key:'approved/sessions/'+s.id+'.json',contentType:'application/json'}]),{file:'catalogue.json',key:'approved/catalogue.json',contentType:'application/json'}],null,2));
 }
-if(process.argv[1]&&import.meta.url===new URL('file:'+process.argv[1]).href){await prepare(process.argv[2],process.argv[3]);}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){await prepare(process.argv[2],process.argv[3]);}
