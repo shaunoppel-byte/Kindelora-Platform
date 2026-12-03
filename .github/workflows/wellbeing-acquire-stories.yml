@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wellbeing-acquire-stories.yml'
+      - 'wellbeing/ingest-recordings.py'
 permissions:
   contents: read
 jobs:
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
       - name: Ensure audio validation toolchain
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
@@ -67,6 +69,14 @@ jobs:
           pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2))
           if not any("sha256" in e for e in results): raise SystemExit("No stories acquired")
           PY
+      - name: Prepare private draft candidates
+        run: python3 wellbeing/ingest-recordings.py drafts private-candidates sleep
+      - name: Retain private candidate package
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellbeing-stories-private-candidates-DRAFT
+          path: private-candidates/
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
         with:
