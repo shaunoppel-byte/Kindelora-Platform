@@ -9,6 +9,9 @@ on:
   pull_request:
     paths:
       - 'wellbeing/**'
+      - 'functions/api/wellbeing/**'
+      - 'functions/_lib/plus-entitlement.js'
+      - 'sw.js'
       - '.github/workflows/wellbeing-tests.yml'
 permissions:
   contents: read
