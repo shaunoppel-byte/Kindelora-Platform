@@ -11,6 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Ensure audio validation toolchain
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Acquire and verify source audio
         shell: bash
         run: |
@@ -57,6 +65,7 @@ jobs:
                   target.unlink(missing_ok=True)
                   entry["preparationError"]=str(e)
           (root/"register.json").write_text(json.dumps(register,indent=2,ensure_ascii=False))
+          if not any("reviewAudio" in e for e in register): raise SystemExit("No validated MP3 recordings prepared")
           PY
       - name: Retain draft evidence
         if: always()
