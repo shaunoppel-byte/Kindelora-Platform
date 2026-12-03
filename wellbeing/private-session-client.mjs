@@ -1,3 +1,4 @@
+import {validRecordedSession} from './recorded-session.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 import {createNarrationTimeline} from './narration-timeline.mjs';
 // Shared browser/PWA client; never imports public draft content.
@@ -12,6 +13,6 @@ export async function loadPrivateSession(id,{fetcher=globalThis.fetch,signal}={}
  if(!response.ok)throw new Error('session_unavailable');
  const payload=await response.json(),s=payload.session;
  if(payload.ok!==true||s?.id!==id||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0||!Array.isArray(s.cues))throw new Error('invalid_payload');
- if(categoryOf(id)!=='soundscapes'||s.cues.length!==0)createNarrationTimeline(s);
+ if(s.mode==='recorded'){if(!validRecordedSession(s))throw new Error('invalid_recording');}else if(categoryOf(id)!=='soundscapes'||s.cues.length!==0)createNarrationTimeline(s);
  return {session:s,audioUrl:'/api/wellbeing/audio?id='+encodeURIComponent(id)};
 }
