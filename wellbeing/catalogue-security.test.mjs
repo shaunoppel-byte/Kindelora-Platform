@@ -48,3 +48,6 @@ test('duplicate catalogue entries fail closed',async()=>{
 test('session validation rejects blank or oversized titles and excessive duration',()=>{for(const change of [{title:' '},{title:'x'.repeat(121)},{duration:3601}]){const candidate={...valid,...change};assert.equal(approvedSession(candidate,candidate),false);}});
 
 test('only soundscapes may omit narration',()=>{const s={id:'soundscapes-01',title:'Rain',duration:300};assert.equal(approvedSession({...s,approved:true,cues:[]},s),true);assert.equal(approvedSession({...valid,cues:[]},entry),false);});
+
+test('category filter preserves authorization and avoids unrelated object reads',async()=>{const f=fixture();f.request=new Request(f.request.url+'?category=sleep',{headers:f.request.headers});const response=await onRequestGet(f);assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,sessions:[]});assert.deepEqual(f.reads,['approved/catalogue.json']);});
+test('invalid category fails closed',async()=>{const f=fixture();f.request=new Request(f.request.url+'?category=unknown',{headers:f.request.headers});assert.equal((await onRequestGet(f)).status,400);});
