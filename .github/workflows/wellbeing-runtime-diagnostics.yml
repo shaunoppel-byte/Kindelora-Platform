@@ -1,0 +1,104 @@
+name: Wellbeing deployed Preview runtime diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wellbeing-runtime-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Diagnose exact deployed Preview without credentials or writes to runtime
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error, urllib.parse
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          account=os.environ.get('CF_ACCOUNT') or os.environ.get('CF_ACCOUNT_VAR','')
+          token=os.environ.get('CF_TOKEN','')
+          if not re.fullmatch(r'[0-9a-fA-F]{32}',account) or not token:
+              sys.exit('BLOCKED: read-only API credentials missing')
+          base='https://api.cloudflare.com/client/v4/accounts/'+account+'/pages/projects/kindelora'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+              try:
+                  with opener.open(req,timeout=20) as response: payload=json.load(response)
+              except urllib.error.HTTPError as e: sys.exit('BLOCKED: diagnostic HTTP '+str(e.code))
+              except Exception: sys.exit('BLOCKED: diagnostic API unavailable')
+              if not payload.get('success') or payload.get('result') is None: sys.exit('BLOCKED: invalid API result')
+              return payload['result']
+          cfg=get('').get('deployment_configs') or {}
+          preview=cfg.get('preview') or {}
+          production=cfg.get('production') or {}
+          def auth(config):
+              env=config.get('env_vars') or {}
+              return ((env.get('MEMBER_AUTH_ENABLED') or {}).get('value')=='true',
+                      (env.get('MEMBER_AUTH_PEPPER') or {}).get('type')=='secret_text')
+          print('Project Preview auth flag enabled: '+str(auth(preview)[0]))
+          print('Project Preview secret pepper configured: '+str(auth(preview)[1]))
+          pd=(production.get('d1_databases') or {}).get('DB') or {}
+          sd=(preview.get('d1_databases') or {}).get('DB') or {}
+          if not pd.get('id') or not sd.get('id') or pd['id']==sd['id']:
+              sys.exit('BLOCKED: project database isolation missing')
+          candidates=[]
+          for page in range(1,4):
+              items=get('/deployments?'+urllib.parse.urlencode({'env':'preview','page':page,'per_page':25}))
+              if not isinstance(items,list): sys.exit('BLOCKED: invalid deployment inventory')
+              candidates.extend(d for d in items if d.get('environment')=='preview' and (d.get('deployment_trigger') or {}).get('metadata',{}).get('branch')=='wellbeing-staging-runtime' and (d.get('deployment_trigger') or {}).get('metadata',{}).get('commit_hash')=='af8d9f2f79f8fdf3131682764a578a2695abff2e' and (d.get('latest_stage') or {}).get('status')=='success')
+              if len(items)<25: break
+          if not candidates: sys.exit('BLOCKED: matching successful Preview deployment not found')
+          dep=max(candidates,key=lambda d:d.get('created_on',''))
+          identity=dep.get('id','')
+          if not re.fullmatch(r'[0-9a-fA-F-]{36}',identity): sys.exit('BLOCKED: invalid deployment identity')
+          dep=get('/deployments/'+identity)
+          metadata=(dep.get('deployment_trigger') or {}).get('metadata') or {}
+          if dep.get('environment')!='preview' or metadata.get('branch')!='wellbeing-staging-runtime' or metadata.get('commit_hash')!='af8d9f2f79f8fdf3131682764a578a2695abff2e':
+              sys.exit('BLOCKED: deployment identity mismatch')
+          env=dep.get('env_vars')
+          print('Deployment env snapshot exposed: '+str(isinstance(env,dict)))
+          if isinstance(env,dict):
+              print('Deployment auth flag enabled: '+str(auth(dep)[0]))
+              print('Deployment secret pepper configured: '+str(auth(dep)[1]))
+          db=dep.get('d1_databases')
+          print('Deployment D1 snapshot exposed: '+str(isinstance(db,dict)))
+          if isinstance(db,dict):
+              print('Deployment D1 matches isolated Preview: '+str((db.get('DB') or {}).get('id')==sd['id']))
+          origin=urllib.parse.urlsplit(dep.get('url',''))
+          if origin.scheme!='https' or not re.fullmatch(r'[a-z0-9-]+\.kindelora\.pages\.dev',origin.hostname or '') or origin.username or origin.password or origin.port is not None or origin.path not in ('','/') or origin.query or origin.fragment:
+              sys.exit('BLOCKED: invalid Preview origin')
+          allowed={'configuration','schema','crypto','ready','member_auth_not_configured','wellbeing_not_released','authentication_required','member_service_unavailable','entitlement_unavailable'}
+          results={}
+          for route in ('/api/member/login-readiness','/api/member/me','/api/member/entitlement','/api/wellbeing/access'):
+              req=urllib.request.Request('https://'+origin.hostname+route,headers={'Accept':'application/json','Cache-Control':'no-store'})
+              try:
+                  try: response=opener.open(req,timeout=15)
+                  except urllib.error.HTTPError as e: response=e
+                  with response:
+                      status=response.status
+                      private='no-store' in response.headers.get('Cache-Control','').lower()
+                      try:
+                          body=json.loads(response.read(16384))
+                      except Exception: body={}
+                      if not isinstance(body,dict): body={}
+                      stage=body.get('stage') or body.get('reason')
+                      if not isinstance(stage,str) or stage not in allowed: stage='other_or_absent'
+                      print(route+' HTTP '+str(status)+'; no-store='+str(private)+'; stage='+stage+'; authenticated_false='+str(body.get('authenticated') is False))
+                      results[route]=(status,private,body)
+              except Exception: print(route+' unavailable')
+          print('No Cloudflare writes, no test accounts, no production requests, no secrets or raw response bodies logged.')
+          gate=results.get('/api/member/entitlement')
+          if not gate or gate[0]!=401 or not gate[1] or gate[2].get('authenticated') is not False:
+              sys.exit('BLOCKED: anonymous denial remains unverified')
+          print('PASS: anonymous entitlement denial verified; PLUS and playback remain pending')
+          PY
