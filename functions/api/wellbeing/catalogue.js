@@ -19,9 +19,15 @@ export async function onRequestGet(context){
   const data=await object.json();
   if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)return reply({ok:false},503);
   const seen=new Set(),sessions=[];
+  const category=new URL(context.request.url).searchParams.get('category');
+  if(category!==null&&!Object.hasOwn(categories,category))return reply({ok:false},400);
+  if(category===null&&data.sessions.length>15)return reply({ok:false,reason:'category_required'},400);
   for(const s of data.sessions){
    if(!validSessionId(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
    seen.add(s.id);
+  }
+  for(const s of data.sessions){
+   if(category!==null&&categoryOf(s.id)!==category)continue;
    const [session,audio]=await Promise.all([store.get('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
    if(!session||!audio||audio.customMetadata?.approved!=='true'||audio.customMetadata?.commercialRightsVerified!=='true'||audio.httpMetadata?.contentType!=='audio/mpeg'||!Number.isSafeInteger(audio.size)||audio.size<=0)continue;
    if(!approvedSession(await session.json(),s))continue;
