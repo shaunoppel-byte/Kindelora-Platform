@@ -25,10 +25,21 @@ jobs:
                   if len(data)>limit: raise ValueError("Size limit")
                   return data
           html=fetch(page,2000000).decode()
-          links=list(dict.fromkeys(unescape(x) for x in re.findall(r'href=["\'](https://[^"\']+\.mp3)["\']',html,re.I)))
+          links=list(dict.fromkeys(unescape(x) for x in re.findall(r'href=["\'](https?://[^"\']+\.mp3)["\']',html,re.I)))
+          links=[u.replace("http://","https://",1) for u in links if urllib.parse.urlparse(u).hostname and (urllib.parse.urlparse(u).hostname=="archive.org" or urllib.parse.urlparse(u).hostname.endswith(".archive.org"))]
+          if not links:
+              api="https://librivox.org/api/feed/audiobooks/?title=Fairy%20Tales%20and%20Stories&format=json&extended=1"
+              books=json.loads(fetch(api,2000000)).get("books",[])
+              for book in books:
+                  if "andersen" not in json.dumps(book.get("authors",[])).lower(): continue
+                  for section in book.get("sections",[]):
+                      url=section.get("listen_url","").replace("http://","https://",1)
+                      if url.endswith(".mp3"): links.append(url)
+                  if links: break
+          print("Candidate audio links:",len(links))
           results=[]
           for i,url in enumerate(links[:3],1):
-              entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","translator":"H. P. Paull","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
+              entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
               try:
                   host=urllib.parse.urlparse(url).hostname
                   if not (host=="archive.org" or host.endswith(".archive.org")): raise ValueError("Unexpected audio host")
@@ -36,10 +47,11 @@ jobs:
                   path=pathlib.Path("drafts",entry["id"]+".mp3")
                   path.write_bytes(data)
                   subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=90)
-                  entry["sha256"]=hashlib.sha256(data).hexdigest()
                   entry["durationSeconds"]=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]))
+                  entry["sha256"]=hashlib.sha256(data).hexdigest()
               except Exception as e:
                   entry["error"]=str(e)
+                  print(entry["id"],entry["error"])
                   pathlib.Path("drafts",entry["id"]+".mp3").unlink(missing_ok=True)
               results.append(entry)
           pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2))
