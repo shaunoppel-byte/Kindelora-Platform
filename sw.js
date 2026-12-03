@@ -1,5 +1,5 @@
 // Security patch: v27 rejects ambiguous encoded paths and purges legacy caches.
-const CACHE="kindelora-launch-v30";
+const CACHE="kindelora-launch-v31";
 const ASSETS=["/","/index.html","/app.js","/affirmation-preview.js","/member-favourites.js","/member-favourites.css","/message-catalogue.json","/manifest.webmanifest","/icon.svg","/privacy.html","/terms.html"];
 // Match the server middleware's fail-closed path policy, including encoded paths.
 // Do not allow an offline cache to serve a path the origin would reject.
@@ -9,7 +9,7 @@ const classifyPath=raw=>{
   try { path=decodeURIComponent(raw); } catch { return 'invalid'; }
   if (/%(?:2f|5c|25|00)/i.test(path)) return 'invalid';
   if (/^\/assets\/audio\/(?:heygen-speech-2|motivational-monday-2026-11-16-approved|motivational-monday-joanna)\.mp3$/i.test(path)||/^\/(?:api\/)?(?:plus|premium|members)(?:\/|$)/i.test(path)||/^\/assets\/(?:plus|premium|members)(?:\/|$)/i.test(path)) return 'protected';
-  if (/^\/api\/wellbeing(?:\/|$)/i.test(path)||/^\/wellbeing\/private-player(?:\.html|\.mjs)$/i.test(path)) return 'wellbeing-network';
+  if (/^\/api\/wellbeing(?:\/|$)/i.test(path)||/^\/wellbeing\/(?:private-player|member-hub|private-session-client|catalogue-policy|member-entry)(?:\.html|\.mjs)$/i.test(path)) return 'wellbeing-network';
   return 'public';
 };
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
