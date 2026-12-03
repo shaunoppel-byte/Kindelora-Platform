@@ -1,0 +1,64 @@
+name: Wellbeing isolated Preview authentication smoke
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type TEST_PREVIEW_AUTH_ONLY'
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - 'wellbeing/preview-auth-smoke.py'
+      - '.github/workflows/wellbeing-preview-auth-smoke.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise boundary guards without credentials or network
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import runpy,copy
+          m=runpy.run_path("wellbeing/preview-auth-smoke.py")
+          p={"d1_databases":{"DB":{"id":"production"}},"r2_buckets":{"WELLBEING_PRIVATE":{"name":"kindelora-wellbeing-production"}}}
+          s={"d1_databases":{"DB":{"id":"preview"}},"r2_buckets":{"WELLBEING_PRIVATE":{"name":"kindelora-wellbeing-preview"}}}
+          config={"production":p,"preview":s}
+          m["validate"](config,"preview")
+          for family,key,value in [
+              ("d1_databases","DB",{"id":"production"}),
+              ("d1_databases","EXTRA",{"id":"production"}),
+              ("r2_buckets","WELLBEING_PRIVATE",{"name":"kindelora-wellbeing-production"}),
+              ("env_vars","PAYFAST_LIVE_CHECKOUT_ENABLED",{"type":"plain_text","value":"true"}),
+              ("env_vars","KINDELORA_WELLBEING_RELEASE_APPROVED",{"type":"plain_text","value":"true"}),
+              ("kv_namespaces","TEST",{"namespace_id":"unexpected"})]:
+              candidate=copy.deepcopy(config)
+              candidate["preview"].setdefault(family,{})[key]=value
+              try:
+                  m["validate"](candidate,"preview")
+              except m["Stop"]:
+                  continue
+              raise AssertionError("Unsafe config accepted")
+          print("PASS: expected isolated config accepted; six unsafe configurations rejected")
+          PY
+  smoke:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: contract
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 wellbeing/preview-auth-smoke.py
