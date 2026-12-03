@@ -3,7 +3,6 @@ import {reply,ready,member} from '../member/_auth.js';
 import {verifyPlusEntitlement} from '../../_lib/plus-entitlement.js';
 export async function onRequestGet({request,env}={}){
  if(env?.KINDELORA_WELLBEING_RELEASE_APPROVED!=='true')return reply({available:false,entitled:false,reason:'wellbeing_not_released'},503);
- if(!env.WELLBEING_PRIVATE||typeof env.WELLBEING_PRIVATE.get!=='function'||typeof env.WELLBEING_PRIVATE.head!=='function')return reply({available:false,entitled:false,reason:'content_service_unavailable'},503);
  if(!ready(env))return reply({available:false,entitled:false,reason:'member_service_unavailable'},503);
  try{
   const user=await member(request,env);
