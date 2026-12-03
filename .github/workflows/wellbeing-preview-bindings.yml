@@ -1,0 +1,101 @@
+name: Wellbeing preview bindings via API
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type CONFIGURE_PREVIEW_ONLY'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  bind:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Bind dedicated preview resources without modifying production
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re, sys, json, urllib.request, urllib.error, urllib.parse
+          if os.environ.get('CONFIRM') != 'CONFIGURE_PREVIEW_ONLY':
+              sys.exit('BLOCKED: confirmation missing')
+          account = os.environ.get('CF_ACCOUNT') or os.environ.get('CF_ACCOUNT_VAR', '')
+          pages = os.environ.get('PAGES_TOKEN', '')
+          resources = os.environ.get('RESOURCE_TOKEN', '')
+          if not re.fullmatch(r'[0-9a-fA-F]{32}', account) or not pages or not resources:
+              sys.exit('BLOCKED: required scoped credentials unavailable')
+          base = 'https://api.cloudflare.com/client/v4/accounts/' + account
+          def api(path, token, patch=None):
+              data = None if patch is None else json.dumps(patch).encode()
+              req = urllib.request.Request(base + path, data=data, method='GET' if data is None else 'PATCH', headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json'})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      payload = json.load(response)
+              except urllib.error.HTTPError as e:
+                  sys.exit('BLOCKED: Cloudflare HTTP ' + str(e.code) + '; verify configuration before retrying')
+              except Exception:
+                  sys.exit('BLOCKED: Cloudflare request failed; verify configuration before retrying')
+              if not payload.get('success') or payload.get('result') is None:
+                  sys.exit('BLOCKED: unsuccessful Cloudflare response')
+              return payload['result']
+          path = '/pages/projects/kindelora'
+          before = api(path, pages)
+          configs = before.get('deployment_configs') or {}
+          prod = configs.get('production') or {}
+          preview = configs.get('preview') or {}
+          if (prod.get('r2_buckets') or {}).get('WELLBEING_PRIVATE', {}).get('name') != 'kindelora-wellbeing-production':
+              sys.exit('BLOCKED: exact production R2 binding not verified')
+          prod_db = (prod.get('d1_databases') or {}).get('DB', {}).get('id')
+          if not prod_db:
+              sys.exit('BLOCKED: production DB missing')
+          name = 'kindelora-wellbeing-preview'
+          bucket_path = '/r2/buckets/' + name
+          bucket = api(bucket_path, resources)
+          managed = api(bucket_path + '/domains/managed', resources)
+          custom = api(bucket_path + '/domains/custom', resources)
+          if bucket.get('name') != name or bucket.get('storage_class') != 'Standard' or managed.get('enabled') is not False or custom.get('domains') != []:
+              sys.exit('BLOCKED: preview bucket identity or privacy not verified')
+          dbs = api('/d1/database?' + urllib.parse.urlencode({'name':name,'per_page':100}), resources)
+          matches = [d for d in dbs if d.get('name') == name] if isinstance(dbs,list) and len(dbs)<100 else []
+          dbid = matches[0].get('uuid') if len(matches)==1 else None
+          if not isinstance(dbid,str) or not re.fullmatch(r'[0-9a-fA-F-]{36}',dbid) or dbid==prod_db:
+              sys.exit('BLOCKED: dedicated preview DB identity or isolation not verified')
+          old_r2 = preview.get('r2_buckets') or {}
+          old_d1 = preview.get('d1_databases') or {}
+          if 'WELLBEING_PRIVATE' in old_r2 and (old_r2['WELLBEING_PRIVATE'] or {}).get('name') != name:
+              sys.exit('BLOCKED: conflicting existing preview R2 binding')
+          if 'DB' in old_d1 and (old_d1['DB'] or {}).get('id') != dbid:
+              sys.exit('BLOCKED: refusing to replace existing preview DB binding')
+          if (preview.get('env_vars') or {}).get('KINDELORA_WELLBEING_RELEASE_APPROVED',{}).get('value') == 'true':
+              sys.exit('BLOCKED: preview release flag already enabled')
+          r2 = {**old_r2, 'WELLBEING_PRIVATE': {'name':name}}
+          d1 = {**old_d1, 'DB': {'id':dbid}}
+          if old_r2 != r2 or old_d1 != d1:
+              # Only preview binding maps are sent; never submit secrets, flags or production config.
+              api(path,pages,{'deployment_configs':{'preview':{'r2_buckets':r2,'d1_databases':d1}}})
+          after = api(path,pages).get('deployment_configs') or {}
+          actual = after.get('preview') or {}
+          if after.get('production') != prod:
+              sys.exit('BLOCKED: unexpected production configuration difference; investigate immediately')
+          if any((actual.get(k) or {}) != v for k,v in [('r2_buckets',r2),('d1_databases',d1)]):
+              sys.exit('BLOCKED: preview binding verification mismatch')
+          # Ensure all other previously present preview settings are unchanged.
+          if any(actual.get(k) != v for k,v in preview.items() if k not in ('r2_buckets','d1_databases')):
+              sys.exit('BLOCKED: unexpected preview configuration difference')
+          print('PASS: exact private preview R2 and distinct dedicated preview D1 bindings verified')
+          print('PASS: production configuration unchanged')
+          print('No release activation, payment changes, data writes, or deployment triggered by this workflow.')
+          print('Next: isolated staging deployment, schema, test identities, approved audio and playback verification.')
+          PY
