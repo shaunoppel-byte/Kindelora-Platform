@@ -14,7 +14,9 @@ test('private package emits catalogue last and rejects unapproved content',async
  await assert.rejects(prepare(root,join(root,'rejected')));
  await assert.rejects(stat(join(root,'rejected')));
  await writeFile(join(root,'release.json'),JSON.stringify([s]));
- const out=join(root,'output');await prepare(root,out);
+ const out=join(root,'output');await assert.rejects(prepare(root,out));
+ await assert.rejects(stat(out));
+ await prepare(root,out,{probe:(path,duration)=>{assert.equal(path,join(root,id+'.mp3'));assert.equal(duration,300);}});
  const plan=JSON.parse(await readFile(join(out,'upload-plan.json'),'utf8'));
  assert.equal(plan.at(-1).key,'approved/catalogue.json');
  assert.equal(plan[0].sha256,s.sha256);
