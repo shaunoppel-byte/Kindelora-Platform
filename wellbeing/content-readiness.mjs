@@ -1,3 +1,4 @@
+import {acceptanceComplete} from './recording-acceptance.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {validSessionId,categoryOf} from './catalogue-policy.mjs';
@@ -16,7 +17,7 @@ export function readiness(entries){
   if(!/^[a-f0-9]{64}$/.test(e.sha256||''))missing.push('sha256');
   if(e.commercialRightsVerified!==true)missing.push('commercialRightsVerified');
   if(e.approved!==true)missing.push('approved');
-  if(!Number.isFinite(e.listeningScore)||e.listeningScore<9.5||e.listeningScore>10)missing.push('listeningScore');
+  if(!acceptanceComplete(e))missing.push(e.acceptanceMethod==='established-source'?'sourceAcceptance':'listeningScore');
   if(missing.length)outstanding.push({id:e.id,missing});else c.evidenceComplete++;
  }
  return {categories:counts,outstanding,fullCoverage:Object.values(counts).every(c=>c.evidenceComplete>=c.target),deploymentVerified:false};

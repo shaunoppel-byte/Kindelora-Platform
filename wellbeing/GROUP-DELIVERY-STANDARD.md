@@ -20,9 +20,12 @@ Assumption from the existing curated-launch register: initial six categories, mi
 | Technically verified audio candidate | 12 (2/category) | 6 — BREATHE, RESET, SLEEP |
 | Private Preview draft transfer | 12 (2/category) | 6 — run 47178356960 |
 | Browser media playback and transport protection | 12 (2/category) | 6 — run 47183220845; loopback Chromium, synthetic membership |
-| Final rights + listening acceptance | 12 (2/category; both mandatory) | 0 |
+| Final rights + quality acceptance | 12 (2/category; rights and documented quality acceptance mandatory) | 0 |
 | Live isolated Website and installed App acceptance | 6 | 0 |
 | Production package transfer, activation and regression acceptance | 6 | 0 |
 | Total | 100 | **58/100** |
 
 PR #1147's proposed technically verified nature recording adds 2 points after verified merge (60/100); its proposed transfer code is not evidence of a live transfer. Record nature transfer and additional category progress only after execution and evidence. No current final content acceptance credit. 60-session expansion: 4 categories have technically checked candidate audio including nature; 0/60 final approved recordings evidenced. This is a deliberately more conservative new baseline than earlier subjective engineering-only estimates; do not compare those percentages as equivalent.
+
+## Founder acceptance clarification — 3 December 2026
+Established recordings already published and used by reputable sources may qualify for source-based acceptance rather than repeat independent listening or per-recording founder approval. Record publisher and publication URL, evidence of established use, suitability, exact source identity, actual technical playback of the exact checksum, and absence of creative audio changes (format-only conversion permitted). Use acceptanceMethod `established-source` and the structured sourceAcceptance evidence; do not enter a fabricated listening score. Rights and attribution remain independent mandatory gates. Original or newly generated SEREN recordings do not qualify merely because their voice provider is reputable; retain listening-based acceptance for those recordings. This clarification does not auto-approve any current draft, imply reputable hosting alone establishes quality, or authorize production release. The fixed 100-point six-category launch denominator and gate weights are unchanged; credit the quality gate only when both applicable acceptance evidence and rights are complete.
