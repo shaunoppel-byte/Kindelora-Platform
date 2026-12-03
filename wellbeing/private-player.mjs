@@ -15,5 +15,5 @@ window.addEventListener('pagehide',end);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)end();});
 try{
  const result=await loadPrivateSession(id,{signal:abort.signal});
- if(!closed){session=result.session;document.body.classList.toggle('reset',id.startsWith('reset-'));document.body.classList.toggle('breathe',id.startsWith('breathe-'));orb.hidden=!id.startsWith('breathe-');note.hidden=orb.hidden;$('title').textContent=session.title;audio.src=result.audioUrl;audio.hidden=false;$('stop').disabled=false;status.textContent='Ready when you are. Press play to begin.';}
+ if(!closed){session=result.session;document.body.classList.toggle('reset',id.startsWith('reset-'));document.body.classList.toggle('breathe',id.startsWith('breathe-'));orb.hidden=session.mode==='recorded'||!id.startsWith('breathe-');note.hidden=orb.hidden;$('title').textContent=session.title;audio.src=result.audioUrl;audio.hidden=false;$('stop').disabled=false;status.textContent=session.mode==='recorded'?'Ready when you are. '+session.creator+' — '+session.attribution:'Ready when you are. Press play to begin.';}
 }catch{if(!closed)status.textContent='This session is not available right now.';}
