@@ -1,0 +1,69 @@
+name: Wellbeing browserless Cloudflare preflight
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/wellbeing-cloudflare-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'p0-wellbeing-browserless-cloudflare-preflight')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Check Pages binding and isolation without exposing configuration
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re, json, urllib.request, urllib.error, sys
+          token = os.environ.get('CF_TOKEN', '')
+          account = os.environ.get('CF_ACCOUNT') or os.environ.get('CF_ACCOUNT_VAR', '')
+          if not token or not re.fullmatch(r'[0-9a-fA-F]{32}', account):
+              sys.exit('BLOCKED: existing diagnostic credential or account ID unavailable')
+          url = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/pages/projects/kindelora'
+          request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'})
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  payload = json.load(response)
+          except urllib.error.HTTPError as e:
+              sys.exit('BLOCKED: Cloudflare diagnostic HTTP ' + str(e.code))
+          except Exception:
+              sys.exit('BLOCKED: Cloudflare diagnostic request failed')
+          if not payload.get('success') or not isinstance(payload.get('result'), dict):
+              sys.exit('BLOCKED: Cloudflare diagnostic response invalid')
+          configs = payload['result'].get('deployment_configs') or {}
+          prod, preview = configs.get('production') or {}, configs.get('preview') or {}
+          def binding(config, family, key, field):
+              item = (config.get(family) or {}).get(key)
+              value = item.get(field) if isinstance(item, dict) else item
+              return value if isinstance(value, str) and value.strip() else None
+          def flag(config, key):
+              entry = (config.get('env_vars') or {}).get(key)
+              if entry is None:
+                  return 'missing'
+              if not isinstance(entry, dict) or entry.get('type') != 'plain_text':
+                  return 'opaque'
+              return 'enabled' if entry.get('value') == 'true' else 'disabled'
+          p_r2 = binding(prod, 'r2_buckets', 'WELLBEING_PRIVATE', 'name')
+          s_r2 = binding(preview, 'r2_buckets', 'WELLBEING_PRIVATE', 'name')
+          p_db = binding(prod, 'd1_databases', 'DB', 'id')
+          s_db = binding(preview, 'd1_databases', 'DB', 'id')
+          print('Pages API access: PASS')
+          print('Production R2 binding present: ' + str(bool(p_r2)))
+          print('Preview R2 binding present: ' + str(bool(s_r2)))
+          print('R2 bindings distinct: ' + str(bool(p_r2 and s_r2 and p_r2 != s_r2)))
+          print('Production member DB binding present: ' + str(bool(p_db)))
+          print('Preview member DB binding present: ' + str(bool(s_db)))
+          print('DB bindings distinct: ' + str(bool(p_db and s_db and p_db != s_db)))
+          print('Production release flag: ' + flag(prod, 'KINDELORA_WELLBEING_RELEASE_APPROVED'))
+          print('Preview release flag: ' + flag(preview, 'KINDELORA_WELLBEING_RELEASE_APPROVED'))
+          print('Not verified: bucket public-access policy, write credentials, approved media, authenticated playback, quota.')
+          print('No Cloudflare writes, payment changes, account changes, or activation attempted.')
+          if not (p_r2 and s_r2 and p_r2 != s_r2 and p_db and s_db and p_db != s_db):
+              sys.exit('BLOCKED: binding configuration or isolation incomplete')
+          PY
