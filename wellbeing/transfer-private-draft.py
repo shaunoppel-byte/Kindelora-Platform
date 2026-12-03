@@ -48,7 +48,9 @@ def prepare(root, dest):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
-def transfer(prepared):
+def transfer(prepared, prefix=PREFIX):
+    require(prefix in (PREFIX, "drafts/nature/2026-12-03/"), "Unexpected draft prefix")
+    require(0<len(prepared)<=3 and sum(len(raw) for _,raw,_ in prepared)<8_000_000,"Batch size exceeds bound")
     require(os.environ.get("CONFIRM")=="PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED","Confirmation missing")
     account=os.environ.get("CF_ACCOUNT") or os.environ.get("CF_ACCOUNT_VAR","")
     pages=os.environ.get("PAGES_TOKEN","")
@@ -80,7 +82,7 @@ def transfer(prepared):
     require(result(path+"/domains/managed",resources).get("enabled") is False and
             result(path+"/domains/custom",resources).get("domains")==[],"Bucket is not private")
     for sid,raw,digest in prepared:
-        key=PREFIX+sid+"/"+digest+".mp3"
+        key=prefix+sid+"/"+digest+".mp3"
         object_path=path+"/objects/"+key
         try:
             existing=request(object_path,resources)
@@ -95,7 +97,7 @@ def transfer(prepared):
         require(hashlib.sha256(request(object_path,resources)).hexdigest()==digest,"Private draft readback mismatch")
         print("PASS:",sid,"private draft byte-for-byte readback",digest)
     require(result("/pages/projects/kindelora",pages)["deployment_configs"]==cfg,"Configuration changed during transfer")
-    print("PASS: three private Preview draft objects verified. No approved objects, catalogue, flags or production data changed.")
+    print("PASS:",len(prepared),"private Preview draft objects verified. No approved objects, catalogue, flags or production data changed.")
     print("STOP: draft transport only; listening, rights, entitlement playback and production release are not verified.")
 
 if __name__=="__main__":
