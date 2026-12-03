@@ -31,31 +31,26 @@ jobs:
           p=KPipeline(lang_code='a',repo_id='hexgrad/Kokoro-82M',device='cpu')
           list(p('Welcome.',voice='af_heart',speed=0.75))
           PY
-      - name: Render draft batch
-        env:
-          BATCH: ${{ inputs.batch }}
+      - name: Render launch sessions independently
         run: |
           mkdir -p draft-output
-          case "$BATCH" in
-            all) sessions='breathe-01 sleep-01 reset-01' ;;
-            remaining) sessions='sleep-01 reset-01' ;;
-            breathe) sessions='breathe-01' ;;
-            *) exit 1 ;;
-          esac
-          for id in $sessions; do
-            node wellbeing/export-production-plan.mjs "$id" > "draft-output/$id.json"
-            python wellbeing/render_seren.py "draft-output/$id.json" "draft-output/$id.wav"
-          done
-          python - <<'PY'
-          import json, wave
+          failed=0
+          for session in breathe-01 reset-01 sleep-01; do
+            node wellbeing/export-production-plan.mjs "$session" > "draft-output/$session.json" || { failed=1; continue; }
+            python wellbeing/render_seren.py "draft-output/$session.json" "draft-output/$session.wav" || { failed=1; continue; }
+            python - "$session" <<'PY' || failed=1
+          import sys, wave, json
           from pathlib import Path
-          for plan in Path('draft-output').glob('*.json'):
-              with wave.open(str(plan.with_suffix('.wav'))) as w:
-                  assert w.getframerate()==24000
-                  assert w.getnframes()==json.loads(plan.read_text())['duration']*24000
+          p=Path('draft-output')/sys.argv[1]
+          with wave.open(str(p.with_suffix('.wav'))) as w:
+              assert w.getframerate()==24000
+              assert w.getnframes()==json.loads(p.with_suffix('.json').read_text())['duration']*24000
           PY
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: seren-${{ inputs.batch }}-DRAFT
+          name: seren-launch-batch-DRAFT
           path: draft-output/
           retention-days: 3
