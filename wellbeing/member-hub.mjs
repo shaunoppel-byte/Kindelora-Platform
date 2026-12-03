@@ -1,14 +1,14 @@
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 const status=document.getElementById('availability');
 const sessions=document.getElementById('sessions');
-let generation=0;
-function clear(){generation++;sessions.hidden=true;sessions.replaceChildren();status.textContent='Checking availability…';}
+let generation=0,controller;
+function clear(){controller?.abort();generation++;sessions.hidden=true;sessions.replaceChildren();status.textContent='Checking availability…';}
 async function check(){
- clear();const current=generation;
+ clear();const current=generation;controller=new AbortController();
  if(document.hidden)return;
  const stale=()=>current!==generation||document.hidden;
  try{
-  const response=await fetch('/api/wellbeing/access',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  const response=await fetch('/api/wellbeing/access',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
   if(stale())return;
   if(response.status===401){status.textContent='Please sign in to check your membership access.';return;}
   if(response.status===403){status.textContent='Wellbeing sessions require an active PLUS membership.';return;}
@@ -16,22 +16,23 @@ async function check(){
   const gate=await response.json();
   if(stale())return;
   if(gate.available!==true||gate.entitled!==true)throw new Error('unavailable');
-  const catalogue=await fetch('/api/wellbeing/catalogue',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  const catalogue=await fetch('/api/wellbeing/catalogue',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
   if(!catalogue.ok)throw new Error('unavailable');
   const data=await catalogue.json();
   if(stale())return;
   if(data.ok!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)throw new Error('unavailable');
-  const groups=new Map();
+  const groups=new Map(),seen=new Set();
   for(const s of data.sessions){
-   if(typeof s.id!=='string'||!validSessionId(s.id)||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0)throw new Error('unavailable');
+   if(seen.has(s.id)||typeof s.id!=='string'||!validSessionId(s.id)||typeof s.title!=='string'||!Number.isInteger(s.duration)||s.duration<=0)throw new Error('unavailable');
+   seen.add(s.id);
    const li=document.createElement('li'),a=document.createElement('a');
    a.href='./private-player.html?session='+encodeURIComponent(s.id);
    a.textContent=s.title+' · '+Math.ceil(s.duration/60)+' min';
    li.append(a);const category=categoryOf(s.id);if(!groups.has(category))groups.set(category,document.createElement('ul'));groups.get(category).append(li);
   }
-  if(!data.sessions.length){status.textContent='No guided sessions are currently available.';return;}
+  if(!data.sessions.length){status.textContent='No wellbeing sessions are currently available.';return;}
   for(const [category,label] of Object.entries(categories)){if(!groups.has(category))continue;const heading=document.createElement('h2');heading.textContent=label;sessions.append(heading,groups.get(category));}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
- }catch{if(!stale())status.textContent='Guided sessions are not currently available. Please check again later.';}
+ }catch{if(!stale())status.textContent='Wellbeing sessions are not currently available. Please check again later.';}
 }
 check();
 window.addEventListener('pagehide',clear);
