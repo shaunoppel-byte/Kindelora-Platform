@@ -17,7 +17,7 @@ jobs:
           mkdir -p drafts
           python3 - <<'PY'
           import urllib.request, urllib.parse, hashlib, json, pathlib
-          sources=[("rain","Rain.ogg","ジダネ"),("heavy-rain","Rain (1).ogg","ezwa"),("rainforest","Walk in the rainforest.ogg","ezwa"),("lake-waves","Waves.ogg","Dsw4")]
+          sources=[("rain","Rain.ogg","ジダネ"),("heavy-rain","Rain (1).ogg","ezwa"),("rainforest","Walk in the rainforest.ogg","ezwa"),("lake-waves","Waves.ogg","Dsw4"),("water-rocks","Water on Rocks.ogg","Dsw4"),("woods","Walking through woods.ogg","Dsw4"),("summer-storm","Summer thunderstorm in the woods.ogg","Serg Childed")]
           results=[]
           for key,name,creator in sources:
               try:
@@ -26,8 +26,8 @@ jobs:
                       return urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"KindeloraWellbeingDraft/1.0 (https://github.com/shaunoppel-byte/Kindelora-Platform)"}),timeout=30)
                   with fetch("https://commons.wikimedia.org/w/api.php?"+query) as response:
                       info=next(iter(json.load(response)["query"]["pages"].values()))["imageinfo"][0]
-                  if not info["url"].startswith("https://upload.wikimedia.org/") or info["size"]>20000000: raise ValueError("unexpected source")
-                  with fetch(info["url"]) as response: data=response.read(20000001)
+                  if not info["url"].startswith("https://upload.wikimedia.org/") or info["size"]>50000000: raise ValueError("unexpected source")
+                  with fetch(info["url"]) as response: data=response.read(50000001)
                   if len(data)!=info["size"] or not data.startswith(b"OggS") or hashlib.sha1(data).hexdigest()!=info["sha1"]: raise ValueError("integrity mismatch")
                   metadata=info.get("extmetadata",{})
                   pathlib.Path("drafts",key+".ogg").write_bytes(data)
