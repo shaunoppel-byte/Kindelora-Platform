@@ -1,0 +1,42 @@
+name: Wellbeing exact private draft delivery contract
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wellbeing-exact-draft-delivery.yml'
+      - 'wellbeing/read-exact-private-drafts.py'
+      - 'wellbeing/exact-draft-delivery.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read and verify exact private drafts
+        env:
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 wellbeing/read-exact-private-drafts.py
+      - name: Exercise application audio handler locally with exact bytes
+        run: |
+          export WELLBEING_EXACT_DRAFT_ROOT="$RUNNER_TEMP/wellbeing-exact-drafts"
+          test -s "$WELLBEING_EXACT_DRAFT_ROOT/breathe-01.mp3"
+          test -s "$WELLBEING_EXACT_DRAFT_ROOT/reset-01.mp3"
+          test -s "$WELLBEING_EXACT_DRAFT_ROOT/sleep-01.mp3"
+          node --experimental-default-type=module --test wellbeing/exact-draft-delivery.test.mjs
+      - name: Remove transient private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts"
