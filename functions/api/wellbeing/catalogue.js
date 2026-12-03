@@ -1,3 +1,4 @@
+import {validSessionId,MAX_SESSIONS,categories,categoryOf} from '../../../wellbeing/catalogue-policy.mjs';
 import {onRequestGet as access} from './access.js';
 import {reply} from '../member/_auth.js';
 import {createNarrationTimeline} from '../../../wellbeing/narration-timeline.mjs';
@@ -5,7 +6,7 @@ export function approvedSession(data,s){
  if(typeof s?.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600||data?.approved!==true||data.id!==s.id||data.title!==s.title||data.duration!==s.duration||!Array.isArray(data.cues)||!data.cues.length)return false;
  try{createNarrationTimeline(data);return true;}catch{return false;}
 }
-const validId=/^(?:breathe-(?:0[1-9]|10)|(?:sleep|reset)-(?:0[1-9]|1[0-5]))$/;
+
 export async function onRequestGet(context){
  const gate=await access(context);
  if(gate.status!==200)return gate;
@@ -16,10 +17,10 @@ export async function onRequestGet(context){
   const object=await store.get('approved/catalogue.json');
   if(!object)return reply({ok:false},503);
   const data=await object.json();
-  if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>40)return reply({ok:false},503);
+  if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)return reply({ok:false},503);
   const seen=new Set(),sessions=[];
   for(const s of data.sessions){
-   if(!validId.test(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
+   if(!validSessionId(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
    seen.add(s.id);
    const [session,audio]=await Promise.all([store.get('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
    if(!session||!audio||audio.customMetadata?.approved!=='true'||audio.customMetadata?.commercialRightsVerified!=='true'||audio.httpMetadata?.contentType!=='audio/mpeg'||!Number.isSafeInteger(audio.size)||audio.size<=0)continue;
