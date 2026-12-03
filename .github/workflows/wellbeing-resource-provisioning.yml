@@ -1,0 +1,88 @@
+name: Wellbeing isolated resource provisioning
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type FREE_HEADROOM_VERIFIED_CREATE_EMPTY_RESOURCES'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      CF_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Create only dedicated empty resources and verify R2 public access is off
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error, urllib.parse
+          if os.environ.get('CONFIRM') != 'FREE_HEADROOM_VERIFIED_CREATE_EMPTY_RESOURCES':
+              sys.exit('BLOCKED: verify existing R2 subscription and free-tier headroom first')
+          account = os.environ.get('CF_ACCOUNT') or os.environ.get('CF_ACCOUNT_VAR', '')
+          token = os.environ.get('CF_TOKEN', '')
+          if not re.fullmatch(r'[0-9a-fA-F]{32}', account) or not token:
+              sys.exit('BLOCKED: scoped provisioning credentials unavailable')
+          base = 'https://api.cloudflare.com/client/v4/accounts/' + account
+          def request(path, data=None, allow_missing=False):
+              body = None if data is None else json.dumps(data).encode()
+              req = urllib.request.Request(base + path, data=body, headers={'Authorization':'Bearer '+token,'Accept':'application/json','Content-Type':'application/json'}, method='GET' if body is None else 'POST')
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      payload = json.load(response)
+              except urllib.error.HTTPError as e:
+                  if allow_missing and e.code == 404:
+                      return None
+                  sys.exit('BLOCKED: resource API HTTP ' + str(e.code))
+              except Exception:
+                  sys.exit('BLOCKED: resource API request failed; inspect before retry')
+              if not payload.get('success') or payload.get('result') is None:
+                  sys.exit('BLOCKED: unsuccessful resource API response')
+              return payload['result']
+          # Validate account and R2/D1 access before any mutation. No billing API calls.
+          if not isinstance(request('/r2/buckets'), dict):
+              sys.exit('BLOCKED: R2 inventory unavailable')
+          db_name = 'kindelora-wellbeing-preview'
+          db_path = '/d1/database?' + urllib.parse.urlencode({'name':db_name,'per_page':100})
+          dbs = request(db_path)
+          if not isinstance(dbs,list) or len(dbs) >= 100:
+              sys.exit('BLOCKED: D1 inventory ambiguous')
+          matches = [d for d in dbs if d.get('name') == db_name]
+          if len(matches) > 1:
+              sys.exit('BLOCKED: duplicate preview DB identity')
+          # Dedicated names only; do not modify, delete or overwrite existing resources.
+          for stage in ('preview','production'):
+              name = 'kindelora-wellbeing-' + stage
+              path = '/r2/buckets/' + name
+              bucket = request(path, allow_missing=True)
+              if bucket is None:
+                  request('/r2/buckets', {'name':name,'storageClass':'Standard'})
+                  bucket = request(path)
+              if bucket.get('name') != name or bucket.get('storage_class') != 'Standard':
+                  sys.exit('BLOCKED: unexpected R2 bucket identity or storage class')
+              managed = request(path + '/domains/managed')
+              custom = request(path + '/domains/custom')
+              if managed.get('enabled') is not False or custom.get('domains') != []:
+                  sys.exit('BLOCKED: R2 public access configuration is not private')
+              print(stage + ' dedicated Standard R2 bucket: present; managed access disabled; no custom domains')
+          if not matches:
+              request('/d1/database', {'name':db_name,'read_replication':{'mode':'disabled'}})
+          dbs = request(db_path)
+          matches = [d for d in dbs if d.get('name') == db_name]
+          if len(matches) != 1 or not re.fullmatch(r'[0-9a-fA-F-]{36}', str(matches[0].get('uuid',''))):
+              sys.exit('BLOCKED: preview D1 identity not verified')
+          print('Dedicated preview D1: present; no schema or data writes performed')
+          print('No Pages bindings, release flags, payments, customer data, or subscriptions changed.')
+          print('STOP: binding isolation, private content, quota enforcement, and playback must be verified separately.')
+          PY
