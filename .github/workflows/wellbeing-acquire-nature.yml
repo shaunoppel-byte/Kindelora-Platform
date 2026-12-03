@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/wellbeing-acquire-nature.yml'
+      - 'wellbeing/ingest-recordings.py'
 permissions:
   contents: read
 jobs:
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
       - name: Ensure audio validation toolchain
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
@@ -67,6 +69,14 @@ jobs:
           (root/"register.json").write_text(json.dumps(register,indent=2,ensure_ascii=False))
           if not any("reviewAudio" in e for e in register): raise SystemExit("No validated MP3 recordings prepared")
           PY
+      - name: Prepare private draft candidates
+        run: python3 wellbeing/ingest-recordings.py drafts private-candidates soundscapes
+      - name: Retain private candidate package
+        uses: actions/upload-artifact@v4
+        with:
+          name: wellbeing-nature-private-candidates-DRAFT
+          path: private-candidates/
+          retention-days: 3
       - name: Retain draft evidence
         if: always()
         uses: actions/upload-artifact@v4
