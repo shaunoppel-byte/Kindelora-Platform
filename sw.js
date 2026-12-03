@@ -9,7 +9,7 @@ const classifyPath=raw=>{
   try { path=decodeURIComponent(raw); } catch { return 'invalid'; }
   if (/%(?:2f|5c|25|00)/i.test(path)) return 'invalid';
   if (/^\/assets\/audio\/(?:heygen-speech-2|motivational-monday-2026-11-16-approved|motivational-monday-joanna)\.mp3$/i.test(path)||/^\/(?:api\/)?(?:plus|premium|members)(?:\/|$)/i.test(path)||/^\/assets\/(?:plus|premium|members)(?:\/|$)/i.test(path)) return 'protected';
-  if (/^\/api\/wellbeing(?:\/|$)/i.test(path)||/^\/wellbeing\/(?:private-player|member-hub|private-session-client|catalogue-policy|member-entry)(?:\.html|\.mjs)$/i.test(path)) return 'wellbeing-network';
+  if (/^\/api\/wellbeing(?:\/|$)/i.test(path)||/^\/wellbeing\/(?:private-player|member-hub|private-session-client|recorded-session|catalogue-policy|member-entry)(?:\.html|\.mjs)$/i.test(path)) return 'wellbeing-network';
   return 'public';
 };
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
