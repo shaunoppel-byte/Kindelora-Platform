@@ -17,8 +17,8 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          ffmpeg -version | head -n 1
-          ffprobe -version | head -n 1
+          ffmpeg -version
+          ffprobe -version
       - name: Acquire and verify source audio
         shell: bash
         run: |
@@ -65,6 +65,7 @@ jobs:
                   target.unlink(missing_ok=True)
                   entry["preparationError"]=str(e)
           (root/"register.json").write_text(json.dumps(register,indent=2,ensure_ascii=False))
+          if not any("reviewAudio" in e for e in register): raise SystemExit("No validated MP3 recordings prepared")
           PY
       - name: Retain draft evidence
         if: always()
