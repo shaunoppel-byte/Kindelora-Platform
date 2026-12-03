@@ -44,7 +44,39 @@ jobs:
                       url=section.get("listen_url","").replace("http://","https://",1)
                       if url.endswith(".mp3"): links.append(url)
                   if links: break
-          print("Candidate audio links:",len(links))
+          unique={}
+          for url in links:
+              key=re.sub(r'_(64|128)kb\.mp3
+          results=[]
+          for i,url in enumerate(links[:10],1):
+              entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
+              try:
+                  host=urllib.parse.urlparse(url).hostname
+                  if not (host=="archive.org" or host.endswith(".archive.org")): raise ValueError("Unexpected audio host")
+                  data=fetch(url,20000000)
+                  path=pathlib.Path("drafts",entry["id"]+".mp3")
+                  path.write_bytes(data)
+                  subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=90)
+                  entry["durationSeconds"]=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",str(path)]))
+                  entry["sha256"]=hashlib.sha256(data).hexdigest()
+              except Exception as e:
+                  entry["error"]=str(e)
+                  print(entry["id"],entry["error"])
+                  pathlib.Path("drafts",entry["id"]+".mp3").unlink(missing_ok=True)
+              results.append(entry)
+          pathlib.Path("drafts/register.json").write_text(json.dumps(results,indent=2))
+          if not any("sha256" in e for e in results): raise SystemExit("No stories acquired")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wellbeing-stories-DRAFT
+          path: drafts/
+          retention-days: 3
+, '.mp3', urllib.parse.urlparse(url).path)
+              if key not in unique or url.endswith("_128kb.mp3"): unique[key]=url
+          links=list(unique.values())
+          print("Unique candidate audio links:",len(links))
           results=[]
           for i,url in enumerate(links[:6],1):
               entry={"id":f"story-{i:02}","source":page,"download":url,"author":"Hans Christian Andersen","licenseClaim":"LibriVox public domain in USA; territorial clearance pending","approved":False,"commercialRightsVerified":False}
