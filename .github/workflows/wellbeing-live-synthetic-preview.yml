@@ -1,0 +1,48 @@
+name: Wellbeing live synthetic Preview verification
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm isolated synthetic Preview only and free-tier headroom
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'SYNTHETIC_PREVIEW_ONLY_FREE_HEADROOM_VERIFIED'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install free browser and audio tooling before any state change
+        run: |
+          python -m pip install boto3==1.40.76
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python3 -m py_compile wellbeing/live-synthetic-preview.py
+          node --check wellbeing/live-synthetic-browser.mjs
+      - name: Verify live synthetic Preview and clean up
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python3 wellbeing/live-synthetic-preview.py
