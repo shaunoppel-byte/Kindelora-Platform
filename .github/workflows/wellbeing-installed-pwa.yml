@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'wellbeing/installed-pwa-acceptance.mjs'
+      - 'wellbeing/recover-installed-preview-47290205275.py'
       - '.github/workflows/wellbeing-installed-pwa.yml'
 permissions:
   contents: read
@@ -15,7 +16,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       WELLBEING_ALL_SIX: 'true'
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -49,6 +50,11 @@ jobs:
           google-chrome --version
           node --check wellbeing/installed-pwa-acceptance.mjs
           python3 -m py_compile wellbeing/live-approved-preview.py
+      - name: Reconcile prior installed Preview deployment
+        env:
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+          PYTHONUNBUFFERED: '1'
+        run: python3 wellbeing/recover-installed-preview-47290205275.py
       - name: Resolve verified disabled Preview deployment and manifest read-only
         run: python3 wellbeing/resolve-disabled-pwa-preview.py
       - name: Prove genuine PWA installation on disabled Preview before any cloud writes
@@ -63,6 +69,7 @@ jobs:
       - name: Verify genuine installed standalone desktop app with approved Preview content
         env:
           QA_INSTALLED_PWA_ONLY: 'true'
+          PYTHONUNBUFFERED: '1'
           CONFIRM: APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED
           PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
         run: |
