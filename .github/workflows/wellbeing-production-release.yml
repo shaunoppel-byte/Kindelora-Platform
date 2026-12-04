@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'wellbeing/consolidated-production-release.py'
+      - 'wellbeing/temporary-production-qa.py'
       - '.github/workflows/wellbeing-production-release.yml'
   workflow_dispatch:
     inputs:
@@ -33,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (inputs.release_mode == 'stage-only' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate-temporary-qa' && inputs.confirmation == 'APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED'))
+    if: github.ref == 'refs/heads/main'
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -46,6 +47,22 @@ jobs:
       INSTALLED_STAGING_RUN_ID: ${{ inputs.installed_staging_run_id }}
       RELEASE_MODE: ${{ inputs.release_mode }}
     steps:
+      - name: Validate explicit release selection before any cloud requests
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+        run: |
+          case "$RELEASE_MODE" in
+            stage-only) expected=APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED ;;
+            activate) expected=APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED ;;
+            activate-temporary-qa) expected=APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED ;;
+            *) echo "BLOCKED: unsupported release mode"; exit 1 ;;
+          esac
+          if [ "$CONFIRM" != "$expected" ]; then
+            echo "BLOCKED: confirmation does not match the selected release mode"
+            exit 1
+          fi
+          echo "PASS: explicit release mode and confirmation validated"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

@@ -64,6 +64,17 @@ class TemporaryQATests(unittest.TestCase):
         f.cleanup(expired=True)
         self.assertEqual(f.count("SELECT COUNT(*) AS n FROM members"),2)
         self.assertEqual(f.count("SELECT COUNT(*) AS n FROM members WHERE id GLOB ?",(f.prefix+"*",)),1)
+    def test_schema_failure_identifies_table_without_private_data(self):
+        f=self.fixture
+        original=f.rows
+        def fail(sql,params=()):
+            if "FROM plus_customers LIMIT 0" in sql:
+                raise RuntimeError("private error detail must never be logged")
+            return original(sql,params)
+        f.rows=fail
+        with self.assertRaisesRegex(ValueError,"^D1 schema probe plus_customers failed$"):
+            f.preflight(CONFIG)
+        self.assertEqual(f.count("SELECT COUNT(*) AS n FROM members"),1)
     def test_scope_and_payment_gates(self):
         import copy
         config=copy.deepcopy(CONFIG);config["production"]["env_vars"]["PAYFAST_LIVE_CHECKOUT_ENABLED"]={"type":"plain_text","value":"true"}

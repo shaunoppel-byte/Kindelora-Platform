@@ -39,6 +39,7 @@ class TemporaryQA:
         require(re.fullmatch(r"[a-fA-F0-9]{32}",account) and resources,"Scoped D1 credential missing")
         self.target=bound_db(config)
         self.prefix=run_prefix(env)
+        print("PASS: exact distinct production/Preview D1 binding and workflow identity",flush=True)
         self.base="https://api.cloudflare.com/client/v4/accounts/"+account+"/d1/database/"+self.target+"/query"
         self.token=resources
         self.opener=urllib.request.build_opener(guard.NoRedirect())
@@ -64,17 +65,22 @@ class TemporaryQA:
     def preflight(self,config):
         require(bound_db(config)==self.target,"Production D1 binding changed")
         flags=config["production"].get("env_vars") or {}
-        require(all(disabled(flags,k) for k in LIVE_FLAGS),"Live payment gate not inactive; no temporary QA identities created")
+        for key in LIVE_FLAGS:
+            require(disabled(flags,key),"Live payment gate not inactive: "+key)
         require(flags.get("MEMBER_AUTH_ENABLED")=={"type":"plain_text","value":"true"},"Member auth not active")
+        print("PASS: existing member auth and payment guard configuration",flush=True)
         # No private values or unrelated member rows returned.
-        for sql in (
-          "SELECT id,email_normalized,password_salt,password_hash,email_verified_at,disabled_at FROM members LIMIT 0",
-          "SELECT token_hash,member_id,expires_at FROM member_sessions LIMIT 0",
-          "SELECT id,identity_subject FROM plus_customers LIMIT 0",
-          "SELECT id,customer_id,brand,status,current_period_end FROM plus_subscriptions LIMIT 0",
-          "SELECT id,customer_id FROM plus_orders LIMIT 0",
-          "SELECT customer_id,subscription_id FROM plus_payfast_recurring_links LIMIT 0"):
-            self.rows(sql)
+        for label,sql in (
+          ("members","SELECT id,email_normalized,password_salt,password_hash,email_verified_at,disabled_at FROM members LIMIT 0"),
+          ("member_sessions","SELECT token_hash,member_id,expires_at FROM member_sessions LIMIT 0"),
+          ("plus_customers","SELECT id,identity_subject FROM plus_customers LIMIT 0"),
+          ("plus_subscriptions","SELECT id,customer_id,brand,status,current_period_end FROM plus_subscriptions LIMIT 0"),
+          ("plus_orders","SELECT id,customer_id FROM plus_orders LIMIT 0"),
+          ("plus_payfast_recurring_links","SELECT customer_id,subscription_id FROM plus_payfast_recurring_links LIMIT 0")):
+            try: self.rows(sql)
+            except urllib.error.HTTPError as error: raise ValueError("D1 schema probe "+label+" HTTP "+str(error.code)) from None
+            except Exception: raise ValueError("D1 schema probe "+label+" failed") from None
+            print("PASS: read-only D1 schema "+label,flush=True)
         print("PASS: isolated production fixture schema and inactive live payment gates",flush=True)
     def no_billing(self,member):
         customer="qa-customer-"+member
@@ -166,12 +172,20 @@ if __name__=="__main__":
         preflight=sys.argv[1:]==["--preflight"]
         require(preflight or (not sys.argv[1:] and os.environ.get("RELEASE_MODE")=="activate-temporary-qa" and os.environ.get("CONFIRM")=="APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED"),"Explicit QA cleanup authorisation missing")
         account=os.environ["CF_ACCOUNT"];pages=os.environ["PAGES_TOKEN"];resources=os.environ["RESOURCE_TOKEN"]
-        request=urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/"+account+"/pages/projects/kindelora",headers={"Authorization":"Bearer "+pages})
-        with urllib.request.build_opener(guard.NoRedirect()).open(request,timeout=30) as response: payload=json.load(response)
-        require(payload.get("success") is True,"Project configuration unavailable")
-        config=payload["result"]["deployment_configs"]
+        if preflight:
+            # Reuse the already-proven private storage/configuration reader and UA.
+            config=guard.check_config(account,pages,resources)
+        else:
+            request=urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/"+account+"/pages/projects/kindelora",headers={"Authorization":"Bearer "+pages,"User-Agent":"KINDELORA-QA/1.0"})
+            with urllib.request.build_opener(guard.NoRedirect()).open(request,timeout=30) as response: payload=json.load(response)
+            require(payload.get("success") is True,"Project configuration unavailable")
+            config=payload["result"]["deployment_configs"]
         fixture=TemporaryQA(account,resources,config)
         if preflight: fixture.preflight(config)
         else: fixture.cleanup()
-    except Exception:
-        raise SystemExit("BLOCKED: scoped QA schema or cleanup requires investigation; no private data logged")
+    except ValueError as error:
+        raise SystemExit("BLOCKED: "+str(error)) from None
+    except urllib.error.HTTPError as error:
+        raise SystemExit("BLOCKED: Cloudflare HTTP "+str(error.code)+"; no private data logged") from None
+    except Exception as error:
+        raise SystemExit("BLOCKED: scoped QA schema or cleanup requires investigation ("+type(error).__name__+"); no private data logged") from None
