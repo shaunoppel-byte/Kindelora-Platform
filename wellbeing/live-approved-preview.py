@@ -189,7 +189,10 @@ def main():
         child={**os.environ,"QA_PREVIEW_ORIGIN":origin.rstrip("/"),"QA_PLUS_TOKEN":tokens[plus_id],"QA_FREE_TOKEN":tokens[free_id]}
         for key in ("PAGES_TOKEN","RESOURCE_TOKEN","CF_ACCOUNT","CF_ACCOUNT_VAR"):
             child.pop(key,None)
-        subprocess.run(["node","--experimental-default-type=module","wellbeing/live-approved-browser.mjs"],env=child,check=True,timeout=300)
+        installed_only=os.environ.get("QA_INSTALLED_PWA_ONLY")=="true"
+        command=["node","--experimental-default-type=module","wellbeing/installed-pwa-acceptance.mjs" if installed_only else "wellbeing/live-approved-browser.mjs"]
+        if installed_only: command=["xvfb-run","-a",*command]
+        subprocess.run(command,env=child,check=True,timeout=300)
     finally:
         # Independent cleanup steps: a failure in one must not prevent the others.
         failures=[]
@@ -215,11 +218,16 @@ def main():
         # exact confirmed test deployment, never an existing or production deployment.
         if deployment_id and not failures:
             try: import_module("retire-synthetic-preview").retire(api,opener,base,pages,deployment_id,current)
-            except Exception: failures.append("test deployment retirement")
+            except urllib.error.HTTPError as exc: failures.append("test deployment retirement HTTP "+str(exc.code))
+            except ValueError as exc: failures.append("test deployment retirement: "+str(exc))
+            except Exception as exc: failures.append("test deployment retirement: "+type(exc).__name__)
         elif deployment_id: failures.append("test deployment retirement deferred pending cleanup")
         require(not failures,"Cleanup requires investigation: "+", ".join(failures))
         print("PASS: accepted package retained privately, synthetic identities removed, Preview disabled, test deployment retired, production unchanged")
-    print("PASS: live six-master Website and mobile-browser acceptance verified. Actual installed App and production remain outstanding.")
+    if os.environ.get("QA_INSTALLED_PWA_ONLY")=="true":
+        print("PASS: genuine installed desktop PWA acceptance and isolated cleanup verified; physical mobile installation and production not verified.")
+    else:
+        print("PASS: live six-master Website and mobile-browser acceptance verified. Actual installed App and production remain outstanding.")
 
 if __name__=="__main__":
     try:
