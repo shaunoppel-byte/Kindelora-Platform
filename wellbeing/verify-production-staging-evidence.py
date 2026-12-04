@@ -5,6 +5,9 @@ PRODUCTION_ONLY={"consolidated-production-release.py","verify-production-staging
 # staging evidence. Ordinary authentication, entitlement and Wellbeing code
 # otherwise remain pinned. New QA path is tested separately before activation.
 QA_MEMBER_DELTA={"_auth.js":"73b991d6d47afc7576ac1d5f94e868414aa2a903","login.js":"0d61203ccd9a05126a26c330b75cafffa54e6ce7","executive-member-count.js":"bd87d36c6083d0f29899aaf2f4925dd6052f0951"}
+# Reviewed independent Study Maven traffic reporting change. The owner-only
+# authentication gate is unchanged; neither QA identity can use this route.
+FINANCE_MEMBER_DELTA={"executive-traffic.js":"8d229af0122481aa96b6589195441a22a65ed8ca"}
 QA_HELPER_SHA="cfbfe2cc775de31034bd0e781ebc4413830f8253"
 RUNS=(
  (47279904893,"f4195615c38cb3f09e7b512b84a7b6d4dd773720","wellbeing-approved-preview.yml",False),
@@ -29,8 +32,8 @@ def verify(fetch, installed_run=None, release_sha=None):
             if isinstance(result,list):
                 if path=="functions/api/member":
                     if sha==release_sha:
-                        require(all(any(entry["name"]==name and entry["type"]=="file" and entry["sha"]==pin for entry in result) for name,pin in QA_MEMBER_DELTA.items()),"QA-specific member code differs from reviewed exact pins")
-                    return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result if not (entry["type"]=="file" and entry["name"] in QA_MEMBER_DELTA))
+                        require(all(any(entry["name"]==name and entry["type"]=="file" and entry["sha"]==pin for entry in result) for name,pin in {**QA_MEMBER_DELTA,**FINANCE_MEMBER_DELTA}.items()),"Member code differs from reviewed exact QA and finance pins")
+                    return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result if not (entry["type"]=="file" and entry["name"] in (QA_MEMBER_DELTA.keys()|FINANCE_MEMBER_DELTA.keys())))
                 return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result if not (path=="wellbeing" and entry["type"]=="file" and entry["name"] in PRODUCTION_ONLY))
             require(path!="functions/api/member","Member directory identity unavailable")
             return result["sha"]

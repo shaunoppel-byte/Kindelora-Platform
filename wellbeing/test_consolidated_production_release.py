@@ -51,7 +51,7 @@ class ReleaseTests(unittest.TestCase):
    if path.startswith("/compare/"):
     return {"status":"ahead" if ancestor else "diverged","merge_base_commit":{"sha":sha if ancestor else "c"*40}}
    if path.startswith("/contents/functions/api/member?"):
-    entries=[{"name":n,"type":"file","sha":pin if path.endswith(release) else "old"} for n,pin in s.QA_MEMBER_DELTA.items()]
+    entries=[{"name":n,"type":"file","sha":pin if path.endswith(release) else "old"} for n,pin in {**s.QA_MEMBER_DELTA,**s.FINANCE_MEMBER_DELTA}.items()]
     return entries+[{"name":"entitlement.js","type":"file","sha":"changed" if changed and path.endswith(release) else "same"}]
    if path.startswith("/contents/functions/_lib/wellbeing-production-qa-session.js?"):
     return {"sha":s.QA_HELPER_SHA}
@@ -71,6 +71,15 @@ class ReleaseTests(unittest.TestCase):
  def test_staging_code_change_or_unrelated_branch_blocks(self):
   for fake in (self.fake_fetch(changed=True),self.fake_fetch(ancestor=False)):
    with self.assertRaises(ValueError): s.verify(fake,47290205276,"b"*40)
+ def test_unreviewed_finance_delta_blocks_release(self):
+  original=self.fake_fetch()
+  def fetch(path):
+   result=original(path)
+   if path.startswith("/contents/functions/api/member?") and path.endswith("b"*40):
+    for entry in result:
+     if entry["name"]=="executive-traffic.js": entry["sha"]="unreviewed"
+   return result
+  with self.assertRaises(ValueError): s.verify(fetch,47290205276,"b"*40)
  def test_prior_failed_run_cannot_be_reused(self):
   with self.assertRaises(ValueError): s.verify(self.fake_fetch(),47290205275,"b"*40)
 if __name__=="__main__": unittest.main()
