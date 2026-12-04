@@ -6,12 +6,17 @@ export async function onRequestGet({request,env}){
  if(!ready(env)||!env.FINANCE_OWNER_MEMBER_ID)return reply({ok:false,error:'finance_unavailable'},503);
  const user=await member(request,env);if(!user)return reply({ok:false,error:'authentication_required'},401);
  if(user.id!==env.FINANCE_OWNER_MEMBER_ID)return reply({ok:false,error:'forbidden'},403);
- const period=new URL(request.url).searchParams.get('period')||'month';
+ const params=new URL(request.url).searchParams;
+ const brand=params.get('brand')||'KIN';
+ if(!['KIN','SMV'].includes(brand))return reply({ok:false,error:'invalid_brand'},400);
+ const site=brand==='SMV'?env.FINANCE_CF_SMV_SITE_TAG:env.FINANCE_CF_KIN_SITE_TAG;
+ const period=params.get('period')||'month';
+ if(brand==='SMV'&&period==='launch')return reply({ok:false,error:'launch_date_unverified'},400);
  const now=new Date(),window=trafficWindow(period,now);
  if(window.error)return reply({ok:false,error:window.error},400);
  const {day,start}=window;
- if(!env.FINANCE_CF_ANALYTICS_TOKEN||!env.FINANCE_CF_ACCOUNT_ID||!env.FINANCE_CF_KIN_SITE_TAG)return reply({ok:false,error:'analytics_not_configured'},503);
- const response=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:{Authorization:'Bearer '+env.FINANCE_CF_ANALYTICS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{account:env.FINANCE_CF_ACCOUNT_ID,site:env.FINANCE_CF_KIN_SITE_TAG,from:start.toISOString(),to:now.toISOString()}})});
+ if(!env.FINANCE_CF_ANALYTICS_TOKEN||!env.FINANCE_CF_ACCOUNT_ID||!site)return reply({ok:false,error:'analytics_not_configured'},503);
+ const response=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:{Authorization:'Bearer '+env.FINANCE_CF_ANALYTICS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{account:env.FINANCE_CF_ACCOUNT_ID,site,from:start.toISOString(),to:now.toISOString()}})});
  if(!response.ok)throw Error('upstream');const data=await response.json(),accounts=data.data?.viewer?.accounts,rows=accounts?.[0]?.rumPageloadEventsAdaptiveGroups;
  if(data.errors?.length||!Array.isArray(accounts)||accounts.length!==1||!Array.isArray(rows)||rows.length>=100)throw Error('upstream');
  if(rows.length===0)return reply({ok:false,error:'analytics_no_observations'},503);
@@ -21,6 +26,6 @@ export async function onRequestGet({request,env}){
  if(dates.size!==daily.length||daily.some(r=>r.date<start.toISOString().slice(0,10)||r.date>day))throw Error('invalid dates');
  const visits=daily.reduce((a,r)=>a+r.visits,0),pageviews=daily.reduce((a,r)=>a+r.pageviews,0);
  if(!Number.isSafeInteger(visits)||!Number.isSafeInteger(pageviews))throw Error('invalid totals');
- return reply({ok:true,source:'cloudflare_web_analytics',brand:'KIN',period,from:start.toISOString(),asOf:now.toISOString(),daily,visits,pageviews});
+ return reply({ok:true,source:'cloudflare_web_analytics',brand,period,from:start.toISOString(),asOf:now.toISOString(),daily,visits,pageviews});
  }catch{return reply({ok:false,error:'analytics_unavailable'},503);}
 }
