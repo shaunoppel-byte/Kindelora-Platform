@@ -24,19 +24,24 @@ def retire(api,opener,base,pages,old_id,expected_config):
             flag=(current[env].get("env_vars") or {}).get("KINDELORA_WELLBEING_RELEASE_APPROVED")
             require(flag is None or flag=={"type":"plain_text","value":"false"},"Release flag not disabled")
     config()
+    print("Retirement preflight: both release flags inactive")
     old=api(PROJECT+"/deployments/"+old_id,pages)
     require(owned(old) and old["id"]==old_id,"Unexpected test deployment identity")
+    print("Retirement preflight: exact original deployment verified")
     boundary="wellbeing-cleanup-"+secrets.token_hex(12)
     form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\n"+BRANCH+"\r\n--"+boundary+"--\r\n").encode()
     replacement=api(PROJECT+"/deployments",pages,"POST",form,"multipart/form-data; boundary="+boundary)
-    require(owned(replacement) and replacement["id"]!=old_id,"Unexpected replacement deployment")
+    require(replacement.get("environment")=="preview" and replacement.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH and re.fullmatch(UUID,replacement.get("id","")) and replacement["id"]!=old_id,"Unexpected replacement deployment")
+    print("Retirement: dedicated disabled replacement requested")
     rid=replacement["id"]
     for _ in range(36):
         replacement=api(PROJECT+"/deployments/"+rid,pages)
-        require(owned(replacement) and replacement["id"]==rid,"Replacement boundary changed")
+        require(replacement.get("environment")=="preview" and replacement.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH and replacement.get("id")==rid,"Replacement boundary changed")
         stage=replacement.get("latest_stage") or {}
         if stage.get("status") in ("failure","canceled","cancelled"): raise ValueError("Disabled replacement build failed")
-        if stage.get("name")=="deploy" and stage.get("status")=="success": break
+        if stage.get("name")=="deploy" and stage.get("status")=="success":
+            require(owned(replacement),"Replacement commit mismatch")
+            break
         time.sleep(5)
     else: raise ValueError("Disabled replacement build timed out")
     origin=replacement.get("url","").rstrip("/")
@@ -47,6 +52,7 @@ def retire(api,opener,base,pages,old_id,expected_config):
     with response:
         require(response.status==503 and json.load(response).get("reason")=="wellbeing_not_released" and "no-store" in response.headers.get("Cache-Control",""),"Replacement release guard failed")
     config()
+    print("PASS: live disabled replacement verified before deletion")
     # Cloudflare disallows deleting a branch's latest deployment. The verified
     # replacement moves its alias before deleting this exact older test snapshot.
     req=urllib.request.Request(base+PROJECT+"/deployments/"+old_id+"?force=true",method="DELETE",headers={"Authorization":"Bearer "+pages})
