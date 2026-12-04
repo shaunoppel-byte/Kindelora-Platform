@@ -11,6 +11,7 @@ import {onRequestGet as session} from '../functions/api/wellbeing/session.js';
 import {onRequestGet as audio} from '../functions/api/wellbeing/audio.js';
 import {scripts} from './seren-scripts.mjs';
 import {fallbackPlans} from './combined-fallback-plans.mjs';
+import {finalDrafts} from './final-draft-register.mjs';
 
 const root=process.env.WELLBEING_EXACT_DRAFT_ROOT;
 const pw=process.env.WELLBEING_PLAYWRIGHT_MODULE;
@@ -44,6 +45,18 @@ if(combinedRoot){
   append(p.id,await readFile(join(combinedRoot,p.id+'.mp3')),evidence.audio[p.id],{title:p.title,duration:p.duration,cues:p.cues.map(({at,text})=>[at,text])});
  }
  append('soundscapes-01',await readFile(join(natureRoot,'soundscapes-01.mp3')),'acb01230839cf3b452a13ac746fd684b2acb8b3ab05e753d300fdcf42f8f0525',{title:'Lake Ontario Waves',duration:287,cues:[],mode:'recorded',creator:'Dsw4',attribution:'Dsw4, Lake Ontario water sounds, Wikimedia Commons, public domain; converted to MP3.'});
+ assert.equal(records.size,6);
+}
+if(process.env.WELLBEING_ALL_SIX==='true'){
+ assert.ok(!combinedRoot,'Choose exact private masters or generated drafts, not both');
+ records.clear();
+ for(const entry of finalDrafts){
+  const {sha256:digest,approved,commercialRightsVerified,source,...session}=entry;
+  assert.equal(approved,false);assert.equal(commercialRightsVerified,false);
+  const bytes=await readFile(join(root,entry.id+'.mp3'));
+  assert.equal(sha(bytes),digest);
+  records.set(entry.id,{bytes,meta:{size:bytes.length,etag:digest,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{...session,approved:true}});
+ }
  assert.equal(records.size,6);
 }
 const pepper='local-browser-test-only'.repeat(3);
