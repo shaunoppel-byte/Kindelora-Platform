@@ -6,6 +6,18 @@ import copy
 class ReleaseTests(unittest.TestCase):
  def setUp(self):
   self.before={"production":{"env_vars":{"PAYFAST_LIVE_CHECKOUT_ENABLED":{"type":"plain_text","value":"false"},"MEMBER_AUTH_PEPPER":{"type":"secret_text","value":""}},"r2_buckets":{"WELLBEING_PRIVATE":{"name":"kindelora-wellbeing-production"}}},"preview":{"env_vars":{}}}
+ def test_stage_only_does_not_require_member_sessions(self):
+  self.assertEqual(r.release_mode({"RELEASE_MODE":"stage-only","CONFIRM":"APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED"}),"stage-only")
+ def test_mode_confirmation_cannot_authorise_activation(self):
+  with self.assertRaises(ValueError): r.release_mode({"RELEASE_MODE":"activate","CONFIRM":"APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED"})
+  with self.assertRaises(ValueError): r.release_mode({"RELEASE_MODE":"stage-only","CONFIRM":"APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED"})
+ def test_activation_requires_distinct_authorised_sessions(self):
+  env={"RELEASE_MODE":"activate","CONFIRM":"APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED"}
+  with self.assertRaises(ValueError): r.release_mode(env)
+  env.update(QA_PROD_FREE_SESSION="a"*64,QA_PROD_PLUS_SESSION="a"*64)
+  with self.assertRaises(ValueError): r.release_mode(env)
+  env["QA_PROD_PLUS_SESSION"]="b"*64
+  self.assertEqual(r.release_mode(env),"activate")
  def test_only_release_flag(self):
   active=copy.deepcopy(self.before)
   active["production"]["env_vars"][r.FLAG]={"type":"plain_text","value":"true"}
