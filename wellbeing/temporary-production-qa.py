@@ -1,6 +1,6 @@
 """Founder-approved, non-billable QA fixtures. No payment or real-member writes."""
 import datetime as dt
-import hashlib,json,os,re,secrets,time,urllib.request,urllib.error
+import hashlib,json,os,re,secrets,sys,time,urllib.request,urllib.error
 from importlib import import_module
 
 guard=import_module("upload-approved-six")
@@ -162,12 +162,16 @@ class TemporaryQA:
 
 if __name__=="__main__":
     try:
-        # Workflow always() recovery, restricted to this exact dispatched run.
-        require(os.environ.get("RELEASE_MODE")=="activate-temporary-qa" and os.environ.get("CONFIRM")=="APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED","Explicit QA cleanup authorisation missing")
+        # Read-only preflight on main; mutations only on explicit dispatched cleanup.
+        preflight=sys.argv[1:]==["--preflight"]
+        require(preflight or (not sys.argv[1:] and os.environ.get("RELEASE_MODE")=="activate-temporary-qa" and os.environ.get("CONFIRM")=="APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED"),"Explicit QA cleanup authorisation missing")
         account=os.environ["CF_ACCOUNT"];pages=os.environ["PAGES_TOKEN"];resources=os.environ["RESOURCE_TOKEN"]
         request=urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/"+account+"/pages/projects/kindelora",headers={"Authorization":"Bearer "+pages})
         with urllib.request.build_opener(guard.NoRedirect()).open(request,timeout=30) as response: payload=json.load(response)
         require(payload.get("success") is True,"Project configuration unavailable")
-        TemporaryQA(account,resources,payload["result"]["deployment_configs"]).cleanup()
+        config=payload["result"]["deployment_configs"]
+        fixture=TemporaryQA(account,resources,config)
+        if preflight: fixture.preflight(config)
+        else: fixture.cleanup()
     except Exception:
-        raise SystemExit("BLOCKED: scoped QA cleanup requires investigation; no private data logged")
+        raise SystemExit("BLOCKED: scoped QA schema or cleanup requires investigation; no private data logged")
