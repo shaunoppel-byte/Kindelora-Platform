@@ -1,5 +1,7 @@
 """One-time guarded retirement of failed run 47271130344's synthetic Preview."""
 import json
+import datetime as dt
+import urllib.error
 import os
 import re
 import sys
@@ -39,13 +41,39 @@ def main():
     guard.require(not listing.get("Contents") and not listing.get("IsTruncated"),"Preview approved namespace not empty")
     print("PASS: prior synthetic D1/R2 cleanup confirmed; both release flags inactive")
     # Only the known failed run's creation window and exact dedicated branch/commit.
-    deps=api(retirement.PROJECT+"/deployments?env=preview&per_page=100&page=1",pages)
-    guard.require(isinstance(deps,list) and len(deps)<100,"Deployment inventory ambiguous")
-    matches=[d for d in deps if retirement.owned(d) and "2026-12-04T05:05:07"<=d.get("created_on","")<"2026-12-04T05:05:41"]
+    # Use small documented pagination rather than requiring the entire inventory
+    # to fit a single page. Only the exact branch/commit and failed-run window qualify.
+    start=dt.datetime.fromisoformat("2026-12-04T05:05:07+00:00")
+    end=dt.datetime.fromisoformat("2026-12-04T05:05:41+00:00")
+    matches={}
+    seen=set()
+    for page in range(1,21):
+        deps=api(retirement.PROJECT+"/deployments?env=preview&per_page=25&page="+str(page),pages)
+        guard.require(isinstance(deps,list) and len(deps)<=25,"Unexpected deployment page")
+        ids={d.get("id") for d in deps}
+        guard.require(len(ids)==len(deps) and not seen.intersection(ids),"Repeated deployment page")
+        seen.update(ids)
+        for d in deps:
+            if not retirement.owned(d): continue
+            stamp=dt.datetime.fromisoformat(d["created_on"].replace("Z","+00:00"))
+            print("Dedicated QA branch deployment created:",stamp.isoformat(),"; in failed-run window:",start<=stamp<end)
+            if start<=stamp<end: matches[d["id"]]=d
+        if len(deps)<25: break
+    else: raise ValueError("Bounded deployment inventory incomplete")
+    print("Deployment inventory checked:",len(seen),"; exact failed-run matches:",len(matches))
     guard.require(len(matches)==1,"Exact failed-run deployment not uniquely identified; no deletion attempted")
+    matches=list(matches.values())
     retirement.retire(api,opener,base,pages,matches[0]["id"],cfg)
     guard.require(guard.check_config(account,pages,resources)==cfg,"Configuration changed")
     print("PASS: failed run 47271130344 cleanup reconciled; no customer content approved, no production changes")
 if __name__=="__main__":
     try: main()
-    except Exception: sys.exit("BLOCKED: exact prior test retirement not verified; inspect state before retry")
+    except urllib.error.HTTPError as exc:
+        # Only numeric status/code, never response bodies or headers.
+        try:
+            errors=json.loads(exc.read(65536)).get("errors",[])
+            codes=[e["code"] for e in errors if isinstance(e.get("code"),int)]
+        except Exception: codes=[]
+        sys.exit("BLOCKED: Cloudflare HTTP "+str(exc.code)+" API codes "+str(codes))
+    except ValueError as exc: sys.exit("BLOCKED: "+str(exc))
+    except Exception as exc: sys.exit("BLOCKED: recovery exception type "+type(exc).__name__)
