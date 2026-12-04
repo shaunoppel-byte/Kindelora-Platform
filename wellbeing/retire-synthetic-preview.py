@@ -1,0 +1,60 @@
+"""Retire only the exact isolated QA deployment after a verified disabled replacement."""
+import json
+import re
+import secrets
+import time
+import urllib.error
+import urllib.request
+
+def require(ok,msg):
+    if not ok: raise ValueError(msg)
+UUID=r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+BRANCH="wellbeing-live-synthetic-runtime"
+COMMIT="04dedcf7a3639504055d7528b0e9406bbb336c0e"
+PROJECT="/pages/projects/kindelora"
+def owned(dep):
+    meta=dep.get("deployment_trigger",{}).get("metadata",{})
+    return dep.get("environment")=="preview" and meta.get("branch")==BRANCH and meta.get("commit_hash")==COMMIT and bool(re.fullmatch(UUID,dep.get("id","")))
+def retire(api,opener,base,pages,old_id,expected_config):
+    require(re.fullmatch(UUID,old_id),"Invalid test deployment ID")
+    def config():
+        current=api(PROJECT,pages)["deployment_configs"]
+        require(current==expected_config,"Unexpected configuration change")
+        for env in ("preview","production"):
+            flag=(current[env].get("env_vars") or {}).get("KINDELORA_WELLBEING_RELEASE_APPROVED")
+            require(flag is None or flag=={"type":"plain_text","value":"false"},"Release flag not disabled")
+    config()
+    old=api(PROJECT+"/deployments/"+old_id,pages)
+    require(owned(old) and old["id"]==old_id,"Unexpected test deployment identity")
+    boundary="wellbeing-cleanup-"+secrets.token_hex(12)
+    form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\n"+BRANCH+"\r\n--"+boundary+"--\r\n").encode()
+    replacement=api(PROJECT+"/deployments",pages,"POST",form,"multipart/form-data; boundary="+boundary)
+    require(owned(replacement) and replacement["id"]!=old_id,"Unexpected replacement deployment")
+    rid=replacement["id"]
+    for _ in range(36):
+        replacement=api(PROJECT+"/deployments/"+rid,pages)
+        require(owned(replacement) and replacement["id"]==rid,"Replacement boundary changed")
+        stage=replacement.get("latest_stage") or {}
+        if stage.get("status") in ("failure","canceled","cancelled"): raise ValueError("Disabled replacement build failed")
+        if stage.get("name")=="deploy" and stage.get("status")=="success": break
+        time.sleep(5)
+    else: raise ValueError("Disabled replacement build timed out")
+    origin=replacement.get("url","").rstrip("/")
+    require(re.fullmatch(r"https://[a-z0-9-]+\.kindelora\.pages\.dev",origin),"Unexpected replacement origin")
+    req=urllib.request.Request(origin+"/api/wellbeing/access",headers={"User-Agent":"KINDELORA-QA/1.0 (+https://kindelora.pages.dev)","Cache-Control":"no-store"})
+    try: response=opener.open(req,timeout=20)
+    except urllib.error.HTTPError as exc: response=exc
+    with response:
+        require(response.status==503 and json.load(response).get("reason")=="wellbeing_not_released" and "no-store" in response.headers.get("Cache-Control",""),"Replacement release guard failed")
+    config()
+    # Cloudflare disallows deleting a branch's latest deployment. The verified
+    # replacement moves its alias before deleting this exact older test snapshot.
+    req=urllib.request.Request(base+PROJECT+"/deployments/"+old_id+"?force=true",method="DELETE",headers={"Authorization":"Bearer "+pages})
+    with opener.open(req,timeout=20) as r: require(json.load(r).get("success") is True,"Test deployment deletion failed")
+    try:
+        api(PROJECT+"/deployments/"+old_id,pages)
+    except urllib.error.HTTPError as exc:
+        require(exc.code==404,"Deletion readback failed")
+    else: raise ValueError("Old test deployment still exists")
+    config()
+    print("PASS: verified disabled Preview replacement, exact prior test deployment deleted; production unchanged")
