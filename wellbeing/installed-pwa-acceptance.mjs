@@ -9,7 +9,8 @@ import {finalDrafts} from './final-draft-register.mjs';
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
 assert.match(origin||'',/^https:\/\/[a-z0-9-]+\.kindelora\.pages\.dev$/);
-assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);
+const preflight=process.env.QA_PWA_PREFLIGHT==='true';
+if(!preflight){assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);}
 const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
 const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
 let chrome,browser,cdp,installed=false,stage='startup';
@@ -36,12 +37,19 @@ try{
  await cdp.send('PWA.getOsAppState',{manifestId});
  console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
  async function launch(url){
+  const before=new Set(context.pages());
   const {targetId}=await cdp.send('PWA.launch',{manifestId,url});
   assert.ok(targetId);
+  const {targetInfo}=await cdp.send('Target.getTargetInfo',{targetId});
+  assert.ok(['tab','page'].includes(targetInfo.type),'Unexpected app target type');
   let page;
   for(let i=0;i<40&&!page;i++){
    for(const p of context.pages()){
     try{const s=await context.newCDPSession(p);const t=await s.send('Target.getTargetInfo');await s.detach();if(t.targetInfo.targetId===targetId){page=p;break;}}catch{}
+   }
+   if(!page&&targetInfo.type==='tab'){
+    const candidates=context.pages().filter(p=>!before.has(p)&&p.url()===url);
+    if(candidates.length===1&&await candidates[0].evaluate(()=>matchMedia('(display-mode: standalone)').matches).catch(()=>false))page=candidates[0];
    }
    if(!page)await delay(500);
   }
@@ -50,6 +58,15 @@ try{
   await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,{},{timeout:15000});
   return page;
  }
+ if(preflight){
+  stage='disabled Preview preflight';
+  const p=await launch(origin+'/');
+  const r=await p.evaluate(async()=>{const r=await fetch('/api/wellbeing/access',{cache:'no-store'});return {status:r.status,reason:(await r.json()).reason};});
+  assert.equal(r.status,503);assert.equal(r.reason,'wellbeing_not_released');
+  await p.close();stage='preflight uninstall';
+  await cdp.send('PWA.uninstall',{manifestId});installed=false;
+  console.log('PASS: genuine installed standalone PWA preflight on disabled Preview; no cloud writes.');
+ }else{
  stage='installed membership denial';
  for(const token of [null,free]){
   await context.clearCookies();
@@ -76,7 +93,8 @@ try{
  }
  stage='uninstall';await cdp.send('PWA.uninstall',{manifestId});installed=false;
  console.log('PASS: actual installed desktop PWA six-category acceptance and uninstall; physical mobile installation not tested.');
-}catch{console.error('BLOCKED: installed PWA verification at '+stage+'; no credentials logged');process.exitCode=1;}
+ }
+}catch(error){console.error('BLOCKED: installed PWA verification at '+stage+'; error type '+(error?.name||'unknown')+'; no credentials logged');process.exitCode=1;}
 finally{
  if(installed&&cdp){try{await cdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
  if(browser)await browser.close().catch(()=>{});
