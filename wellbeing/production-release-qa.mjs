@@ -31,10 +31,16 @@ async function membership(){
  for(const [token,expected] of [[free,false],[plus,true]]){
   const r=await get('/api/member/entitlement',token);
   assert.equal(r.status,200);assert.equal(r.body.authenticated,true);assert.equal(r.body.plus,expected);assert.ok(r.body.memberId);
+  if(process.env.RELEASE_MODE==='activate-temporary-qa'){
+   assert.match(r.body.memberId,/^wellbeing-prod-qa-/);
+   for(const path of ['/api/member/me','/api/member/preferences','/api/member/payment-history','/api/plus/subscription','/api/plus/entitlement']){
+    const denied=await get(path,token);assert.equal(denied.status,401);
+   }
+  }
   results.push(r.body.memberId);
  }
  assert.notEqual(results[0],results[1]);
- console.log('PASS: authorised existing distinct FREE and PLUS QA sessions verified; no identity values logged');
+ console.log('PASS: authorised distinct FREE and PLUS QA sessions verified; no identity values logged');
 }
 async function guard(){
  for(const p of finalDrafts){
@@ -45,10 +51,14 @@ async function guard(){
  console.log('PASS: production Wellbeing release remains inactive');
 }
 try{
- const phase=process.argv[2];assert.ok(['public-disabled','preflight','active','rollback'].includes(phase));
+ const phase=process.argv[2];assert.ok(['public-disabled','public-active','preflight','active','rollback'].includes(phase));
  await publicRegression();
  if(phase==='public-disabled'||phase==='rollback')await guard();
  if(phase==='preflight'){await membership();await guard();}
+ if(phase==='public-active'){
+  const r=await get('/api/wellbeing/access');assert.equal(r.status,401);assert.equal(r.body.reason,'authentication_required');
+  console.log('PASS: activated production remains protected after temporary QA cleanup');
+ }
  if(phase==='active'){
   await membership();
   const result=await verifyCombined({base:origin,allowedOrigin:origin,plusCookie:'kindelora_session='+plus,freeCookie:'kindelora_session='+free});
