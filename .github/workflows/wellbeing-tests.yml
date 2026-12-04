@@ -30,3 +30,5 @@ jobs:
       - run: python3 -m py_compile wellbeing/live-approved-preview.py && node --check wellbeing/live-approved-browser.mjs
       - run: PYTHONPATH=wellbeing python3 -m unittest discover -s wellbeing -p test_consolidated_production_release.py
       - run: python3 -m py_compile wellbeing/consolidated-production-release.py wellbeing/verify-production-staging-evidence.py && node --check wellbeing/production-release-qa.mjs
+      - run: PYTHONPATH=wellbeing python3 -m unittest discover -s wellbeing -p test_temporary_production_qa.py
+      - run: python3 -m py_compile wellbeing/temporary-production-qa.py && node --experimental-default-type=module --test wellbeing/temporary-production-qa.test.mjs

@@ -1,4 +1,5 @@
 import {reply,ready,hash,random,originOK,cookie} from "./_auth.js";
+import {isReservedQaId,redeemQaSession} from '../../_lib/wellbeing-production-qa-session.js';
 const encoder=new TextEncoder();
 async function derive(password,salt,pepper){
  if(!salt.startsWith('v2:'))throw Error('legacy_password_hash_requires_migration');
@@ -23,6 +24,11 @@ export async function onRequestPost({request,env}){
  const limit=await env.DB.prepare("SELECT failures,locked_until FROM member_login_limits WHERE key_hash=?").bind(key).first();
  if(limit?.locked_until&&Date.parse(limit.locked_until)>now){console.info("member_login_outcome","rate_limit_active");return reply({error:"Too many attempts; try later"},429);}
  const user=await env.DB.prepare("SELECT id,email_normalized,password_salt,password_hash,email_verified_at,disabled_at FROM members WHERE email_normalized=?").bind(email).first();
+ // Only privileged, explicitly seeded synthetic IDs may redeem one-use QA credentials.
+ if(isReservedQaId(user?.id)){
+  if(new URL(request.url).origin!=='https://kindelora.pages.dev')return reply({error:'Invalid credentials'},401);
+  return redeemQaSession({env,user,password,now});
+ }
  let candidate;
  const kdfPath=user?.password_salt?.startsWith('v2:')?'v2':user?'legacy':'missing_account';
  // Unknown accounts must not execute the 310k-iteration legacy KDF on every attempt.

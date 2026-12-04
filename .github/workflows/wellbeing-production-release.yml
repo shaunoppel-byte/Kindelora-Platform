@@ -14,6 +14,7 @@ on:
         options:
           - stage-only
           - activate
+          - activate-temporary-qa
         default: stage-only
       installed_staging_run_id:
         description: Exact successful installed App acceptance run ID
@@ -32,10 +33,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (inputs.release_mode == 'stage-only' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (inputs.release_mode == 'stage-only' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate-temporary-qa' && inputs.confirmation == 'APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED'))
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       WELLBEING_ALL_SIX: 'true'
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -54,7 +55,9 @@ jobs:
           python-version: '3.11'
       - name: Read-only production readiness
         run: |
-          python3 -m py_compile wellbeing/consolidated-production-release.py wellbeing/verify-production-staging-evidence.py
+          python3 -m py_compile wellbeing/consolidated-production-release.py wellbeing/verify-production-staging-evidence.py wellbeing/temporary-production-qa.py
+          node --experimental-default-type=module --test wellbeing/temporary-production-qa.test.mjs
+          PYTHONPATH=wellbeing python3 -m unittest discover -s wellbeing -p test_temporary_production_qa.py
           node --check wellbeing/production-release-qa.mjs
           node --check wellbeing/live-approved-browser.mjs
           node wellbeing/production-release-qa.mjs public-disabled
@@ -77,6 +80,9 @@ jobs:
           PY
       - name: Verify actual installed staging acceptance and matching release code
         run: python3 wellbeing/verify-production-staging-evidence.py
+      - name: Verify temporary QA schema and payment guards read-only
+        if: github.event_name == 'push' || inputs.release_mode == 'activate-temporary-qa'
+        run: python3 wellbeing/temporary-production-qa.py --preflight
       - name: Verify existing QA sessions before customer-facing activation
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'activate'
         env:
@@ -92,7 +98,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          if [ "$RELEASE_MODE" = activate ]; then
+          if [ "$RELEASE_MODE" = activate ] || [ "$RELEASE_MODE" = activate-temporary-qa ]; then
             npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
             "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
           fi
@@ -111,6 +117,11 @@ jobs:
         run: |
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
           python3 wellbeing/consolidated-production-release.py
+      - name: Reconcile only this run's temporary QA identities if interrupted
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.release_mode == 'activate-temporary-qa' && inputs.confirmation == 'APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+        run: python3 wellbeing/temporary-production-qa.py
       - name: Remove transient private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"

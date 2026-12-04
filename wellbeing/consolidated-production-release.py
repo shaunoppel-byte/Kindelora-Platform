@@ -22,7 +22,7 @@ def deployment_ok(dep,sha=None):
     return (dep.get("environment")=="production" and bool(re.fullmatch(UUID,dep.get("id",""))) and trigger.get("branch")=="main" and (sha is None or trigger.get("commit_hash")==sha) and stage.get("name")=="deploy" and stage.get("status")=="success")
 def release_mode(env):
     mode=env.get("RELEASE_MODE","")
-    confirmations={"stage-only":"APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED","activate":"APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED"}
+    confirmations={"stage-only":"APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED","activate":"APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED","activate-temporary-qa":"APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED"}
     require(mode in confirmations and env.get("CONFIRM")==confirmations.get(mode),"Explicit mode-specific production confirmation missing")
     if mode=="activate":
         for key in ("QA_PROD_FREE_SESSION","QA_PROD_PLUS_SESSION"):
@@ -61,6 +61,16 @@ def main():
     require(p.get("production_branch")=="main" and p["deployment_configs"]==before,"Unexpected project configuration")
     original=p.get("canonical_deployment") or {}
     require(deployment_ok(original),"Previous healthy production deployment unavailable")
+    if mode=="activate-temporary-qa":
+        # GitHub merge and Pages deployment are asynchronous; do not seed
+        # until the exact reviewed QA-capable code is canonical and disabled.
+        for _ in range(60):
+            p=project()
+            require(p["deployment_configs"]==before and current_main()==sha,"Production config or main changed during disabled deployment wait")
+            original=p.get("canonical_deployment") or {}
+            if deployment_ok(original,sha): break
+            time.sleep(5)
+        else: raise ValueError("Exact reviewed disabled main deployment not canonical; no fixture created")
     old_id=original["id"]
     old_flag=(before["production"].get("env_vars") or {}).get(FLAG)
     # Strictly preserve existing authentication and payment configuration, including all
@@ -83,36 +93,52 @@ def main():
         if exact:
             for item in items: guard.verify_object(client,bucket,item)
     inventory(guard.BUCKETS["preview"],True)
-    inventory(guard.BUCKETS["production"],False)
-    require(guard.check_config(account,pages,resources)==before and current_main()==sha,"Configuration or main changed before transfer")
-    guard.upload(client,guard.BUCKETS["production"],items)
+    if mode=="stage-only":
+        inventory(guard.BUCKETS["production"],False)
+        require(guard.check_config(account,pages,resources)==before and current_main()==sha,"Configuration or main changed before transfer")
+        guard.upload(client,guard.BUCKETS["production"],items)
+    # Both activation modes require the already-staged complete exact package.
+    # No repeated media uploads on activation.
     inventory(guard.BUCKETS["production"],True)
     require(guard.check_config(account,pages,resources)==before,"Configuration changed during private transfer")
-    print("PASS: exact 13-object private production transfer, metadata and byte readback; release still inactive",flush=True)
+    print("PASS: exact 13-object private production inventory, metadata and byte readback; release still inactive",flush=True)
     require(current_main()==sha and (project().get("canonical_deployment") or {}).get("id")==old_id,"Main or canonical deployment changed before activation")
     if mode=="stage-only":
         qa("public-disabled")
         require(guard.check_config(account,pages,resources)==before and (project().get("canonical_deployment") or {}).get("id")==old_id,"Stage-only configuration or deployment drift")
         print("PASS: private production package staged; activation explicitly skipped; customer-facing release remains disabled",flush=True)
         return
-    # Read-only identity probe immediately before activation. No D1 writes or payments.
-    qa("preflight")
+    # Temporary fixtures are explicitly authorised and isolated to this run.
+    fixture=None
     attempted=False
+    creation_attempted=False
     did=None
     try:
+        if mode=="activate-temporary-qa":
+            require(guard.check_config(account,pages,resources)==before and current_main()==sha and (project().get("canonical_deployment") or {}).get("id")==old_id,"Pre-fixture production identity changed")
+            fixture=import_module("temporary-production-qa").TemporaryQA(account,resources,before)
+            os.environ.update(fixture.provision(before))
+        qa("preflight")
+        require(current_main()==sha and project()["deployment_configs"]==before and (project().get("canonical_deployment") or {}).get("id")==old_id,"Production configuration changed before activation")
         attempted=True
         set_flag({"type":"plain_text","value":"true"})
         check_change(before,project()["deployment_configs"],True)
         require(current_main()==sha,"Main changed before production build")
         boundary="wellbeing-prod-"+secrets.token_hex(12)
         form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\nmain\r\n--"+boundary+"--\r\n").encode()
+        creation_attempted=True
         dep=api(PROJECT+"/deployments","POST",form,"multipart/form-data; boundary="+boundary)
         did=dep.get("id","")
         require(re.fullmatch(UUID,did) and dep.get("environment")=="production" and did!=old_id,"Unexpected release deployment")
-        for _ in range(60):
+        prior_stage=None
+        for _ in range(120):
             dep=api(PROJECT+"/deployments/"+did)
             require(dep.get("environment")=="production" and dep.get("id")==did and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")=="main","Deployment boundary mismatch")
             stage=dep.get("latest_stage") or {}
+            state=(stage.get("name"),stage.get("status"))
+            if state!=prior_stage:
+                print("Production build stage:",state,flush=True)
+                prior_stage=state
             if stage.get("status") in ("failure","canceled","cancelled","skipped"): raise ValueError("Production build failed")
             if deployment_ok(dep,sha): break
             if stage.get("name")=="deploy" and stage.get("status")=="success": raise ValueError("Production commit mismatch")
@@ -132,6 +158,10 @@ def main():
         check_change(before,project()["deployment_configs"],True)
         require((project().get("canonical_deployment") or {}).get("id")==did,"Canonical deployment changed during verification")
         inventory(guard.BUCKETS["production"],True)
+        if fixture is not None:
+            fixture.cleanup()
+            fixture.verify_revoked()
+        qa("public-active")
         print("PASS: production six-category activation, authenticated playback, public regression and private storage verified",flush=True)
     except BaseException:
         if attempted:
@@ -147,6 +177,15 @@ def main():
             except Exception: errors.append("release flag restore")
             try:
                 require(deployment_ok(api(PROJECT+"/deployments/"+old_id)),"Rollback target invalid")
+                require(not creation_attempted or (did and re.fullmatch(UUID,did)),"Uncertain active deployment creation; manual reconciliation required")
+                if did:
+                    for _ in range(24):
+                        failed=api(PROJECT+"/deployments/"+did)
+                        require(failed.get("id")==did and failed.get("environment")=="production","Unexpected rollback deployment identity")
+                        stage=failed.get("latest_stage") or {}
+                        if stage.get("status") in ("failure","canceled","cancelled","skipped") or (stage.get("name")=="deploy" and stage.get("status")=="success"): break
+                        time.sleep(5)
+                    else: raise ValueError("Owned active build still pending; manual reconciliation required")
                 current=(project().get("canonical_deployment") or {}).get("id")
                 require(current==old_id or (did and current==did),"Unrelated canonical deployment; manual rollback required")
                 if current!=old_id: api(PROJECT+"/deployments/"+old_id+"/rollback","POST")
@@ -159,6 +198,12 @@ def main():
             if errors: raise RuntimeError("Rollback incomplete: "+", ".join(errors))
             print("PASS: original disabled release restored; approved package remains private",flush=True)
         raise
+    finally:
+        if fixture is not None:
+            try:
+                fixture.cleanup()
+            finally:
+                for key in ("QA_PROD_FREE_SESSION","QA_PROD_PLUS_SESSION"): os.environ.pop(key,None)
 if __name__=="__main__":
     try: main()
     except ValueError as exc: sys.exit("BLOCKED: "+str(exc))

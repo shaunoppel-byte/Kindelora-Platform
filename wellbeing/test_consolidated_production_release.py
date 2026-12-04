@@ -18,6 +18,11 @@ class ReleaseTests(unittest.TestCase):
   with self.assertRaises(ValueError): r.release_mode(env)
   env["QA_PROD_PLUS_SESSION"]="b"*64
   self.assertEqual(r.release_mode(env),"activate")
+ def test_temporary_qa_requires_its_own_confirmation(self):
+  env={"RELEASE_MODE":"activate-temporary-qa","CONFIRM":"APPROVED_TEMPORARY_QA_PRODUCTION_FREE_HEADROOM_VERIFIED"}
+  self.assertEqual(r.release_mode(env),"activate-temporary-qa")
+  env["CONFIRM"]="APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED"
+  with self.assertRaises(ValueError): r.release_mode(env)
  def test_only_release_flag(self):
   active=copy.deepcopy(self.before)
   active["production"]["env_vars"][r.FLAG]={"type":"plain_text","value":"true"}
@@ -45,6 +50,11 @@ class ReleaseTests(unittest.TestCase):
   def fetch(path):
    if path.startswith("/compare/"):
     return {"status":"ahead" if ancestor else "diverged","merge_base_commit":{"sha":sha if ancestor else "c"*40}}
+   if path.startswith("/contents/functions/api/member?"):
+    entries=[{"name":n,"type":"file","sha":pin if path.endswith(release) else "old"} for n,pin in s.QA_MEMBER_DELTA.items()]
+    return entries+[{"name":"entitlement.js","type":"file","sha":"changed" if changed and path.endswith(release) else "same"}]
+   if path.startswith("/contents/functions/_lib/wellbeing-production-qa-session.js?"):
+    return {"sha":s.QA_HELPER_SHA}
    if path.startswith("/contents/"):
     return {"sha":"changed" if changed and path.endswith(release) else "same"}
    i=int(path.split("/")[3])
