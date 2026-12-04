@@ -1,0 +1,85 @@
+// Genuine installed desktop PWA. No app-mode flags, viewport substitute or mobile device claim.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {finalDrafts} from './final-draft-register.mjs';
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
+assert.match(origin||'',/^https:\/\/[a-z0-9-]+\.kindelora\.pages\.dev$/);
+assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);
+const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
+const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
+let chrome,browser,cdp,installed=false,stage='startup';
+const manifestId=origin+'/';
+try{
+ chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','about:blank'],{stdio:'ignore'});
+ chrome.on('error',()=>{});
+ let port;
+ for(let i=0;i<60;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port>0)break;}catch{}await delay(500);}
+ assert.ok(port>0,'Chrome debug port unavailable');
+ browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);
+ cdp=await browser.newBrowserCDPSession();
+ const context=browser.contexts()[0];assert.ok(context);
+ const tab=context.pages()[0]||await context.newPage();
+ stage='manifest';
+ await tab.goto(origin+'/');assert.equal(new URL(tab.url()).origin,origin);
+ const manifest=await tab.evaluate(async()=>{const l=document.querySelector('link[rel=manifest]');if(!l)throw Error('Missing manifest');const url=new URL(l.href);if(url.origin!==location.origin)throw Error('Foreign manifest');return (await fetch(url,{cache:'no-store'})).json();});
+ assert.equal(new URL(manifest.id||manifest.start_url,origin).href,manifestId);
+ assert.equal(manifest.display,'standalone');assert.equal(new URL(manifest.scope,origin).href,manifestId);
+ stage='install';
+ await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin+'/'});
+ installed=true;
+ await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+ await cdp.send('PWA.getOsAppState',{manifestId});
+ console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
+ async function launch(url){
+  const {targetId}=await cdp.send('PWA.launch',{manifestId,url});
+  assert.ok(targetId);
+  let page;
+  for(let i=0;i<40&&!page;i++){
+   for(const p of context.pages()){
+    try{const s=await context.newCDPSession(p);const t=await s.send('Target.getTargetInfo');await s.detach();if(t.targetInfo.targetId===targetId){page=p;break;}}catch{}
+   }
+   if(!page)await delay(500);
+  }
+  assert.ok(page,'Installed app target unavailable');
+  await page.waitForLoadState('domcontentloaded');assert.equal(new URL(page.url()).origin,origin);
+  await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,{},{timeout:15000});
+  return page;
+ }
+ stage='installed membership denial';
+ for(const token of [null,free]){
+  await context.clearCookies();
+  if(token)await context.addCookies([{name:'kindelora_session',value:token,url:origin,httpOnly:true,secure:true}]);
+  const p=await launch(origin+'/wellbeing/private-player?session=breathe-01');
+  await p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('not available'));
+  assert.equal(await p.locator('#player').isVisible(),false);await p.close();
+ }
+ console.log('PASS: installed standalone App anonymous/free playback denial');
+ await context.clearCookies();await context.addCookies([{name:'kindelora_session',value:plus,url:origin,httpOnly:true,secure:true}]);
+ for(const pin of finalDrafts){
+  stage='installed '+pin.id;
+  const p=await launch(origin+'/wellbeing/private-player?session='+pin.id);
+  await p.waitForFunction(()=>!document.querySelector('#player')?.hidden);
+  assert.equal(await p.locator('#title').textContent(),pin.title);
+  await p.locator('#player').evaluate(a=>a.play());await p.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
+  await p.locator('#player').evaluate(a=>a.pause());assert.equal(await p.locator('#player').evaluate(a=>a.paused),true);
+  assert.ok(Math.abs(await p.locator('#player').evaluate(a=>a.duration)-pin.duration)<0.5);
+  await p.locator('#player').evaluate(a=>{a.currentTime=10;});await p.waitForFunction(()=>{const a=document.querySelector('#player');return !a.seeking&&Math.abs(a.currentTime-10)<1;});
+  await p.locator('#player').evaluate(a=>a.play());await p.waitForFunction(()=>document.querySelector('#player').currentTime>10.3);
+  await p.locator('#stop').click();assert.equal(await p.locator('#player').isVisible(),false);
+  assert.equal(await p.evaluate(async()=>{for(const k of await caches.keys())for(const r of await(await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
+  await p.close();console.log('PASS: genuinely installed desktop standalone PWA '+pin.id+' play/pause/seek/resume/stop, private cache exclusion');
+ }
+ stage='uninstall';await cdp.send('PWA.uninstall',{manifestId});installed=false;
+ console.log('PASS: actual installed desktop PWA six-category acceptance and uninstall; physical mobile installation not tested.');
+}catch{console.error('BLOCKED: installed PWA verification at '+stage+'; no credentials logged');process.exitCode=1;}
+finally{
+ if(installed&&cdp){try{await cdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
+ if(browser)await browser.close().catch(()=>{});
+ if(chrome&&!chrome.killed)chrome.kill();
+ await delay(500);await rm(profile,{recursive:true,force:true,maxRetries:3});
+}
