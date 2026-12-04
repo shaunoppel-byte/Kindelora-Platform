@@ -1,7 +1,8 @@
-// Genuine installed desktop PWA. No app-mode flags, viewport substitute or mobile device claim.
+// Genuine policy-installed desktop PWA on a disposable GitHub-hosted runner; no --app URL simulation.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {spawn,execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {mkdtemp,readFile,writeFile,mkdir,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -13,10 +14,33 @@ const preflight=process.env.QA_PWA_PREFLIGHT==='true';
 if(!preflight){assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);}
 const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
 const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
-let chrome,browser,cdp,pageCdp,pwaCdp,installed=false,stage='startup';
+let chrome,browser,cdp,pageCdp,policyOwned=false,stage='startup';
 const manifestId=origin+'/';
+assert.equal(process.env.GITHUB_ACTIONS,'true');
+assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+assert.match(process.env.GITHUB_RUN_ID||'',/^\d+$/);
+const policyDir='/etc/opt/chrome/policies/managed';
+const policyFile=policyDir+'/kindelora-qa-'+process.env.GITHUB_RUN_ID+'.json';
+const localPolicy=join(profile,'policy.json');
+const home=join(profile,'home'),data=join(home,'.local','share');
+const chromeEnv={...process.env,HOME:home,XDG_DATA_HOME:data,XDG_CONFIG_HOME:join(home,'.config'),XDG_CACHE_HOME:join(home,'.cache')};
+for(const key of Object.keys(chromeEnv))if(/TOKEN|SECRET|PASSWORD|CF_ACCOUNT|QA_PLUS|QA_FREE/i.test(key))delete chromeEnv[key];
+const chromeBinary=process.env.WELLBEING_CHROME_BINARY||'google-chrome';
+const commonArgs=['--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)'];
+const hash=createHash('sha256').update(createHash('sha256').update(manifestId).digest()).digest('hex').slice(0,32);
+const appId=[...hash].map(ch=>String.fromCharCode(97+parseInt(ch,16))).join('');
 try{
- chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--enable-devtools-pwa-handler','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)','about:blank'],{stdio:'ignore'});
+ stage='isolated runner install policy';
+ await mkdir(join(data,'applications'),{recursive:true});
+ await mkdir(join(home,'Desktop'),{recursive:true});
+ await mkdir(chromeEnv.XDG_CONFIG_HOME,{recursive:true});
+ await writeFile(join(chromeEnv.XDG_CONFIG_HOME,'user-dirs.dirs'),'XDG_DESKTOP_DIR="$HOME/Desktop"\n',{mode:0o600});
+ await writeFile(localPolicy,JSON.stringify({WebAppInstallForceList:[{url:manifestId,default_launch_container:'window',create_desktop_shortcut:true,install_as_shortcut:false}]}),{mode:0o600});
+ execFileSync('sudo',['mkdir','-p',policyDir],{stdio:'ignore'});
+ execFileSync('sudo',['test','!','-e',policyFile],{stdio:'ignore'});
+ policyOwned=true;
+ execFileSync('sudo',['install','-m','0644',localPolicy,policyFile],{stdio:'ignore'});
+ chrome=spawn(chromeBinary,[...commonArgs,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','about:blank'],{stdio:'ignore',env:chromeEnv});
  chrome.on('error',()=>{});
  let port;
  for(let i=0;i<60;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port>0)break;}catch{}await delay(500);}
@@ -52,44 +76,42 @@ try{
   const result=await pageCdp.send('Page.getInstallabilityErrors');
   console.log('Chrome installability identifiers:',JSON.stringify((result.installabilityErrors||[]).map(e=>String(e.errorId).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100))));
  }catch{console.log('Native installability diagnostics unavailable in this Chrome build');}
- // Chromium supports installing the already-loaded page via its attached session
- // using only manifestId. Unlike the browser-level URL route, this does not
- // require fetching the homepage again in an independent WebContents.
- stage='page-attached install';
- pwaCdp=pageCdp;
- try{await pwaCdp.send('PWA.install',{manifestId});}
- catch(error){
-  if(!/wasn't found|method not found/i.test(String(error?.message||'')))throw error;
-  console.log('Page PWA domain unavailable; checking enabled browser target');
-  pwaCdp=cdp;stage='browser-attached install';
-  await pwaCdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin+'/'});
+ stage='OS installed app registration';
+ // Verify Chrome created a real OS launch entry for the exact manifest-derived
+ // installed application ID. No fabricated shortcut or --app URL is used.
+ let shortcut=false;
+ for(let i=0;i<60&&!shortcut;i++){
+  for(const directory of [join(data,'applications'),join(home,'Desktop')]){
+   let files=[];try{files=await readdir(directory);}catch{}
+   for(const name of files.filter(n=>n.endsWith('.desktop')&&n.includes(appId))){
+    const contents=await readFile(join(directory,name),'utf8');
+    if(contents.includes('--app-id='+appId)&&/^Name=.*KINDELORA/im.test(contents)){shortcut=true;break;}
+   }
+   if(shortcut)break;
+  }
+  if(!shortcut)await delay(1000);
  }
- installed=true;
- stage='configure installed display mode';
- await pwaCdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
- stage='OS app registration';
- await pwaCdp.send('PWA.getOsAppState',{manifestId});
- console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
+ assert.ok(shortcut,'Chrome did not create an installed OS app launcher');
+ console.log('PASS: Chrome generated OS launch entry for exact installed KINDELORA App ID');
  async function launch(url){
   const before=new Set(context.pages());
-  const {targetId}=await pwaCdp.send('PWA.launch',{manifestId,url});
-  assert.ok(targetId);
-  const {targetInfo}=await cdp.send('Target.getTargetInfo',{targetId});
-  assert.ok(['tab','page'].includes(targetInfo.type),'Unexpected app target type');
+  const launched=spawn(chromeBinary,[...commonArgs,'--app-id='+appId],{stdio:'ignore',env:chromeEnv});
+  launched.on('error',()=>{});
   let page;
-  for(let i=0;i<40&&!page;i++){
+  for(let i=0;i<60&&!page;i++){
    for(const p of context.pages()){
-    try{const s=await context.newCDPSession(p);const t=await s.send('Target.getTargetInfo');await s.detach();if(t.targetInfo.targetId===targetId){page=p;break;}}catch{}
-   }
-   if(!page&&targetInfo.type==='tab'){
-    const candidates=context.pages().filter(p=>!before.has(p)&&p.url()===url);
-    if(candidates.length===1&&await candidates[0].evaluate(()=>matchMedia('(display-mode: standalone)').matches).catch(()=>false))page=candidates[0];
+    if(before.has(p))continue;
+    try{if(new URL(p.url()).origin===origin&&await p.evaluate(()=>matchMedia('(display-mode: standalone)').matches)) {page=p;break;}}catch{}
    }
    if(!page)await delay(500);
   }
   assert.ok(page,'Installed app target unavailable');
-  await page.waitForLoadState('domcontentloaded');assert.equal(new URL(page.url()).origin,origin);
+  assert.equal(new URL(page.url()).origin,origin);
+  await page.waitForLoadState('domcontentloaded');
   await page.waitForFunction(()=>matchMedia('(display-mode: standalone)').matches,{},{timeout:15000});
+  if(page.url()!==url)await page.goto(url,{waitUntil:'domcontentloaded'});
+  assert.equal(page.url(),url);
+  assert.equal(await page.evaluate(()=>matchMedia('(display-mode: standalone)').matches),true);
   return page;
  }
  if(preflight){
@@ -97,8 +119,7 @@ try{
   const p=await launch(origin+'/');
   const r=await p.evaluate(async()=>{const r=await fetch('/api/wellbeing/access',{cache:'no-store'});return {status:r.status,reason:(await r.json()).reason};});
   assert.equal(r.status,503);assert.equal(r.reason,'wellbeing_not_released');
-  await p.close();stage='preflight uninstall';
-  await pwaCdp.send('PWA.uninstall',{manifestId});installed=false;
+  await p.close();
   console.log('PASS: genuine installed standalone PWA preflight on disabled Preview; no cloud writes.');
  }else{
  stage='installed membership denial';
@@ -125,8 +146,7 @@ try{
   assert.equal(await p.evaluate(async()=>{for(const k of await caches.keys())for(const r of await(await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
   await p.close();console.log('PASS: genuinely installed desktop standalone PWA '+pin.id+' play/pause/seek/resume/stop, private cache exclusion');
  }
- stage='uninstall';await pwaCdp.send('PWA.uninstall',{manifestId});installed=false;
- console.log('PASS: actual installed desktop PWA six-category acceptance and uninstall; physical mobile installation not tested.');
+ console.log('PASS: actual policy-installed desktop PWA six-category acceptance; physical mobile installation not tested.');
  }
 }catch(error){
  // Preserve useful fixed Chrome error categories without exposing URLs, tokens,
@@ -138,8 +158,13 @@ try{
  console.error('BLOCKED: installed PWA verification at '+stage+'; '+reason+'; result code '+code+'; no credentials logged');process.exitCode=1;
 }
 finally{
- if(installed&&pwaCdp){try{await pwaCdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
  if(browser)await browser.close().catch(()=>{});
  if(chrome&&!chrome.killed)chrome.kill();
- await delay(500);await rm(profile,{recursive:true,force:true,maxRetries:3});
+ await delay(500);
+ if(policyOwned){
+  try{execFileSync('sudo',['rm','--',policyFile],{stdio:'ignore'});execFileSync('sudo',['test','!','-e',policyFile],{stdio:'ignore'});}
+  catch{console.error('BLOCKED: isolated policy cleanup failed');process.exitCode=1;}
+ }
+ await rm(profile,{recursive:true,force:true,maxRetries:3});
+ console.log('PASS: disposable Chrome profile removed');
 }
