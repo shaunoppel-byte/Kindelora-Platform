@@ -1,0 +1,36 @@
+name: Founder PLUS controlled activation
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [inspect, grant]
+        default: inspect
+        required: true
+      confirmation:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: founder-plus-activation
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      FOUNDER_EMAIL: ${{ secrets.KINDELORA_FOUNDER_EMAIL }}
+      MODE: ${{ inputs.mode }}
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 ops/founder-plus-activate.py
