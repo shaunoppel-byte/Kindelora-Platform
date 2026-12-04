@@ -83,3 +83,22 @@ test('actual live and sandbox checkout handlers reject both synthetic QA roles e
   assert.equal(DB.sessions.size,1);
  }
 });
+
+test('both temporary QA roles are denied owner-only traffic analytics before any external request',async()=>{
+ const {onRequestGet}=await import('../functions/api/member/executive-traffic.js');
+ for(const role of ['free','plus']){
+  const user=await makeUser();user.id=user.id.replace(/-plus$/,'-'+role);user.email_normalized=user.id+'@example.invalid';
+  user.password_hash=await hash(qaDigestInput(user.id,credential));
+  const DB=dbFor(user),env={DB,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,FINANCE_OWNER_MEMBER_ID:'real-owner'};
+  const issued=await redeemQaSession({env,user,password:credential,now});assert.equal(issued.status,200);
+  const cookie=issued.headers.get('set-cookie').split(';')[0];
+  const savedFetch=globalThis.fetch;
+  try{
+   globalThis.fetch=async()=>{throw Error('QA must not request owner analytics');};
+   for(const brand of ['KIN','SMV']){
+    const response=await onRequestGet({request:new Request('https://kindelora.pages.dev/api/member/executive-traffic?brand='+brand,{headers:{cookie}}),env});
+    assert.equal(response.status,401);assert.equal((await response.json()).error,'authentication_required');
+   }
+  }finally{globalThis.fetch=savedFetch;}
+ }
+});
