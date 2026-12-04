@@ -20,16 +20,22 @@ def deployment_ok(dep,sha=None):
     trigger=dep.get("deployment_trigger",{}).get("metadata",{})
     stage=dep.get("latest_stage") or {}
     return (dep.get("environment")=="production" and bool(re.fullmatch(UUID,dep.get("id",""))) and trigger.get("branch")=="main" and (sha is None or trigger.get("commit_hash")==sha) and stage.get("name")=="deploy" and stage.get("status")=="success")
+def release_mode(env):
+    mode=env.get("RELEASE_MODE","")
+    confirmations={"stage-only":"APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED","activate":"APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED"}
+    require(mode in confirmations and env.get("CONFIRM")==confirmations.get(mode),"Explicit mode-specific production confirmation missing")
+    if mode=="activate":
+        for key in ("QA_PROD_FREE_SESSION","QA_PROD_PLUS_SESSION"):
+            require(re.fullmatch(r"[a-f0-9]{64}",env.get(key,"")),"Protected authorised QA session missing")
+        require(env["QA_PROD_FREE_SESSION"]!=env["QA_PROD_PLUS_SESSION"],"Distinct QA identities required")
+    return mode
 def main():
-    require(os.environ.get("CONFIRM")=="APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED","Explicit production confirmation missing")
+    mode=release_mode(os.environ)
     require(os.environ.get("GITHUB_REPOSITORY")=="shaunoppel-byte/Kindelora-Platform" and os.environ.get("GITHUB_REF")=="refs/heads/main","Unexpected release branch")
     sha=os.environ.get("GITHUB_SHA","")
     require(re.fullmatch(r"[a-f0-9]{40}",sha),"Expected main commit unavailable")
     account=os.environ.get("CF_ACCOUNT","");pages=os.environ.get("PAGES_TOKEN","");resources=os.environ.get("RESOURCE_TOKEN","")
     require(re.fullmatch(r"[a-fA-F0-9]{32}",account) and pages and resources,"Existing Cloudflare credentials unavailable")
-    for key in ("QA_PROD_FREE_SESSION","QA_PROD_PLUS_SESSION"):
-        require(re.fullmatch(r"[a-f0-9]{64}",os.environ.get(key,"")),"Protected authorised QA session missing")
-    require(os.environ["QA_PROD_FREE_SESSION"]!=os.environ["QA_PROD_PLUS_SESSION"],"Distinct QA identities required")
     base="https://api.cloudflare.com/client/v4/accounts/"+account
     opener=urllib.request.build_opener(guard.NoRedirect())
     def api(path,method="GET",data=None,ctype="application/json"):
@@ -60,7 +66,7 @@ def main():
     # Strictly preserve existing authentication and payment configuration, including all
     # secret placeholders; do not reconstruct or resend the full env_vars map.
     subprocess.run(["python3","wellbeing/verify-production-staging-evidence.py"],check=True,timeout=90)
-    qa("preflight")
+    qa("preflight" if mode=="activate" else "public-disabled")
     root=Path(os.environ["RUNNER_TEMP"])/"wellbeing-approved-package"
     access,secret=import_module("check-existing-r2-s3").derive(account,resources)
     # Transfer only the exact accepted package. Preview bytes and metadata must
@@ -84,6 +90,11 @@ def main():
     require(guard.check_config(account,pages,resources)==before,"Configuration changed during private transfer")
     print("PASS: exact 13-object private production transfer, metadata and byte readback; release still inactive",flush=True)
     require(current_main()==sha and (project().get("canonical_deployment") or {}).get("id")==old_id,"Main or canonical deployment changed before activation")
+    if mode=="stage-only":
+        qa("public-disabled")
+        require(guard.check_config(account,pages,resources)==before and (project().get("canonical_deployment") or {}).get("id")==old_id,"Stage-only configuration or deployment drift")
+        print("PASS: private production package staged; activation explicitly skipped; customer-facing release remains disabled",flush=True)
+        return
     # Read-only identity probe immediately before activation. No D1 writes or payments.
     qa("preflight")
     attempted=False
