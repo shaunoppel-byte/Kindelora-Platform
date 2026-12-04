@@ -57,3 +57,29 @@ test('commercial subscriber reporting excludes the reserved QA namespace and MRR
  assert.ok(counts.includes("WHERE m.id NOT GLOB 'wellbeing-prod-qa-*'"));
  assert.ok(mrr.includes("JOIN plus_payfast_recurring_links")&&mrr.includes("o.status='paid'")&&mrr.includes("provider_subscription_token IS NOT NULL"));
 });
+
+test('actual live and sandbox checkout handlers reject both synthetic QA roles even with all payment gates enabled',async()=>{
+ const {onRequestPost:live}=await import('../functions/api/plus/checkout.js');
+ const {onRequestPost:sandbox}=await import('../functions/api/plus/sandbox-checkout.js');
+ for(const role of ['free','plus']){
+  const user=await makeUser();user.id=user.id.replace(/-plus$/,'-'+role);user.email_normalized=user.id+'@example.invalid';
+  user.password_hash=await hash(qaDigestInput(user.id,credential));
+  const DB=dbFor(user);
+  const env={DB,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,
+   KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED:'true',PAYFAST_LIVE_CHECKOUT_ENABLED:'true',PAYFAST_LIVE_ITN_ENABLED:'true',
+   PAYFAST_LIVE_RECURRING_VERIFIED:'true',PAYFAST_LIVE_INITIAL_RECURRING_LINK_ENABLED:'true',PAYFAST_LIVE_RENEWAL_ITN_ENABLED:'true',
+   PAYFAST_SANDBOX_CHECKOUT_ENABLED:'true',PAYFAST_SANDBOX_ISOLATED_DB_ENABLED:'true',PAYFAST_SANDBOX_DB:{prepare(){throw Error('sandbox write forbidden');}}};
+  const issued=await redeemQaSession({env,user,password:credential,now});assert.equal(issued.status,200);
+  const cookie=issued.headers.get('set-cookie').split(';')[0];
+  const savedFetch=globalThis.fetch;
+  try{
+   globalThis.fetch=async()=>{throw Error('no external payment or FX request permitted');};
+   for(const [handler,path] of [[live,'checkout'],[sandbox,'sandbox-checkout']]){
+    const response=await handler({request:new Request('https://kindelora.pages.dev/api/plus/'+path,{method:'POST',headers:{cookie,origin:'https://kindelora.pages.dev','content-type':'application/json'},body:JSON.stringify({plan:'monthly'})}),env});
+    assert.equal(response.status,401);
+    assert.equal((await response.json()).reason,'authentication_required');
+   }
+  }finally{globalThis.fetch=savedFetch;}
+  assert.equal(DB.sessions.size,1);
+ }
+});
