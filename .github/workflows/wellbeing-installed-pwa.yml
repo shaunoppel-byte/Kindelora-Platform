@@ -29,6 +29,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install missing free runner dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! command -v xauth >/dev/null || ! command -v dbus-run-session >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg xauth dbus-x11
+          fi
       - name: Prepare installed app QA before state changes
         run: |
           python -m pip install boto3==1.40.76
@@ -37,9 +43,18 @@ jobs:
           command -v xvfb-run
           command -v ffmpeg
           command -v ffprobe
+          command -v xauth
+          command -v dbus-run-session
+          ffmpeg -version | head -n 1
           google-chrome --version
           node --check wellbeing/installed-pwa-acceptance.mjs
           python3 -m py_compile wellbeing/live-approved-preview.py
+      - name: Prove genuine PWA installation on disabled Preview before any cloud writes
+        run: |
+          export QA_PREVIEW_ORIGIN=https://wellbeing-live-synthetic-runtime.kindelora.pages.dev
+          export QA_PWA_PREFLIGHT=true
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          xvfb-run -a dbus-run-session -- node wellbeing/installed-pwa-acceptance.mjs
       - name: Recover exact masters and reconstruct private package for readback
         run: |
           python3 wellbeing/read-exact-private-drafts.py
