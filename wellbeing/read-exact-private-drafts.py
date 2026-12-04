@@ -13,6 +13,11 @@ DRAFTS = {
     "reset-01": "9778bb43503ebe0760bc195a017e340b41244753712ae61d521c7e99c6184620",
     "sleep-01": "0967a5d161196332d422da7ade180204c7297e4aed59c7e0b204e781b620919e",
 }
+ADDITIONAL = {
+    "meditate-01": ("seren", "58ec4c4866ed0826fc9aa25f89c7c774adf62f967da1efb4fd216d4a84f0a729"),
+    "daily-calm-01": ("seren", "120c0a1940e91290a45518beeae0524f2a32a1b569de1579d541f097e792ea70"),
+    "soundscapes-01": ("nature", "acb01230839cf3b452a13ac746fd684b2acb8b3ab05e753d300fdcf42f8f0525"),
+}
 BUCKET = "kindelora-wellbeing-preview"
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -56,8 +61,11 @@ def main():
     require(result(path+"/domains/managed",resources).get("enabled") is False and result(path+"/domains/custom",resources).get("domains")==[],"Private bucket verification failed")
     root=pathlib.Path(os.environ["RUNNER_TEMP"])/"wellbeing-exact-drafts"
     root.mkdir(mode=0o700,exist_ok=False)
-    for sid,digest in DRAFTS.items():
-        raw=get(path+"/objects/drafts/seren/2026-12-03/"+sid+"/"+digest+".mp3",resources)
+    selected={sid:("seren",digest) for sid,digest in DRAFTS.items()}
+    if os.environ.get("WELLBEING_ALL_SIX")=="true":
+        selected.update(ADDITIONAL)
+    for sid,(family,digest) in selected.items():
+        raw=get(path+"/objects/drafts/"+family+"/2026-12-03/"+sid+"/"+digest+".mp3",resources,8_000_000)
         require(hashlib.sha256(raw).hexdigest()==digest,"Draft SHA256 mismatch")
         (root/(sid+".mp3")).write_bytes(raw)
         print("PASS:",sid,"exact private draft SHA256")
