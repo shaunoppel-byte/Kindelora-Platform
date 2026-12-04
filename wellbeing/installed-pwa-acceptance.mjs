@@ -13,10 +13,10 @@ const preflight=process.env.QA_PWA_PREFLIGHT==='true';
 if(!preflight){assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);}
 const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
 const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
-let chrome,browser,cdp,pageCdp,installed=false,stage='startup';
+let chrome,browser,cdp,pageCdp,pwaCdp,installed=false,stage='startup';
 const manifestId=origin+'/';
 try{
- chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)','about:blank'],{stdio:'ignore'});
+ chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--enable-devtools-pwa-handler','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)','about:blank'],{stdio:'ignore'});
  chrome.on('error',()=>{});
  let port;
  for(let i=0;i<60;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port>0)break;}catch{}await delay(500);}
@@ -56,16 +56,23 @@ try{
  // using only manifestId. Unlike the browser-level URL route, this does not
  // require fetching the homepage again in an independent WebContents.
  stage='page-attached install';
- await pageCdp.send('PWA.install',{manifestId});
+ pwaCdp=pageCdp;
+ try{await pwaCdp.send('PWA.install',{manifestId});}
+ catch(error){
+  if(!/wasn't found|method not found/i.test(String(error?.message||'')))throw error;
+  console.log('Page PWA domain unavailable; checking enabled browser target');
+  pwaCdp=cdp;stage='browser-attached install';
+  await pwaCdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin+'/'});
+ }
  installed=true;
  stage='configure installed display mode';
- await pageCdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+ await pwaCdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
  stage='OS app registration';
- await pageCdp.send('PWA.getOsAppState',{manifestId});
+ await pwaCdp.send('PWA.getOsAppState',{manifestId});
  console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
  async function launch(url){
   const before=new Set(context.pages());
-  const {targetId}=await pageCdp.send('PWA.launch',{manifestId,url});
+  const {targetId}=await pwaCdp.send('PWA.launch',{manifestId,url});
   assert.ok(targetId);
   const {targetInfo}=await cdp.send('Target.getTargetInfo',{targetId});
   assert.ok(['tab','page'].includes(targetInfo.type),'Unexpected app target type');
@@ -91,7 +98,7 @@ try{
   const r=await p.evaluate(async()=>{const r=await fetch('/api/wellbeing/access',{cache:'no-store'});return {status:r.status,reason:(await r.json()).reason};});
   assert.equal(r.status,503);assert.equal(r.reason,'wellbeing_not_released');
   await p.close();stage='preflight uninstall';
-  await pageCdp.send('PWA.uninstall',{manifestId});installed=false;
+  await pwaCdp.send('PWA.uninstall',{manifestId});installed=false;
   console.log('PASS: genuine installed standalone PWA preflight on disabled Preview; no cloud writes.');
  }else{
  stage='installed membership denial';
@@ -118,7 +125,7 @@ try{
   assert.equal(await p.evaluate(async()=>{for(const k of await caches.keys())for(const r of await(await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
   await p.close();console.log('PASS: genuinely installed desktop standalone PWA '+pin.id+' play/pause/seek/resume/stop, private cache exclusion');
  }
- stage='uninstall';await pageCdp.send('PWA.uninstall',{manifestId});installed=false;
+ stage='uninstall';await pwaCdp.send('PWA.uninstall',{manifestId});installed=false;
  console.log('PASS: actual installed desktop PWA six-category acceptance and uninstall; physical mobile installation not tested.');
  }
 }catch(error){
@@ -131,7 +138,7 @@ try{
  console.error('BLOCKED: installed PWA verification at '+stage+'; '+reason+'; result code '+code+'; no credentials logged');process.exitCode=1;
 }
 finally{
- if(installed&&pageCdp){try{await pageCdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
+ if(installed&&pwaCdp){try{await pwaCdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
  if(browser)await browser.close().catch(()=>{});
  if(chrome&&!chrome.killed)chrome.kill();
  await delay(500);await rm(profile,{recursive:true,force:true,maxRetries:3});
