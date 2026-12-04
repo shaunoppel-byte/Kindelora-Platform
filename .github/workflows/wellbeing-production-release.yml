@@ -7,10 +7,19 @@ on:
       - '.github/workflows/wellbeing-production-release.yml'
   workflow_dispatch:
     inputs:
+      release_mode:
+        description: Stage privately or activate after all QA prerequisites
+        required: true
+        type: choice
+        options:
+          - stage-only
+          - activate
+        default: stage-only
       installed_staging_run_id:
-        description: Exact successful replacement installed App acceptance run ID
+        description: Exact successful installed App acceptance run ID
         required: true
         type: string
+        default: '47292304696'
       confirmation:
         description: Confirm approved production release and verified free-tier capacity
         required: true
@@ -23,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (inputs.release_mode == 'stage-only' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_STAGE_ONLY_FREE_HEADROOM_VERIFIED') || (inputs.release_mode == 'activate' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED'))
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -34,6 +43,7 @@ jobs:
       RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
       GH_TOKEN: ${{ github.token }}
       INSTALLED_STAGING_RUN_ID: ${{ inputs.installed_staging_run_id }}
+      RELEASE_MODE: ${{ inputs.release_mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,13 +75,14 @@ jobs:
               present=bool(re.fullmatch(r"[a-f0-9]{64}",os.environ.get("QA_PROD_"+label+"_SESSION","")))
               print(label+" QA session configured: "+("yes" if present else "no"))
           PY
-      - name: Confirm exact installed staging acceptance and existing QA sessions before any production writes
-        if: github.event_name == 'workflow_dispatch'
+      - name: Verify actual installed staging acceptance and matching release code
+        run: python3 wellbeing/verify-production-staging-evidence.py
+      - name: Verify existing QA sessions before customer-facing activation
+        if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'activate'
         env:
           QA_PROD_FREE_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_FREE_SESSION }}
           QA_PROD_PLUS_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_PLUS_SESSION }}
         run: |
-          python3 wellbeing/verify-production-staging-evidence.py
           node wellbeing/production-release-qa.mjs preflight
       - name: Prepare free tooling
         if: github.event_name == 'workflow_dispatch'
@@ -81,15 +92,17 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
-          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+          if [ "$RELEASE_MODE" = activate ]; then
+            npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+            "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
       - name: Recover and validate exact approved package
         if: github.event_name == 'workflow_dispatch'
         run: |
           python3 wellbeing/read-exact-private-drafts.py
           node wellbeing/build-accepted-six.mjs
-      - name: Transfer, activate, verify production and roll back on failure
-        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED'
+      - name: Stage privately or activate and verify production according to explicit mode
+        if: github.event_name == 'workflow_dispatch'
         env:
           CONFIRM: ${{ inputs.confirmation }}
           PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
