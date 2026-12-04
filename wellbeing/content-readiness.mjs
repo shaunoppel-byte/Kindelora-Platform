@@ -17,7 +17,7 @@ export function readiness(entries){
   if(!/^[a-f0-9]{64}$/.test(e.sha256||''))missing.push('sha256');
   if(e.commercialRightsVerified!==true)missing.push('commercialRightsVerified');
   if(e.approved!==true)missing.push('approved');
-  if(!acceptanceComplete(e))missing.push(e.acceptanceMethod==='established-source'?'sourceAcceptance':'listeningScore');
+  if(!acceptanceComplete(e))missing.push(e.acceptanceMethod==='established-source'?'sourceAcceptance':e.acceptanceMethod==='founder-technical'?'technicalAcceptance':'listeningScore');
   if(missing.length)outstanding.push({id:e.id,missing});else c.evidenceComplete++;
  }
  return {categories:counts,outstanding,fullCoverage:Object.values(counts).every(c=>c.evidenceComplete>=c.target),deploymentVerified:false};
