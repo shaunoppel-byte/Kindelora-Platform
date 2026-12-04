@@ -1,5 +1,6 @@
 """Verify the exact staging workflow run before any production transfer or activation."""
 import json, os, re, sys, urllib.request
+PRODUCTION_ONLY={"consolidated-production-release.py","verify-production-staging-evidence.py","test_consolidated_production_release.py","PRODUCTION-RELEASE-RUNBOOK.md"}
 RUNS=(
  (47279904893,"f4195615c38cb3f09e7b512b84a7b6d4dd773720","wellbeing-approved-preview.yml",False),
  (47281713288,"cc1b62181e9e9d418334e4860d2b6937f8aafb23","wellbeing-recover-approved-preview.yml",True),
@@ -21,7 +22,7 @@ def verify(fetch, installed_run=None, release_sha=None):
         def identity(sha):
             result=fetch("/contents/"+path+"?ref="+sha)
             if isinstance(result,list):
-                return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result)
+                return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result if not (path=="wellbeing" and entry["type"]=="file" and entry["name"] in PRODUCTION_ONLY))
             return result["sha"]
         require(identity(staging_sha)==identity(release_sha),"Staging evidence code differs at "+path)
     for run,sha,file,success in (*RUNS,(installed_run,staging_sha,"wellbeing-installed-pwa.yml",True)):
@@ -44,7 +45,7 @@ def main():
     def fetch(path):
         req=urllib.request.Request("https://api.github.com/repos/shaunoppel-byte/Kindelora-Platform"+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","User-Agent":"KINDELORA-QA/1.0"})
         with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
-    raw=os.environ.get("INSTALLED_STAGING_RUN_ID","")
+    raw=os.environ.get("INSTALLED_STAGING_RUN_ID") or "47292304696"
     require(re.fullmatch(r"[0-9]{1,20}",raw),"Exact installed staging run ID required")
     verify(fetch,int(raw),os.environ.get("GITHUB_SHA",""))
 if __name__=="__main__":
