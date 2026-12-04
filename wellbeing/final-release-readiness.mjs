@@ -14,7 +14,7 @@ export function applyEvidence(evidence){
   const pin=finalDrafts.find(p=>p.id===e.id);
   if(!pin||map.has(e.id)||pin.sha256!==e.sha256)throw Error('Unexpected or stale acceptance evidence');
   // Never allow evidence to replace identity, audio, cue or creator metadata.
-  const allowed=['id','sha256','approved','commercialRightsVerified','rightsEvidence','reviewer','acceptanceMethod','listeningScore','sourceAcceptance'];
+  const allowed=['id','sha256','approved','commercialRightsVerified','rightsEvidence','reviewer','acceptanceMethod','listeningScore','sourceAcceptance','technicalAcceptance'];
   if(Object.keys(e).some(k=>!allowed.includes(k)))throw Error('Unexpected acceptance field');
   map.set(e.id,e);
  }
