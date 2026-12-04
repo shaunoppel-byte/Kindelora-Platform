@@ -191,7 +191,7 @@ def main():
             child.pop(key,None)
         installed_only=os.environ.get("QA_INSTALLED_PWA_ONLY")=="true"
         command=["node","--experimental-default-type=module","wellbeing/installed-pwa-acceptance.mjs" if installed_only else "wellbeing/live-approved-browser.mjs"]
-        if installed_only: command=["xvfb-run","-a",*command]
+        if installed_only: command=["xvfb-run","-a","dbus-run-session","--",*command]
         subprocess.run(command,env=child,check=True,timeout=300)
     finally:
         # Independent cleanup steps: a failure in one must not prevent the others.
