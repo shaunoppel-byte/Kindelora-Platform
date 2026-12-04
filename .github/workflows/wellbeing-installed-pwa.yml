@@ -1,0 +1,57 @@
+name: Wellbeing installed desktop PWA acceptance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/installed-pwa-acceptance.mjs'
+      - '.github/workflows/wellbeing-installed-pwa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WELLBEING_ALL_SIX: 'true'
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare installed app QA before state changes
+        run: |
+          python -m pip install boto3==1.40.76
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          command -v google-chrome
+          command -v xvfb-run
+          command -v ffmpeg
+          command -v ffprobe
+          google-chrome --version
+          node --check wellbeing/installed-pwa-acceptance.mjs
+          python3 -m py_compile wellbeing/live-approved-preview.py
+      - name: Recover exact masters and reconstruct private package for readback
+        run: |
+          python3 wellbeing/read-exact-private-drafts.py
+          node wellbeing/build-accepted-six.mjs
+      - name: Verify genuine installed standalone desktop app with approved Preview content
+        env:
+          QA_INSTALLED_PWA_ONLY: 'true'
+          CONFIRM: APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python3 wellbeing/live-approved-preview.py
+      - name: Remove transient local private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"
