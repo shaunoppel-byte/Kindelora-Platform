@@ -15,3 +15,12 @@ test('rejects wrong origin before network access',async()=>{await assert.rejects
 test('rejects disabled release as insufficient evidence',async()=>{await assert.rejects(verify(config,()=>json({available:false},503)),/Denial/);});
 test('rejects anonymous success',async()=>{await assert.rejects(verify(config,()=>json({ok:true})),/Denial/);});
 test('rejects invalid audio range',async()=>{await assert.rejects(verify(config,(url,options)=>options.headers.Range?json({ok:true}):mock(url,options)),/Audio range/);});
+
+test('requires full digest as well as range for exact master proof',async()=>{
+ const bytes=new Uint8Array(2048);
+ const {createHash}=await import('node:crypto');
+ const expectedSha256=createHash('sha256').update(bytes).digest('hex');
+ const exactMock=(url,options)=>url.pathname.endsWith('/audio')&&!options.headers.Range&&options.headers.Cookie===config.plusCookie?new Response(bytes,{headers:{'cache-control':'private, no-store','content-type':'audio/mpeg'}}):mock(url,options);
+ assert.equal((await verify({...config,expectedSha256},exactMock)).exactMasterVerified,true);
+ await assert.rejects(verify({...config,expectedSha256:'0'.repeat(64)},exactMock),/Exact master mismatch/);
+});
