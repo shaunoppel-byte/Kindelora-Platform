@@ -1,6 +1,6 @@
 // Reserved synthetic production identities only. No ordinary member can enter
 // this path (ordinary IDs are UUIDs); no reusable credential or global QA bypass.
-import {reply,hash,random,cookie} from '../api/member/_auth.js';
+import {reply,hash,random,cookie,QA_SESSION_PREFIX,qaSessionHash} from '../api/member/_auth.js';
 const PREFIX='wellbeing-prod-qa-';
 export const isReservedQaId=id=>typeof id==='string'&&id.startsWith(PREFIX);
 const ID=/^wellbeing-prod-qa-([0-9]{1,20})-([0-9]{1,6})-([0-9]{13})-([a-f0-9]{24})-(free|plus)$/;
@@ -22,8 +22,8 @@ export async function redeemQaSession({env,user,password,now=Date.now()}){
  if(!expires||typeof password!=='string'||!/^[a-f0-9]{64}$/.test(password)||!/^[a-f0-9]{64}$/.test(user.password_hash||''))return reject();
  try{
   if(!same(await hash(qaDigestInput(user.id,password)),user.password_hash))return reject();
-  const claim='qa-consumed:'+random(), unusable=random(), token=random();
-  const tokenHash=await hash(token+env.MEMBER_AUTH_PEPPER);
+  const claim='qa-consumed:'+random(), unusable=random(), token=QA_SESSION_PREFIX+random().slice(QA_SESSION_PREFIX.length);
+  const tokenHash=await qaSessionHash(token,env.MEMBER_AUTH_PEPPER);
   // One transaction; the unique claim prevents another concurrent redeemer from
   // inserting a session even if their conditional UPDATE loses the race.
   const results=await env.DB.batch([
