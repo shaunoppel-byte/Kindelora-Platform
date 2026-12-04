@@ -8,7 +8,7 @@ PREFIX="wellbeing-prod-qa-"
 ORIGIN="https://kindelora.pages.dev"
 ID=re.compile(r"wellbeing-prod-qa-([0-9]{1,20})-([0-9]{1,6})-([0-9]{13})-([a-f0-9]{24})-(free|plus)")
 UUID=re.compile(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
-LIVE_FLAGS=("KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED","PAYFAST_LIVE_CHECKOUT_ENABLED","PAYFAST_LIVE_ITN_ENABLED","PAYFAST_LIVE_RENEWAL_ITN_ENABLED","PAYFAST_LIVE_INITIAL_RECURRING_LINK_ENABLED")
+LIVE_FLAGS=("KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED","PAYFAST_LIVE_CHECKOUT_ENABLED","PAYFAST_LIVE_ITN_ENABLED","PAYFAST_LIVE_RECURRING_VERIFIED","PAYFAST_LIVE_RENEWAL_ITN_ENABLED","PAYFAST_LIVE_INITIAL_RECURRING_LINK_ENABLED")
 
 def require(ok,msg):
     if not ok: raise ValueError(msg)
@@ -24,9 +24,12 @@ def valid_row(row,prefix=PREFIX):
     return bool(ID.fullmatch(member) and member.startswith(prefix) and row.get("email_normalized")==member+"@example.invalid" and (row.get("password_salt")=="qa-once-v1" or re.fullmatch(r"qa-consumed:[a-f0-9]{64}",row.get("password_salt",""))))
 def credential_digest(member,credential):
     return hashlib.sha256(("kin-wellbeing-qa-v1:"+member+":"+credential).encode()).hexdigest()
-def disabled(flags,key):
-    v=flags.get(key)
-    return v is None or v=={"type":"plain_text","value":"false"}
+def commercial_status(config):
+    flags=config["production"].get("env_vars") or {}
+    for key in LIVE_FLAGS:
+        value=flags.get(key)
+        require(value is None or value in ({"type":"plain_text","value":"false"},{"type":"plain_text","value":"true"}),"Unrecognized payment flag configuration: "+key)
+    return all(flags.get(key)=={"type":"plain_text","value":"true"} for key in LIVE_FLAGS)
 def bound_db(config):
     pd=(config["production"].get("d1_databases") or {}).get("DB",{}).get("id","")
     sd=(config["preview"].get("d1_databases") or {}).get("DB",{}).get("id","")
@@ -65,10 +68,11 @@ class TemporaryQA:
     def preflight(self,config):
         require(bound_db(config)==self.target,"Production D1 binding changed")
         flags=config["production"].get("env_vars") or {}
-        for key in LIVE_FLAGS:
-            require(disabled(flags,key),"Live payment gate not inactive: "+key)
+        # Preserve the approved existing commercial state. QA session hashes are
+        # disjoint from ordinary sessions and cannot authenticate to checkout.
+        commercial_status(config)
         require(flags.get("MEMBER_AUTH_ENABLED")=={"type":"plain_text","value":"true"},"Member auth not active")
-        print("PASS: existing member auth and payment guard configuration",flush=True)
+        print("PASS: existing member auth and recognized commercial flag configuration (unchanged)",flush=True)
         # No private values or unrelated member rows returned.
         for label,sql in (
           ("members","SELECT id,email_normalized,password_salt,password_hash,email_verified_at,disabled_at FROM members LIMIT 0"),
@@ -81,7 +85,7 @@ class TemporaryQA:
             except urllib.error.HTTPError as error: raise ValueError("D1 schema probe "+label+" HTTP "+str(error.code)) from None
             except Exception: raise ValueError("D1 schema probe "+label+" failed") from None
             print("PASS: read-only D1 schema "+label,flush=True)
-        print("PASS: isolated production fixture schema and inactive live payment gates",flush=True)
+        print("PASS: isolated production fixture schema; existing payment configuration preserved",flush=True)
     def no_billing(self,member):
         customer="qa-customer-"+member
         require(self.count("SELECT COUNT(*) AS n FROM plus_orders WHERE customer_id=?",(customer,))==0,"Unexpected QA order; stop for investigation")

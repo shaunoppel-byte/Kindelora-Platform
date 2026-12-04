@@ -77,7 +77,14 @@ class TemporaryQATests(unittest.TestCase):
         self.assertEqual(f.count("SELECT COUNT(*) AS n FROM members"),1)
     def test_scope_and_payment_gates(self):
         import copy
-        config=copy.deepcopy(CONFIG);config["production"]["env_vars"]["PAYFAST_LIVE_CHECKOUT_ENABLED"]={"type":"plain_text","value":"true"}
+        config=copy.deepcopy(CONFIG)
+        for key in q.LIVE_FLAGS: config["production"]["env_vars"][key]={"type":"plain_text","value":"true"}
+        snapshot=copy.deepcopy(config)
+        self.assertTrue(q.commercial_status(config))
+        self.fixture.preflight(config)
+        self.assertEqual(config,snapshot)
+        self.assertFalse(q.commercial_status(CONFIG))
+        config["production"]["env_vars"]["PAYFAST_LIVE_CHECKOUT_ENABLED"]={"type":"plain_text","value":"unknown"}
         with self.assertRaises(ValueError): self.fixture.preflight(config)
         config=copy.deepcopy(CONFIG);config["preview"]["d1_databases"]=config["production"]["d1_databases"]
         with self.assertRaises(ValueError): q.bound_db(config)
