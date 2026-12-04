@@ -25,7 +25,10 @@ export async function onRequestPost({request,env}){
  if(limit?.locked_until&&Date.parse(limit.locked_until)>now){console.info("member_login_outcome","rate_limit_active");return reply({error:"Too many attempts; try later"},429);}
  const user=await env.DB.prepare("SELECT id,email_normalized,password_salt,password_hash,email_verified_at,disabled_at FROM members WHERE email_normalized=?").bind(email).first();
  // Only privileged, explicitly seeded synthetic IDs may redeem one-use QA credentials.
- if(isReservedQaId(user?.id))return redeemQaSession({env,user,password,now});
+ if(isReservedQaId(user?.id)){
+  if(new URL(request.url).origin!=='https://kindelora.pages.dev')return reply({error:'Invalid credentials'},401);
+  return redeemQaSession({env,user,password,now});
+ }
  let candidate;
  const kdfPath=user?.password_salt?.startsWith('v2:')?'v2':user?'legacy':'missing_account';
  // Unknown accounts must not execute the 310k-iteration legacy KDF on every attempt.
