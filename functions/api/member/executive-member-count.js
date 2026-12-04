@@ -8,7 +8,7 @@ export async function onRequestGet({request,env}){
  const asOf=new Date().toISOString();
  const result=await env.DB.prepare(`SELECT m.id, m.disabled_at IS NULL AS enabled, m.email_verified_at IS NOT NULL AS verified,
  EXISTS(SELECT 1 FROM plus_subscriptions s JOIN plus_customers c ON c.id=s.customer_id WHERE c.identity_subject=m.id AND s.brand='KIN' AND s.status IN ('active','cancelled') AND s.current_period_end>?) AS paid_through
- FROM members m ORDER BY m.id LIMIT 10001`).bind(asOf).all();
+ FROM members m WHERE m.id NOT GLOB 'wellbeing-prod-qa-*' ORDER BY m.id LIMIT 10001`).bind(asOf).all();
  if(result.success!==true||!Array.isArray(result.results)||result.results.length>10000)throw new Error('Unavailable');
  const accounts=result.results.map((r,i)=>{if(typeof r.id!=='string'||![0,1].includes(r.enabled)||![0,1].includes(r.verified)||![0,1].includes(r.paid_through))throw new Error('Invalid account');return {record:i+1,owner:r.id===user.id,enabled:r.enabled===1,verified:r.verified===1,paid_through:r.paid_through===1};});
  const row={total:accounts.length,non_owner_enabled:accounts.filter(r=>!r.owner&&r.enabled).length,non_owner_verified:accounts.filter(r=>!r.owner&&r.enabled&&r.verified).length};
