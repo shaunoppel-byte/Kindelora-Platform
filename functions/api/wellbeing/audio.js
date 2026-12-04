@@ -1,3 +1,4 @@
+import {approvedAudioMetadata} from '../../../wellbeing/approved-audio-metadata.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from '../../../wellbeing/catalogue-policy.mjs';
 // Authenticated private SEREN audio. No public URL or fallback.
 import {onRequestGet as access} from './access.js';
@@ -12,7 +13,7 @@ export function parseAudioRange(value,size){
  return start<size&&end>=start?{offset:start,length:end-start+1}:null;
 }
 export const validAudioSize=size=>Number.isSafeInteger(size)&&size>0;
-const approved=o=>o?.customMetadata?.approved==='true'&&o?.customMetadata?.commercialRightsVerified==='true'&&o?.httpMetadata?.contentType==='audio/mpeg';
+const approved=approvedAudioMetadata;
 const headers={'content-type':'audio/mpeg','cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin','accept-ranges':'bytes'};
 export async function onRequestGet(context){
  const gate=await access(context);

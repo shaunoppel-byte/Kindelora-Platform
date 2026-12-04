@@ -1,3 +1,4 @@
+import {approvedAudioMetadata} from '../../../wellbeing/approved-audio-metadata.mjs';
 import {validRecordedSession} from '../../../wellbeing/recorded-session.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from '../../../wellbeing/catalogue-policy.mjs';
 import {onRequestGet as access} from './access.js';
@@ -30,7 +31,7 @@ export async function onRequestGet(context){
   for(const s of data.sessions){
    if(category!==null&&categoryOf(s.id)!==category)continue;
    const [session,audio]=await Promise.all([store.get('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
-   if(!session||!audio||audio.customMetadata?.approved!=='true'||audio.customMetadata?.commercialRightsVerified!=='true'||audio.httpMetadata?.contentType!=='audio/mpeg'||!Number.isSafeInteger(audio.size)||audio.size<=0)continue;
+   if(!session||!audio||!approvedAudioMetadata(audio)||!Number.isSafeInteger(audio.size)||audio.size<=0)continue;
    if(!approvedSession(await session.json(),s))continue;
    sessions.push({id:s.id,title:s.title,duration:s.duration});
   }
