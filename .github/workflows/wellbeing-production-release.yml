@@ -5,6 +5,11 @@ on:
     paths:
       - 'wellbeing/consolidated-production-release.py'
       - 'wellbeing/temporary-production-qa.py'
+      - 'wellbeing/verify-production-staging-evidence.py'
+      - 'wellbeing/production-release-qa.mjs'
+      - 'wellbeing/temporary-production-qa.test.mjs'
+      - 'wellbeing/test_consolidated_production_release.py'
+      - 'wellbeing/test_temporary_production_qa.py'
       - '.github/workflows/wellbeing-production-release.yml'
   workflow_dispatch:
     inputs:
