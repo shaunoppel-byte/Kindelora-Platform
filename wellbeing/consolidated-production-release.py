@@ -62,7 +62,15 @@ def main():
     original=p.get("canonical_deployment") or {}
     require(deployment_ok(original),"Previous healthy production deployment unavailable")
     if mode=="activate-temporary-qa":
-        require(deployment_ok(original,sha),"Wait for exact main disabled production deployment before QA fixture creation")
+        # GitHub merge and Pages deployment are asynchronous; do not seed
+        # until the exact reviewed QA-capable code is canonical and disabled.
+        for _ in range(60):
+            p=project()
+            require(p["deployment_configs"]==before and current_main()==sha,"Production config or main changed during disabled deployment wait")
+            original=p.get("canonical_deployment") or {}
+            if deployment_ok(original,sha): break
+            time.sleep(5)
+        else: raise ValueError("Exact reviewed disabled main deployment not canonical; no fixture created")
     old_id=original["id"]
     old_flag=(before["production"].get("env_vars") or {}).get(FLAG)
     # Strictly preserve existing authentication and payment configuration, including all
@@ -103,6 +111,7 @@ def main():
     # Temporary fixtures are explicitly authorised and isolated to this run.
     fixture=None
     attempted=False
+    creation_attempted=False
     did=None
     try:
         if mode=="activate-temporary-qa":
@@ -117,6 +126,7 @@ def main():
         require(current_main()==sha,"Main changed before production build")
         boundary="wellbeing-prod-"+secrets.token_hex(12)
         form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\nmain\r\n--"+boundary+"--\r\n").encode()
+        creation_attempted=True
         dep=api(PROJECT+"/deployments","POST",form,"multipart/form-data; boundary="+boundary)
         did=dep.get("id","")
         require(re.fullmatch(UUID,did) and dep.get("environment")=="production" and did!=old_id,"Unexpected release deployment")
@@ -167,6 +177,15 @@ def main():
             except Exception: errors.append("release flag restore")
             try:
                 require(deployment_ok(api(PROJECT+"/deployments/"+old_id)),"Rollback target invalid")
+                require(not creation_attempted or (did and re.fullmatch(UUID,did)),"Uncertain active deployment creation; manual reconciliation required")
+                if did:
+                    for _ in range(24):
+                        failed=api(PROJECT+"/deployments/"+did)
+                        require(failed.get("id")==did and failed.get("environment")=="production","Unexpected rollback deployment identity")
+                        stage=failed.get("latest_stage") or {}
+                        if stage.get("status") in ("failure","canceled","cancelled","skipped") or (stage.get("name")=="deploy" and stage.get("status")=="success"): break
+                        time.sleep(5)
+                    else: raise ValueError("Owned active build still pending; manual reconciliation required")
                 current=(project().get("canonical_deployment") or {}).get("id")
                 require(current==old_id or (did and current==did),"Unrelated canonical deployment; manual rollback required")
                 if current!=old_id: api(PROJECT+"/deployments/"+old_id+"/rollback","POST")
