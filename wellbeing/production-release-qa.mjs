@@ -16,6 +16,11 @@ export async function publicRegression(){
  const login=await get('/api/member/login-readiness');
  const anonymous=await get('/api/member/me');
  const checkout=await get('/api/plus/checkout');
+ const commercial=await get('/api/plus/status');
+ assert.equal(commercial.status,200);assert.equal(typeof commercial.body.checkoutAvailable,'boolean');
+ const expected=process.env.QA_EXPECTED_CHECKOUT_AVAILABLE;
+ if(expected!==undefined){assert.ok(['true','false'].includes(expected));assert.equal(commercial.body.checkoutAvailable,expected==='true');}
+ console.log('PASS: read-only commercial status checked; checkout GET cannot initiate a payment');
  assert.equal(registration.status,200);assert.equal(registration.body.available,true);
  assert.equal(login.status,200);assert.equal(login.body.available,true);
  assert.equal(anonymous.status,401);assert.equal(checkout.status,503);assert.equal(checkout.body.error,'checkout_unavailable');
