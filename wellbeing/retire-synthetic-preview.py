@@ -40,10 +40,15 @@ def retire(api,opener,base,pages,old_id,expected_config,replacement_id=None):
     require(replacement.get("environment")=="preview" and replacement.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH and re.fullmatch(UUID,replacement.get("id","")) and replacement["id"]!=old_id,"Unexpected replacement deployment")
     rid=replacement["id"]
     print("Retirement: dedicated disabled replacement identified")
-    for _ in range(36):
+    prior_stage=None
+    for _ in range(120):
         replacement=api(PROJECT+"/deployments/"+rid,pages)
         require(replacement.get("environment")=="preview" and replacement.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH and replacement.get("id")==rid,"Replacement boundary changed")
         stage=replacement.get("latest_stage") or {}
+        state=(stage.get("name"),stage.get("status"))
+        if state!=prior_stage:
+            print("Disabled replacement stage:",state,flush=True)
+            prior_stage=state
         if stage.get("status") in ("failure","canceled","cancelled","skipped"): raise ValueError("Disabled replacement build failed")
         if stage.get("name")=="deploy" and stage.get("status")=="success":
             require(owned(replacement),"Replacement commit mismatch")

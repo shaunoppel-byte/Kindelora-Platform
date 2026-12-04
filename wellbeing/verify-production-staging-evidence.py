@@ -3,12 +3,28 @@ import json, os, re, sys, urllib.request
 RUNS=(
  (47279904893,"f4195615c38cb3f09e7b512b84a7b6d4dd773720","wellbeing-approved-preview.yml",False),
  (47281713288,"cc1b62181e9e9d418334e4860d2b6937f8aafb23","wellbeing-recover-approved-preview.yml",True),
- (47290205275,"f985f3804608366148bea2c1adf3b4a06742c790","wellbeing-installed-pwa.yml",True),
 )
 def require(ok,msg):
     if not ok: raise ValueError(msg)
-def verify(fetch):
-    for run,sha,file,success in RUNS:
+def verify(fetch, installed_run=None, release_sha=None):
+    require(isinstance(installed_run,int) and installed_run>47290205275,"Successful replacement installed run required")
+    require(isinstance(release_sha,str) and re.fullmatch(r"[a-f0-9]{40}",release_sha),"Release SHA unavailable")
+    installed=fetch("/actions/runs/"+str(installed_run))
+    staging_sha=installed.get("head_sha","")
+    require(re.fullmatch(r"[a-f0-9]{40}",staging_sha),"Invalid installed run commit")
+    require(installed.get("event")=="push","Installed acceptance must run on main push")
+    comparison=fetch("/compare/"+staging_sha+"..."+release_sha)
+    require(comparison.get("status") in ("identical","ahead") and comparison.get("merge_base_commit",{}).get("sha")==staging_sha,"Staging commit is not release ancestor")
+    # Match the complete staging workflow and relevant code trees at both commits,
+    # including exact content pins, runtime gate, auth and service worker.
+    for path in (".github/workflows/wellbeing-installed-pwa.yml","wellbeing","functions/api/wellbeing","functions/api/member","functions/_lib/plus-entitlement.js","sw.js","manifest.webmanifest"):
+        def identity(sha):
+            result=fetch("/contents/"+path+"?ref="+sha)
+            if isinstance(result,list):
+                return sorted((entry["name"],entry["type"],entry["sha"]) for entry in result)
+            return result["sha"]
+        require(identity(staging_sha)==identity(release_sha),"Staging evidence code differs at "+path)
+    for run,sha,file,success in (*RUNS,(installed_run,staging_sha,"wellbeing-installed-pwa.yml",True)):
         r=fetch("/actions/runs/"+str(run))
         require(r.get("id")==run and r.get("head_branch")=="main" and r.get("head_sha")==sha and r.get("path","").split("@")[0]==".github/workflows/"+file and r.get("status")=="completed","Pinned staging run identity or completion not verified")
         if success: require(r.get("conclusion")=="success","Pinned staging acceptance did not succeed")
@@ -18,7 +34,7 @@ def verify(fetch):
         needed={
           47279904893:("Recover exact six private masters","Build and verify accepted package","Transfer to Preview only"),
           47281713288:("Verify private approved package and retire exact test snapshot",),
-          47290205275:("Prove genuine PWA installation on disabled Preview before any cloud writes","Verify genuine installed standalone desktop app with approved Preview content","Remove isolated QA Chrome policy if interrupted","Remove transient local private files"),
+          installed_run:("Reconcile prior installed Preview deployment","Prove genuine PWA installation on disabled Preview before any cloud writes","Verify genuine installed standalone desktop app with approved Preview content","Remove isolated QA Chrome policy if interrupted","Remove transient local private files"),
         }[run]
         require(all(steps.get(n)=="success" for n in needed),"Required staging steps not successful")
     print("PASS: pinned approved transfer, recovery and installed App staging acceptance verified")
@@ -28,7 +44,9 @@ def main():
     def fetch(path):
         req=urllib.request.Request("https://api.github.com/repos/shaunoppel-byte/Kindelora-Platform"+path,headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","User-Agent":"KINDELORA-QA/1.0"})
         with urllib.request.urlopen(req,timeout=20) as r: return json.load(r)
-    verify(fetch)
+    raw=os.environ.get("INSTALLED_STAGING_RUN_ID","")
+    require(re.fullmatch(r"[0-9]{1,20}",raw),"Exact installed staging run ID required")
+    verify(fetch,int(raw),os.environ.get("GITHUB_SHA",""))
 if __name__=="__main__":
     try: main()
     except ValueError as e: sys.exit("BLOCKED: "+str(e))

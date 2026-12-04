@@ -137,6 +137,7 @@ def main():
     updated=False
     seeded=False
     deployment_id=None
+    original_error=None
     def set_preview_flag(value):
         api(PROJECT,pages,"PATCH",{"deployment_configs":{"preview":{"env_vars":{
             **preserved_env,RELEASE:{"type":"plain_text","value":value},
@@ -160,10 +161,10 @@ def main():
             query("INSERT INTO members(id,email_normalized,password_salt,password_hash,email_verified_at) VALUES(?,?,?,?,?)",
                   (member_id,member_id+"@example.invalid",secrets.token_hex(32),secrets.token_hex(32),iso()))
             query("INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)",
-                  (hashlib.sha256((token+pepper).encode()).hexdigest(),member_id,iso(10)))
+                  (hashlib.sha256((token+pepper).encode()).hexdigest(),member_id,iso(30)))
         query("INSERT INTO plus_customers(id,identity_subject) VALUES(?,?)",(customer,plus_id))
         query("INSERT INTO plus_subscriptions(id,customer_id,brand,status,current_period_end) VALUES(?,?,?,?,?)",
-              (subscription,customer,"KIN","active",iso(10)))
+              (subscription,customer,"KIN","active",iso(30)))
         print("PASS: ephemeral synthetic free and PLUS identities seeded; no payment rows")
         boundary="wellbeing-"+secrets.token_hex(12)
         form=("--"+boundary+"\r\nContent-Disposition: form-data; name=\"branch\"\r\n\r\n"+BRANCH+"\r\n--"+boundary+"--\r\n").encode()
@@ -171,11 +172,16 @@ def main():
         require(dep.get("environment")=="preview" and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH,"Deployment is not the named Preview branch")
         deployment_id=dep.get("id")
         require(isinstance(deployment_id,str) and re.fullmatch(UUID,deployment_id),"Deployment identity invalid")
-        for _ in range(36):
+        prior_stage=None
+        for _ in range(120):
             dep=api(PROJECT+"/deployments/"+deployment_id,pages)
             require(dep.get("environment")=="preview" and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH,"Deployment boundary changed")
             latest=dep.get("latest_stage") or {}
-            if latest.get("status") in ("failure","canceled","cancelled"):
+            state=(latest.get("name"),latest.get("status"))
+            if state!=prior_stage:
+                print("Active Preview deployment stage:",state,flush=True)
+                prior_stage=state
+            if latest.get("status") in ("failure","canceled","cancelled","skipped"):
                 raise Stop("Preview build failed")
             if latest.get("name")=="deploy" and latest.get("status")=="success":
                 break
@@ -192,7 +198,11 @@ def main():
         installed_only=os.environ.get("QA_INSTALLED_PWA_ONLY")=="true"
         command=["node","--experimental-default-type=module","wellbeing/installed-pwa-acceptance.mjs" if installed_only else "wellbeing/live-approved-browser.mjs"]
         if installed_only: command=["xvfb-run","-a","dbus-run-session","--",*command]
-        subprocess.run(command,env=child,check=True,timeout=300)
+        subprocess.run(command,env=child,check=True,timeout=360)
+    except BaseException as exc:
+        original_error=type(exc).__name__+(": "+str(exc) if isinstance(exc,Stop) else "")
+        print("BLOCKED: initial Preview test failure:",original_error,flush=True)
+        raise
     finally:
         # Independent cleanup steps: a failure in one must not prevent the others.
         failures=[]
@@ -222,7 +232,7 @@ def main():
             except ValueError as exc: failures.append("test deployment retirement: "+str(exc))
             except Exception as exc: failures.append("test deployment retirement: "+type(exc).__name__)
         elif deployment_id: failures.append("test deployment retirement deferred pending cleanup")
-        require(not failures,"Cleanup requires investigation: "+", ".join(failures))
+        require(not failures,"Cleanup requires investigation: "+", ".join(failures)+( "; initial failure: "+original_error if original_error else ""))
         print("PASS: accepted package retained privately, synthetic identities removed, Preview disabled, test deployment retired, production unchanged")
     if os.environ.get("QA_INSTALLED_PWA_ONLY")=="true":
         print("PASS: genuine installed desktop PWA acceptance and isolated cleanup verified; physical mobile installation and production not verified.")
