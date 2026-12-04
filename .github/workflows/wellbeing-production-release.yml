@@ -80,6 +80,9 @@ jobs:
           PY
       - name: Verify actual installed staging acceptance and matching release code
         run: python3 wellbeing/verify-production-staging-evidence.py
+      - name: Verify temporary QA schema and payment guards read-only
+        if: github.event_name == 'push' || inputs.release_mode == 'activate-temporary-qa'
+        run: python3 wellbeing/temporary-production-qa.py --preflight
       - name: Verify existing QA sessions before customer-facing activation
         if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'activate'
         env:
