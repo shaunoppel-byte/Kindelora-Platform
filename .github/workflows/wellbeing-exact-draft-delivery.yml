@@ -7,6 +7,8 @@ on:
       - 'wellbeing/read-exact-private-drafts.py'
       - 'wellbeing/exact-draft-delivery.test.mjs'
       - 'wellbeing/browser-playback-contract.mjs'
+      - 'wellbeing/final-draft-register.mjs'
+      - 'wellbeing/final-release-readiness.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +22,8 @@ jobs:
     # Playwright 1.56.1 supports Ubuntu 24.04; ubuntu-latest resolved to unsupported 26.04.
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    env:
+      WELLBEING_ALL_SIX: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +34,11 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
           node --check wellbeing/browser-playback-contract.mjs
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          node --test wellbeing/final-release-readiness.test.mjs
       - name: Read and verify exact private drafts
         env:
           PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
@@ -49,6 +58,10 @@ jobs:
           export WELLBEING_EXACT_DRAFT_ROOT="$RUNNER_TEMP/wellbeing-exact-drafts"
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
           node --experimental-default-type=module wellbeing/browser-playback-contract.mjs
+      - name: Inspect exact six release candidates without granting approval
+        run: |
+          export WELLBEING_EXACT_DRAFT_ROOT="$RUNNER_TEMP/wellbeing-exact-drafts"
+          node wellbeing/final-release-readiness.mjs
       - name: Remove transient private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts"
