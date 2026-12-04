@@ -25,7 +25,30 @@ class ReleaseTests(unittest.TestCase):
   self.assertFalse(r.deployment_ok(dep,"b"*40))
   dep["environment"]="preview"
   self.assertFalse(r.deployment_ok(dep))
+ def fake_fetch(self,status="completed",conclusion="success",changed=False,ancestor=True):
+  run=47290205276; sha="a"*40; release="b"*40
+  known={i:(h,p,ok) for i,h,p,ok in s.RUNS}
+  known[run]=(sha,"wellbeing-installed-pwa.yml",True)
+  step_names={47279904893:("Recover exact six private masters","Build and verify accepted package","Transfer to Preview only"),47281713288:("Verify private approved package and retire exact test snapshot",),run:("Reconcile prior installed Preview deployment","Prove genuine PWA installation on disabled Preview before any cloud writes","Verify genuine installed standalone desktop app with approved Preview content","Remove isolated QA Chrome policy if interrupted","Remove transient local private files")}
+  def fetch(path):
+   if path.startswith("/compare/"):
+    return {"status":"ahead" if ancestor else "diverged","merge_base_commit":{"sha":sha if ancestor else "c"*40}}
+   if path.startswith("/contents/"):
+    return {"sha":"changed" if changed and path.endswith(release) else "same"}
+   i=int(path.split("/")[3])
+   h,p,ok=known[i]
+   if "/jobs?" in path:
+    return {"total_count":1,"jobs":[{"steps":[{"name":n,"conclusion":"success"} for n in step_names[i]]}]}
+   return {"id":i,"head_branch":"main","head_sha":h,"event":"push","path":".github/workflows/"+p,"status":status if i==run else "completed","conclusion":conclusion if i==run else ("success" if ok else "failure")}
+  return fetch
+ def test_exact_replacement_staging_acceptance(self):
+  s.verify(self.fake_fetch(),47290205276,"b"*40)
  def test_staging_pending_or_failure_blocks(self):
   for status,conclusion in [("in_progress",None),("completed","failure")]:
-   with self.assertRaises(ValueError): s.verify(lambda path:{"id":s.RUNS[0][0],"head_branch":"main","head_sha":"bad","status":status,"conclusion":conclusion})
+   with self.assertRaises(ValueError): s.verify(self.fake_fetch(status,conclusion),47290205276,"b"*40)
+ def test_staging_code_change_or_unrelated_branch_blocks(self):
+  for fake in (self.fake_fetch(changed=True),self.fake_fetch(ancestor=False)):
+   with self.assertRaises(ValueError): s.verify(fake,47290205276,"b"*40)
+ def test_prior_failed_run_cannot_be_reused(self):
+  with self.assertRaises(ValueError): s.verify(self.fake_fetch(),47290205275,"b"*40)
 if __name__=="__main__": unittest.main()
