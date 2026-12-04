@@ -10,5 +10,14 @@ export const clearCookie="kindelora_session=; Path=/api; Secure; HttpOnly; SameS
 export async function member(req,env){
  const token=tokenFrom(req);
  if(!/^[a-f0-9]{64}$/.test(token))return null;
- return env.DB.prepare("SELECT m.id,m.email_normalized,m.email_verified_at FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.disabled_at IS NULL AND m.email_verified_at IS NOT NULL").bind(await hash(token+env.MEMBER_AUTH_PEPPER),new Date().toISOString()).first();
+ const user=await env.DB.prepare("SELECT m.id,m.email_normalized,m.email_verified_at FROM member_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.disabled_at IS NULL AND m.email_verified_at IS NOT NULL").bind(await hash(token+env.MEMBER_AUTH_PEPPER),new Date().toISOString()).first();
+ // Synthetic QA sessions authenticate normally, but can only read Wellbeing
+ // and their own entitlement on the canonical production origin. No account,
+ // checkout, payment, finance, or other member mutation access.
+ if(typeof user?.id==='string'&&user.id.startsWith('wellbeing-prod-qa-')){
+  const url=new URL(req.url);
+  const allowed=['/api/member/entitlement','/api/wellbeing/access','/api/wellbeing/catalogue','/api/wellbeing/session','/api/wellbeing/audio'];
+  if(url.origin!=='https://kindelora.pages.dev'||req.method!=='GET'||!allowed.includes(url.pathname))return null;
+ }
+ return user;
 }
