@@ -1,0 +1,31 @@
+name: Wellbeing recover approved Preview retirement
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/recover-approved-preview-47279904893.py'
+      - '.github/workflows/wellbeing-recover-approved-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install boto3==1.40.76
+      - name: Verify private approved package and retire exact test snapshot
+        env:
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 wellbeing/recover-approved-preview-47279904893.py
