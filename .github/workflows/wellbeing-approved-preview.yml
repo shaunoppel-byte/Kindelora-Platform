@@ -1,0 +1,77 @@
+name: Wellbeing approved six-category Preview package
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Confirm approved content and free R2 capacity with APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      WELLBEING_ALL_SIX: 'true'
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install free tooling
+        run: |
+          python -m pip install boto3==1.40.76
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Confirm acceptance evidence exists before retrieval
+        env:
+          WELLBEING_ACCEPTANCE_JSON: ${{ secrets.WELLBEING_ACCEPTANCE_JSON }}
+        run: |
+          if [ -z "$WELLBEING_ACCEPTANCE_JSON" ]; then
+            echo "BLOCKED: protected acceptance evidence unavailable"
+            exit 1
+          fi
+      - name: Recover exact six private masters
+        run: python3 wellbeing/read-exact-private-drafts.py
+      - name: Build and verify accepted package
+        env:
+          WELLBEING_ACCEPTANCE_JSON: ${{ secrets.WELLBEING_ACCEPTANCE_JSON }}
+        run: |
+          node wellbeing/build-accepted-six.mjs
+      - name: Transfer to Preview only
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          R2_ACCESS_KEY_ID: ${{ secrets.WELLBEING_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.WELLBEING_R2_SECRET_ACCESS_KEY }}
+        run: |
+          PYTHONPATH=wellbeing python3 - <<'PY'
+          import os, sys
+          from importlib import import_module
+          guard=import_module("upload-approved-six")
+          if not os.environ.get("R2_ACCESS_KEY_ID") and not os.environ.get("R2_SECRET_ACCESS_KEY"):
+              access,secret=import_module("check-existing-r2-s3").derive(os.environ["CF_ACCOUNT"],os.environ["RESOURCE_TOKEN"])
+              os.environ["R2_ACCESS_KEY_ID"]=access
+              os.environ["R2_SECRET_ACCESS_KEY"]=secret
+          sys.argv=["upload-approved-six.py","preview",os.path.join(os.environ["RUNNER_TEMP"],"wellbeing-approved-package")]
+          try:
+              guard.main()
+          except Exception:
+              sys.exit("BLOCKED: Preview package transfer incomplete; reconcile private objects before retry")
+          PY
+      - name: Remove transient private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"
