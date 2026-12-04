@@ -245,13 +245,10 @@ def main():
         except Exception: failures.append("final isolation readback")
         # A Preview deployment snapshot may retain the prior flag. Delete only the
         # exact confirmed test deployment, never an existing or production deployment.
-        if deployment_id:
-            try:
-                dep=api(PROJECT+"/deployments/"+deployment_id,pages)
-                require(dep.get("environment")=="preview" and dep.get("deployment_trigger",{}).get("metadata",{}).get("branch")==BRANCH,"Unexpected deployment ownership")
-                req=urllib.request.Request(base+PROJECT+"/deployments/"+deployment_id,method="DELETE",headers={"Authorization":"Bearer "+pages})
-                with opener.open(req,timeout=20) as r: require(json.load(r).get("success") is True,"Preview deployment delete failed")
-            except Exception: failures.append("test deployment deletion")
+        if deployment_id and not failures:
+            try: import_module("retire-synthetic-preview").retire(api,opener,base,pages,deployment_id,current)
+            except Exception: failures.append("test deployment retirement")
+        elif deployment_id: failures.append("test deployment retirement deferred pending cleanup")
         require(not failures,"Cleanup requires investigation: "+", ".join(failures))
         print("PASS: synthetic objects and identities removed, Preview disabled, test deployment removed, production unchanged")
     print("PASS: live synthetic Preview transport verified. Actual release recording acceptance and installed App remain outstanding.")
