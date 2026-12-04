@@ -16,7 +16,7 @@ const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
 let chrome,browser,cdp,installed=false,stage='startup';
 const manifestId=origin+'/';
 try{
- chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','about:blank'],{stdio:'ignore'});
+ chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)','about:blank'],{stdio:'ignore'});
  chrome.on('error',()=>{});
  let port;
  for(let i=0;i<60;i++){try{port=Number((await readFile(join(profile,'DevToolsActivePort'),'utf8')).split('\n')[0]);if(port>0)break;}catch{}await delay(500);}
@@ -25,15 +25,28 @@ try{
  cdp=await browser.newBrowserCDPSession();
  const context=browser.contexts()[0];assert.ok(context);
  const tab=context.pages()[0]||await context.newPage();
- stage='manifest';
- await tab.goto(origin+'/');assert.equal(new URL(tab.url()).origin,origin);
- const manifest=await tab.evaluate(async()=>{const l=document.querySelector('link[rel=manifest]');if(!l)throw Error('Missing manifest');const url=new URL(l.href);if(url.origin!==location.origin)throw Error('Foreign manifest');return (await fetch(url,{cache:'no-store'})).json();});
+ stage='homepage navigation';
+ const response=await tab.goto(origin+'/',{waitUntil:'domcontentloaded'});
+ assert.equal(new URL(tab.url()).origin,origin);assert.equal(response?.status(),200);
+ console.log('PASS: Chrome exact Preview homepage HTTP 200');
+ stage='manifest link discovery';
+ await tab.locator('link[rel~="manifest"]').waitFor({state:'attached',timeout:15000});
+ const href=await tab.locator('link[rel~="manifest"]').first().getAttribute('href');
+ assert.equal(new URL(href,origin).href,origin+'/manifest.webmanifest');
+ stage='manifest retrieval';
+ const manifestResponse=await context.request.get(origin+'/manifest.webmanifest',{headers:{'Cache-Control':'no-store','User-Agent':'KINDELORA-QA/1.0 (+https://kindelora.pages.dev)'},maxRedirects:0});
+ assert.equal(manifestResponse.status(),200);
+ const manifest=await manifestResponse.json();
+ stage='manifest contract';
  assert.equal(new URL(manifest.id||manifest.start_url,origin).href,manifestId);
  assert.equal(manifest.display,'standalone');assert.equal(new URL(manifest.scope,origin).href,manifestId);
+ console.log('PASS: exact standalone manifest validated');
  stage='install';
  await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin+'/'});
  installed=true;
+ stage='configure installed display mode';
  await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+ stage='OS app registration';
  await cdp.send('PWA.getOsAppState',{manifestId});
  console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
  async function launch(url){
