@@ -1,0 +1,87 @@
+name: Wellbeing consolidated production release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/consolidated-production-release.py'
+      - '.github/workflows/wellbeing-production-release.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm approved production release and verified free-tier capacity
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED')
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      WELLBEING_ALL_SIX: 'true'
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Read-only production readiness
+        run: |
+          python3 -m py_compile wellbeing/consolidated-production-release.py wellbeing/verify-production-staging-evidence.py
+          node --check wellbeing/production-release-qa.mjs
+          node --check wellbeing/live-approved-browser.mjs
+          node wellbeing/production-release-qa.mjs public-disabled
+          PYTHONPATH=wellbeing python3 - <<'PY'
+          import os
+          from importlib import import_module
+          import_module("upload-approved-six").check_config(os.environ["CF_ACCOUNT"],os.environ["PAGES_TOKEN"],os.environ["RESOURCE_TOKEN"])
+          print("PASS: private Standard buckets, isolated D1 and inactive release flags")
+          PY
+      - name: Confirm exact installed staging acceptance and existing QA sessions before any production writes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          QA_PROD_FREE_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_FREE_SESSION }}
+          QA_PROD_PLUS_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_PLUS_SESSION }}
+        run: |
+          python3 wellbeing/verify-production-staging-evidence.py
+          node wellbeing/production-release-qa.mjs preflight
+      - name: Prepare free tooling
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python -m pip install boto3==1.40.76
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Recover and validate exact approved package
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 wellbeing/read-exact-private-drafts.py
+          node wellbeing/build-accepted-six.mjs
+      - name: Transfer, activate, verify production and roll back on failure
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_SIX_PRODUCTION_FREE_HEADROOM_VERIFIED'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+          QA_PROD_FREE_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_FREE_SESSION }}
+          QA_PROD_PLUS_SESSION: ${{ secrets.WELLBEING_PRODUCTION_QA_PLUS_SESSION }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python3 wellbeing/consolidated-production-release.py
+      - name: Remove transient private files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"
