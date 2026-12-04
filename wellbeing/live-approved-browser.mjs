@@ -5,7 +5,8 @@ import {verifyCombined} from './authenticated-release-probe.mjs';
 import {finalDrafts} from './final-draft-register.mjs';
 const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
 const pw=process.env.WELLBEING_PLAYWRIGHT_MODULE;
-assert.match(origin||'',/^https:\/\/[a-z0-9-]+\.kindelora\.pages\.dev$/);
+const production=process.env.QA_PRODUCTION_READ_ONLY==='true';
+if(production)assert.equal(origin,'https://kindelora.pages.dev');else assert.match(origin||'',/^https:\/\/[a-z0-9-]+\.kindelora\.pages\.dev$/);
 assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);
 
 const {chromium}=await import(pathToFileURL(pw).href);
@@ -14,7 +15,7 @@ try{
  const result=await verifyCombined({base:origin,allowedOrigin:origin,plusCookie:'kindelora_session='+plus,freeCookie:'kindelora_session='+free});
  assert.equal(result.sessions.length,6);
  assert.ok(result.sessions.every(r=>r.exactMasterVerified));
- console.log('PASS: six approved masters live Preview anonymous/free denial, PLUS access, exact audio digest and range');
+ console.log('PASS: six approved masters live release anonymous/free denial, PLUS access, exact audio digest and range');
  browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
  for(const [name,viewport] of [['desktop',{width:1280,height:900}],['mobile viewport',{width:390,height:844}]]){
   const context=await browser.newContext({viewport,userAgent:'KINDELORA-QA/1.0 (+https://kindelora.pages.dev)',serviceWorkers:'allow'});
@@ -51,7 +52,7 @@ try{
    await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
    assert.equal(await page.evaluate(async()=>{for(const k of await caches.keys())for(const r of await (await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
    await page.locator('#stop').click();
-   console.log('PASS: live Preview '+name+' '+pin.id+' approved playback, pause, seek, resume, stop and private cache exclusion');
+   console.log('PASS: live release '+name+' '+pin.id+' approved playback, pause, seek, resume, stop and private cache exclusion');
    }
   }finally{await context.close();}
  }
