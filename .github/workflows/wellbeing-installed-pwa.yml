@@ -68,6 +68,13 @@ jobs:
         run: |
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
           python3 wellbeing/live-approved-preview.py
+      - name: Remove isolated QA Chrome policy if interrupted
+        if: always() && runner.environment == 'github-hosted'
+        run: |
+          case "$GITHUB_RUN_ID" in
+            ''|*[!0-9]*) exit 1 ;;
+          esac
+          sudo rm -f -- "/etc/opt/chrome/policies/managed/kindelora-qa-$GITHUB_RUN_ID.json"
       - name: Remove transient local private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"
