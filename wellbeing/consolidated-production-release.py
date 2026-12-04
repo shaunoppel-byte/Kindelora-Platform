@@ -76,6 +76,9 @@ def main():
     # Strictly preserve existing authentication and payment configuration, including all
     # secret placeholders; do not reconstruct or resend the full env_vars map.
     subprocess.run(["python3","wellbeing/verify-production-staging-evidence.py"],check=True,timeout=90)
+    # Capture the expected commercial readiness from the unchanged existing flags.
+    if mode=="activate-temporary-qa":
+        os.environ["QA_EXPECTED_CHECKOUT_AVAILABLE"]="true" if import_module("temporary-production-qa").commercial_status(before) else "false"
     qa("preflight" if mode=="activate" else "public-disabled")
     root=Path(os.environ["RUNNER_TEMP"])/"wellbeing-approved-package"
     access,secret=import_module("check-existing-r2-s3").derive(account,resources)
@@ -162,6 +165,7 @@ def main():
             fixture.cleanup()
             fixture.verify_revoked()
         qa("public-active")
+        check_change(before,project()["deployment_configs"],True)
         print("PASS: production six-category activation, authenticated playback, public regression and private storage verified",flush=True)
     except BaseException:
         if attempted:
