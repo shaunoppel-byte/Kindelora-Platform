@@ -22,7 +22,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirmation == 'APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED')
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 25
     env:
       WELLBEING_ALL_SIX: 'true'
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -50,6 +50,13 @@ jobs:
           WELLBEING_ACCEPTANCE_JSON: ${{ secrets.WELLBEING_ACCEPTANCE_JSON }}
         run: |
           node wellbeing/build-accepted-six.mjs
+      - name: Prepare browser tooling before any state changes
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m py_compile wellbeing/live-approved-preview.py
+          node --check wellbeing/live-approved-browser.mjs
       - name: Transfer to Preview only
         if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED'
         env:
@@ -71,6 +78,14 @@ jobs:
           except Exception:
               sys.exit("BLOCKED: Preview package transfer incomplete; reconcile private objects before retry")
           PY
+      - name: Verify actual six approved recordings on live isolated Preview
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_SIX_PREVIEW_FREE_HEADROOM_VERIFIED'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python3 wellbeing/live-approved-preview.py
       - name: Remove transient private files
         if: always()
         run: rm -rf "$RUNNER_TEMP/wellbeing-exact-drafts" "$RUNNER_TEMP/wellbeing-release-input" "$RUNNER_TEMP/wellbeing-approved-package"
