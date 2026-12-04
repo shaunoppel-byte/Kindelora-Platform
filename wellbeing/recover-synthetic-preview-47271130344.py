@@ -40,30 +40,28 @@ def main():
     listing=client.list_objects_v2(Bucket=smoke.NAME,Prefix="approved/",MaxKeys=1)
     guard.require(not listing.get("Contents") and not listing.get("IsTruncated"),"Preview approved namespace not empty")
     print("PASS: prior synthetic D1/R2 cleanup confirmed; both release flags inactive")
-    # Only the known failed run's creation window and exact dedicated branch/commit.
-    # Use small documented pagination rather than requiring the entire inventory
-    # to fit a single page. Only the exact branch/commit and failed-run window qualify.
-    start=dt.datetime.fromisoformat("2026-12-04T05:05:07+00:00")
-    end=dt.datetime.fromisoformat("2026-12-04T05:05:41+00:00")
-    matches={}
+    # Run 47273318008 independently identified this exact microsecond timestamp,
+    # branch and commit. No need to enumerate hundreds of older unrelated deployments.
+    exact=dt.datetime.fromisoformat("2026-12-04T05:05:15.445795+00:00")
     seen=set()
+    match=None
     for page in range(1,21):
         deps=api(retirement.PROJECT+"/deployments?env=preview&per_page=25&page="+str(page),pages)
         guard.require(isinstance(deps,list) and len(deps)<=25,"Unexpected deployment page")
         ids={d.get("id") for d in deps}
         guard.require(len(ids)==len(deps) and not seen.intersection(ids),"Repeated deployment page")
         seen.update(ids)
-        for d in deps:
-            if not retirement.owned(d): continue
-            stamp=dt.datetime.fromisoformat(d["created_on"].replace("Z","+00:00"))
-            print("Dedicated QA branch deployment created:",stamp.isoformat(),"; in failed-run window:",start<=stamp<end)
-            if start<=stamp<end: matches[d["id"]]=d
+        matches=[d for d in deps if retirement.owned(d) and dt.datetime.fromisoformat(d["created_on"].replace("Z","+00:00"))==exact]
+        guard.require(len(matches)<=1,"Ambiguous exact deployment timestamp")
+        if matches:
+            match=matches[0]
+            print("Exact previously verified deployment found on page",page)
+            break
         if len(deps)<25: break
-    else: raise ValueError("Bounded deployment inventory incomplete")
-    print("Deployment inventory checked:",len(seen),"; exact failed-run matches:",len(matches))
-    guard.require(len(matches)==1,"Exact failed-run deployment not uniquely identified; no deletion attempted")
-    matches=list(matches.values())
-    retirement.retire(api,opener,base,pages,matches[0]["id"],cfg)
+    guard.require(match is not None,"Exact previously verified deployment not found; no deletion attempted")
+    confirmed=api(retirement.PROJECT+"/deployments/"+match["id"],pages)
+    guard.require(retirement.owned(confirmed) and confirmed["id"]==match["id"] and dt.datetime.fromisoformat(confirmed["created_on"].replace("Z","+00:00"))==exact,"Exact deployment readback mismatch")
+    retirement.retire(api,opener,base,pages,confirmed["id"],cfg)
     guard.require(guard.check_config(account,pages,resources)==cfg,"Configuration changed")
     print("PASS: failed run 47271130344 cleanup reconciled; no customer content approved, no production changes")
 if __name__=="__main__":
