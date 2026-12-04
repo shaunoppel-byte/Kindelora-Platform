@@ -27,3 +27,4 @@ jobs:
       - run: node --test wellbeing/*.test.mjs
       - run: PYTHONPATH=wellbeing python3 -m unittest discover -s wellbeing -p test_upload_approved_six.py
       - run: python3 -m py_compile wellbeing/live-synthetic-preview.py && node --check wellbeing/live-synthetic-browser.mjs
+      - run: python3 -m py_compile wellbeing/live-approved-preview.py && node --check wellbeing/live-approved-browser.mjs
