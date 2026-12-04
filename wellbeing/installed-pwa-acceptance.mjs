@@ -13,7 +13,7 @@ const preflight=process.env.QA_PWA_PREFLIGHT==='true';
 if(!preflight){assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);}
 const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
 const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
-let chrome,browser,cdp,installed=false,stage='startup';
+let chrome,browser,cdp,pageCdp,installed=false,stage='startup';
 const manifestId=origin+'/';
 try{
  chrome=spawn(process.env.WELLBEING_CHROME_BINARY||'google-chrome',['--user-data-dir='+profile,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--user-agent=KINDELORA-QA/1.0 (+https://kindelora.pages.dev)','about:blank'],{stdio:'ignore'});
@@ -41,17 +41,31 @@ try{
  assert.equal(new URL(manifest.id||manifest.start_url,origin).href,manifestId);
  assert.equal(manifest.display,'standalone');assert.equal(new URL(manifest.scope,origin).href,manifestId);
  console.log('PASS: exact standalone manifest validated');
- stage='install';
- await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:origin+'/'});
+ stage='Chrome native manifest discovery';
+ pageCdp=await context.newCDPSession(tab);
+ const native=await pageCdp.send('Page.getAppManifest');
+ assert.equal(new URL(native.url).href,origin+'/manifest.webmanifest');
+ const manifestErrors=(native.errors||[]).map(e=>({critical:!!e.critical,line:e.line,column:e.column}));
+ console.log('Chrome native manifest diagnostics:',JSON.stringify(manifestErrors));
+ assert.ok(!manifestErrors.some(e=>e.critical),'Critical manifest error');
+ try{
+  const result=await pageCdp.send('Page.getInstallabilityErrors');
+  console.log('Chrome installability identifiers:',JSON.stringify((result.installabilityErrors||[]).map(e=>String(e.errorId).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100))));
+ }catch{console.log('Native installability diagnostics unavailable in this Chrome build');}
+ // Chromium supports installing the already-loaded page via its attached session
+ // using only manifestId. Unlike the browser-level URL route, this does not
+ // require fetching the homepage again in an independent WebContents.
+ stage='page-attached install';
+ await pageCdp.send('PWA.install',{manifestId});
  installed=true;
  stage='configure installed display mode';
- await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+ await pageCdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
  stage='OS app registration';
- await cdp.send('PWA.getOsAppState',{manifestId});
+ await pageCdp.send('PWA.getOsAppState',{manifestId});
  console.log('PASS: Chrome OS-integrated desktop PWA installation registered');
  async function launch(url){
   const before=new Set(context.pages());
-  const {targetId}=await cdp.send('PWA.launch',{manifestId,url});
+  const {targetId}=await pageCdp.send('PWA.launch',{manifestId,url});
   assert.ok(targetId);
   const {targetInfo}=await cdp.send('Target.getTargetInfo',{targetId});
   assert.ok(['tab','page'].includes(targetInfo.type),'Unexpected app target type');
@@ -77,7 +91,7 @@ try{
   const r=await p.evaluate(async()=>{const r=await fetch('/api/wellbeing/access',{cache:'no-store'});return {status:r.status,reason:(await r.json()).reason};});
   assert.equal(r.status,503);assert.equal(r.reason,'wellbeing_not_released');
   await p.close();stage='preflight uninstall';
-  await cdp.send('PWA.uninstall',{manifestId});installed=false;
+  await pageCdp.send('PWA.uninstall',{manifestId});installed=false;
   console.log('PASS: genuine installed standalone PWA preflight on disabled Preview; no cloud writes.');
  }else{
  stage='installed membership denial';
@@ -104,12 +118,20 @@ try{
   assert.equal(await p.evaluate(async()=>{for(const k of await caches.keys())for(const r of await(await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
   await p.close();console.log('PASS: genuinely installed desktop standalone PWA '+pin.id+' play/pause/seek/resume/stop, private cache exclusion');
  }
- stage='uninstall';await cdp.send('PWA.uninstall',{manifestId});installed=false;
+ stage='uninstall';await pageCdp.send('PWA.uninstall',{manifestId});installed=false;
  console.log('PASS: actual installed desktop PWA six-category acceptance and uninstall; physical mobile installation not tested.');
  }
-}catch(error){console.error('BLOCKED: installed PWA verification at '+stage+'; error type '+(error?.name||'unknown')+'; no credentials logged');process.exitCode=1;}
+}catch(error){
+ // Preserve useful fixed Chrome error categories without exposing URLs, tokens,
+ // response payloads, or raw protocol messages.
+ const message=String(error?.message||'');
+ const reasons=[[/wasn't found|method not found/i,'CDP method unavailable'],[/not available in current profile/i,'web apps unavailable in Chrome profile'],[/couldn.t fetch install info/i,'Chrome could not fetch install info'],[/manifest.*(inconsistent|mismatch)|inconsistent.*manifest/i,'Chrome manifest identity mismatch'],[/kUserInstallDeclined/i,'Chrome install declined or manifest mismatch'],[/kNotValidManifestForWebApp/i,'Chrome rejected manifest'],[/kGetWebAppInstallInfoFailed/i,'Chrome install information unavailable'],[/kInstallURLLoadFailed/i,'Chrome install URL load failed'],[/kNoValidIconsInManifest/i,'Chrome rejected manifest icons'],[/kWebAppDisabled/i,'Chrome web apps disabled'],[/kWebContentsDestroyed/i,'Chrome install target destroyed'],[/timeout/i,'operation timed out']];
+ const reason=reasons.find(([pattern])=>pattern.test(message))?.[1]||'unclassified';
+ const code=message.match(/\b(k[A-Z][A-Za-z0-9]{2,80})\b/)?.[1]||'none';
+ console.error('BLOCKED: installed PWA verification at '+stage+'; '+reason+'; result code '+code+'; no credentials logged');process.exitCode=1;
+}
 finally{
- if(installed&&cdp){try{await cdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
+ if(installed&&pageCdp){try{await pageCdp.send('PWA.uninstall',{manifestId});}catch{process.exitCode=1;}}
  if(browser)await browser.close().catch(()=>{});
  if(chrome&&!chrome.killed)chrome.kill();
  await delay(500);await rm(profile,{recursive:true,force:true,maxRetries:3});
