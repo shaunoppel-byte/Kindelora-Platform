@@ -87,6 +87,7 @@ def main():
     # Read-only identity probe immediately before activation. No D1 writes or payments.
     qa("preflight")
     attempted=False
+    did=None
     try:
         attempted=True
         set_flag({"type":"plain_text","value":"true"})
@@ -128,12 +129,16 @@ def main():
             print("Release verification unsuccessful; attempting rollback",flush=True)
             errors=[]
             try:
+                live=project()["deployment_configs"]
+                require(without_flag(live)==without_flag(before),"Concurrent configuration change; manual recovery required")
                 set_flag(old_flag)
                 check_change(before,project()["deployment_configs"],False)
             except Exception: errors.append("release flag restore")
             try:
                 require(deployment_ok(api(PROJECT+"/deployments/"+old_id)),"Rollback target invalid")
-                api(PROJECT+"/deployments/"+old_id+"/rollback","POST")
+                current=(project().get("canonical_deployment") or {}).get("id")
+                require(current==old_id or (did and current==did),"Unrelated canonical deployment; manual rollback required")
+                if current!=old_id: api(PROJECT+"/deployments/"+old_id+"/rollback","POST")
                 for _ in range(18):
                     if (project().get("canonical_deployment") or {}).get("id")==old_id: break
                     time.sleep(5)
