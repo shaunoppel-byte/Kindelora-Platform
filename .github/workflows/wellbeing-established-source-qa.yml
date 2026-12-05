@@ -5,18 +5,25 @@ on:
       - 'wellbeing/established-candidates-batch-01.json'
       - 'wellbeing/qa-established-candidates.py'
       - '.github/workflows/wellbeing-established-source-qa.yml'
+      - 'wellbeing/test_established_candidates.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Verify installed audio tools
+      - name: Install free audio tools if absent
         run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
           ffmpeg -version
           ffprobe -version
+      - name: Test download integrity and rejection paths
+        run: python3 -m unittest discover -s wellbeing -p test_established_candidates.py
       - name: Download exact sources and verify full decode
         run: python3 wellbeing/qa-established-candidates.py
