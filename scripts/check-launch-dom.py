@@ -36,5 +36,21 @@ if "scroll-margin-top" not in html:raise SystemExit("Sticky header anchor offset
 print("Validated offline assets, policy links and accessibility CSS")
 
 if not all(x in html for x in ("$8.99","$89.99","17%","plus-monthly-choice","plus-annual-choice")):raise SystemExit("KINDELORA Plus price display missing or outdated")
-if "No payment is taken." not in html:raise SystemExit("Plus prelaunch disclaimer missing")
-print("Verified proposed Plus monthly and annual pricing and checkout disclaimer")
+# Availability is determined by the current runtime, not a permanent prelaunch notice.
+required_disclosures=(
+    "Creating an account will never start a paid subscription.",
+    "Review and explicitly approve payment.",
+    "Your plan, final currency, amount and cancellation terms must be shown before you agree.",
+    "Check current account and subscription availability in the secure membership panel below.",
+    "no payment will be taken.",
+)
+for disclosure in required_disclosures:
+    if disclosure not in html:raise SystemExit("Missing membership disclosure: "+disclosure)
+if not re.search(r'<button\b[^>]*\bid="plus-checkout-button"[^>]*\bdisabled\b',html):
+    raise SystemExit("Checkout must be disabled until runtime readiness checks")
+if not re.search(r'id="plus-availability"[^>]*>Checking subscription availability',html):
+    raise SystemExit("Checkout availability status missing")
+checkout=Path("functions/api/plus/checkout.js").read_text(encoding="utf-8")
+if "KINDELORA_PLUS_CHECKOUT_RELEASE_APPROVED" not in checkout or "status:503" not in checkout:
+    raise SystemExit("Server checkout release guard missing")
+print("Verified Plus pricing, payment consent, runtime availability and checkout release safeguards")
