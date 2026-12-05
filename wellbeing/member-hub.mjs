@@ -1,11 +1,48 @@
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
+import {verifiedLibraryKey,readLibrary,changeLibrary} from './personal-library.mjs';
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
 let generation=0,controller,initialCategoryNavigation=true,catalogue=[];
+const personal=$('personal-library'),personalItems=$('personal-items'),enable=$('personal-enable'),clearSaved=$('personal-clear'),personalStatus=$('personal-status');
+let libraryKey=null,library=null,busy=false;
+function resetPersonal(){libraryKey=null;library=null;busy=false;if(personal){personal.hidden=true;personalItems.replaceChildren();personalStatus.textContent='';}}
+function renderPersonal(){
+ if(!personal||!library||document.hidden)return;
+ personal.hidden=false;enable.hidden=library.enabled;clearSaved.hidden=!library.enabled;
+ personalItems.replaceChildren();
+ if(!library.enabled){personalStatus.textContent='Optional device-only storage is off.';return;}
+ personalStatus.textContent='Saved on this device only. Clear whenever you choose.';
+ const heading=document.createElement('h3');heading.textContent='My favourites';personalItems.append(heading);
+ const saved=catalogue.filter(s=>library.favourites.includes(s.id));
+ if(!saved.length){const p=document.createElement('p');p.textContent='Save a session from your library below.';personalItems.append(p);}
+ for(const s of saved){const a=document.createElement('a');a.href=playerHref(s.id);a.textContent=s.title;personalItems.append(a);}
+ const resume=catalogue.find(s=>s.id===library.resume?.id&&library.resume.seconds<s.duration);
+ if(resume){const a=document.createElement('a');a.href=playerHref(resume.id);a.textContent='Continue listening: '+resume.title;personalItems.append(a);}
+}
+async function loadPersonal(current){
+ if(!personal)return;
+ try{const key=await verifiedLibraryKey({signal:controller.signal});
+  if(current!==generation||document.hidden)return;
+  library=readLibrary(localStorage,key);libraryKey=key;renderPersonal();draw();
+ }catch{if(current===generation)resetPersonal();}
+}
+async function mutate(action){
+ if(!libraryKey||busy||document.hidden)return;
+ const current=generation,key=libraryKey;busy=true;
+ try{
+  const fresh=await verifiedLibraryKey({signal:controller.signal});
+  if(current!==generation||document.hidden)return;
+  if(fresh!==key){clear();status.textContent='Your account has changed. Reopen your library.';return;}
+  library=changeLibrary(localStorage,key,action);renderPersonal();draw();
+ }catch{if(current===generation)personalStatus.textContent='Unable to save. Please try again.';}
+ finally{if(current===generation)busy=false;}
+}
+enable?.addEventListener('click',()=>mutate({type:'enable'}));
+clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -21,7 +58,7 @@ function draw(){
   const heading=document.createElement('h2');heading.textContent=label;heading.id='wb-category-'+category;sessions.append(heading);
   if(!items.length){const p=document.createElement('p');p.textContent='No released sessions in this experience yet.';sessions.append(p);continue;}
   const list=document.createElement('ul');
-  for(const s of items){const li=document.createElement('li'),a=document.createElement('a');a.href=playerHref(s.id);a.textContent=s.title+' · '+Math.ceil(s.duration/60)+' min';li.append(a);list.append(li);}
+  for(const s of items){const li=document.createElement('li'),a=document.createElement('a');a.href=playerHref(s.id);a.textContent=s.title+' · '+Math.ceil(s.duration/60)+' min';li.append(a);if(library?.enabled){const button=document.createElement('button');button.type='button';const selected=library.favourites.includes(s.id);button.textContent=selected?'Remove favourite':'Save favourite';button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',(selected?'Remove favourite: ':'Save favourite: ')+s.title);button.addEventListener('click',()=>mutate({type:'toggle',id:s.id}));li.append(button);}list.append(li);}
   sessions.append(list);
  }
 }
@@ -72,7 +109,7 @@ async function check(){
   tools.hidden=false;sessions.hidden=false;for(const jump of jumps)jump.hidden=false;
   const target=initialCategoryNavigation?Object.keys(categories).find(category=>location.hash==='#wb-category-'+category):null;
   if(target)filter.value=target;
-  draw();showFeature();status.textContent='Choose a moment for yourself.';
+  draw();showFeature();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
   if(initialCategoryNavigation){initialCategoryNavigation=false;if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
  }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check again later.';}}
 }

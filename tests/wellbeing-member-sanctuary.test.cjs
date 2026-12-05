@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const source=fs.readFileSync('wellbeing/member-hub.mjs','utf8').replace(/^import[^\n]+\n/,'');
+const source=fs.readFileSync('wellbeing/member-hub.mjs','utf8').replace(/^import[^\n]+\n/gm,'');
 const cats={breathe:'BREATHE',sleep:'SLEEP',reset:'RESET',meditate:'MEDITATE',soundscapes:'SOUNDSCAPES','daily-calm':'DAILY CALM'};
 const items=[{id:'breathe-01',title:'Quiet breath',duration:120},{id:'sleep-01',title:'Gentle night',duration:300},{id:'daily-calm-01',title:'Morning moment',duration:60}];
 function node(){return {hidden:true,value:'',dataset:{},children:[],textContent:'',append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},addEventListener(n,f){this[n]=f},focus(){},scrollIntoView(){}};}
