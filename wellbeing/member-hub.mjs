@@ -1,3 +1,4 @@
+import {localMoment,chooseMoment} from '../assets/js/signature-moment.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './personal-library.mjs';
 const $=id=>document.getElementById(id);
@@ -69,16 +70,16 @@ function draw(){
  }
 }
 function showFeature(){
- const ordered=[...catalogue].sort((a,b)=>a.id.localeCompare(b.id));
- const day=Math.floor(Date.now()/86400000);
- const daily=ordered.filter(s=>categoryOf(s.id)==='daily-calm');
- const choices=daily.length?daily:ordered;
- const s=choices[day%choices.length];if(!s)return;
+ const now=new Date();
+ const day=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+ const moment=localMoment(now.getHours());
+ const s=chooseMoment(catalogue,now.getHours(),day,categoryOf);if(!s)return;
  const label=document.createElement('p');label.className='eyebrow';label.textContent='YOUR MOMENT FOR TODAY';
  const heading=document.createElement('h2');heading.textContent=s.title;
  const desc=document.createElement('p');desc.textContent=categories[categoryOf(s.id)]+' · '+Math.ceil(s.duration/60)+' min · Featured from the released library';
  const link=document.createElement('a');link.href=playerHref(s.id);link.textContent='Begin your moment →';
- feature.replaceChildren(label,heading,desc,link);feature.hidden=false;
+ const explanation=document.createElement('p');explanation.textContent=categoryOf(s.id)===moment.category?moment.copy+' Suggested for this time of day.':'A suggestion from your available library. Choose any experience that suits you.';
+ feature.replaceChildren(label,heading,desc,explanation,link);feature.hidden=false;
 }
 search.addEventListener('input',draw);filter.addEventListener('change',draw);
 $('wb-clear').addEventListener('click',()=>{search.value='';filter.value='';draw();search.focus();});
