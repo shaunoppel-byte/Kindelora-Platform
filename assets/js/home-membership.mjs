@@ -1,7 +1,7 @@
 const cta=document.getElementById('wb-home-cta'),art=document.getElementById('wb-art-cta'),floating=document.getElementById('wb-floating-cta'),price=document.querySelector('.wb-price'),note=document.getElementById('wb-membership-note');
 let generation=0;
 function render(member){
- const href=member?'/wellbeing/member-hub.html':'/checkout-preview.html';
+ const href=member?'/wellbeing/member-hub.html':'/#plus-checkout-panel';
  const label=member?'Enter Your Wellbeing Hub':'Unlock Your Wellbeing with PLUS';
  cta.href=href;cta.textContent=label+' →';
  art.href=href;art.setAttribute('aria-label',label);art.dataset.member=String(member);art.textContent=member?label+' →':'';
