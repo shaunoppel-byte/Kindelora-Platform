@@ -1,5 +1,5 @@
 // Security patch: v27 rejects ambiguous encoded paths and purges legacy caches.
-const CACHE="kindelora-launch-v32";
+const CACHE="kindelora-launch-v33";
 const ASSETS=["/","/index.html","/app.js","/affirmation-preview.js","/member-favourites.js","/member-favourites.css","/message-catalogue.json","/manifest.webmanifest","/icon.svg","/privacy.html","/terms.html","/offline.html","/assets/js/offline-retry.js","/assets/icon-maskable.svg","/assets/css/mobile-dock.css"];
 // Match the server middleware's fail-closed path policy, including encoded paths.
 // Do not allow an offline cache to serve a path the origin would reject.
@@ -13,7 +13,7 @@ const classifyPath=raw=>{
   return 'public';
 };
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
-self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("kindelora-launch-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 // Never substitute a stale homepage for a failed navigation. Only the generic
 // offline document is returned, with the original requested URL retained for retry.
 const offlineNavigation=async()=>{
