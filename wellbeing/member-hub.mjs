@@ -4,6 +4,14 @@ import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './per
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
+const accessAction=$('wb-access-action'),accessLink=$('wb-access-link');
+function showAccessAction(kind){
+ if(!accessAction||!accessLink)return;
+ accessAction.hidden=!kind;
+ if(kind==='signin'){accessLink.href='/plus-account.html#login';accessLink.textContent='Sign in to your account →';}
+ else if(kind==='plus'){accessLink.href='/#plus-checkout-panel';accessLink.textContent='Explore PLUS membership →';}
+ else{accessLink.href='/plus-account.html#login';accessLink.textContent='Sign in';}
+}
 let generation=0,controller,initialCategoryNavigation=true,catalogue=[];
 const personal=$('personal-library'),personalItems=$('personal-items'),enable=$('personal-enable'),clearSaved=$('personal-clear'),personalStatus=$('personal-status');
 let libraryKey=null,library=null,busy=false;
@@ -49,7 +57,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -92,8 +100,8 @@ async function check(){
  try{
   const response=await fetch('/api/wellbeing/access',{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
   if(stale())return;
-  if(response.status===401){status.textContent='Please sign in to check your membership access.';return;}
-  if(response.status===403){status.textContent='Wellbeing sessions require an active PLUS membership.';return;}
+  if(response.status===401){status.textContent='Please sign in to check your membership access.';showAccessAction('signin');return;}
+  if(response.status===403){status.textContent='Wellbeing sessions require an active PLUS membership.';showAccessAction('plus');return;}
   if(!response.ok)throw new Error('unavailable');
   const gate=await response.json();
   if(stale())return;
