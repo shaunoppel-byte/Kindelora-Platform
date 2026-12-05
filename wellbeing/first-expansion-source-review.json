@@ -1,0 +1,32 @@
+{
+  "baselineSha256": "c3d2d333ff2955738c8473f890081328abbe3b1adb27cd3fd31efde973406dbf",
+  "inventoryRun": 47570809785,
+  "browserRun": 47573666499,
+  "acquisitionRun": 47571506003,
+  "reviewMethod": "established-source",
+  "reviewer": "KINDELORA delegated source review (2026-12-06)",
+  "publisher": "US National Park Service, Rocky Mountain National Park",
+  "rightsEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+  "publicationUrl": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+  "establishedUseEvidence": "Public NPS sound library expressly invites visitors to experience park soundscapes. Exact three published research recordings credited to J. Job, recorded in May–June 2016. Published collection and playback evidence verified; no listener-count claim.",
+  "selected": [
+    {
+      "id": "soundscapes-02",
+      "candidate": "black-canyon-stream",
+      "title": "Black Canyon Stream",
+      "suitabilityEvidence": "Publisher identifies ambient water sounds from a small stream; five-minute original, no detected extended quiet events, peak -1 dBFS. Suitable as a natural-water soundscape, not guided narration. Source-based review, not a listening score."
+    },
+    {
+      "id": "soundscapes-03",
+      "candidate": "big-meadows-dawn",
+      "title": "Dawn at Big Meadows",
+      "suitabilityEvidence": "Publisher documents a dawn nature recording from 2016, presented in its natural soundscape listening collection. Thirteen-minute original, no detected extended quiet events, peak -1 dBFS. Source-based review, not a listening score."
+    },
+    {
+      "id": "soundscapes-04",
+      "candidate": "sun-valley-dawn",
+      "title": "Sun Valley Dawn",
+      "suitabilityEvidence": "Publisher documents dawn near the Colorado River in 2016. Original approximately twenty minutes, two quiet events at -50 dB/3 seconds, peak -1 dBFS; quiet intervals are not decode failures. Source-based natural soundscape selection, not a listening score."
+    }
+  ]
+}
