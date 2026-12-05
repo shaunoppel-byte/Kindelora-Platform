@@ -38,6 +38,13 @@ def main():
     snap=read_snapshot(client,BUCKET,CATALOGUE,256*1024)
     require(snap.content_type=="application/json","Unexpected catalogue type")
     rows=catalogue(snap.raw)["sessions"]
+    review_path=os.path.join(os.path.dirname(__file__),"first-expansion-source-review.json")
+    if os.path.isfile(review_path):
+        with open(review_path) as f: review=json.load(f)
+        require(hashlib.sha256(snap.raw).hexdigest()==review["baselineSha256"],"Production baseline changed; refresh expansion plan before transfer")
+        proposed={r["id"] for r in review["selected"]}
+        require(len(proposed)==3 and proposed.isdisjoint({r["id"] for r in rows}),"Proposed session IDs collide")
+        print("PASS: exact reviewed production baseline and three collision-free proposed IDs; no writes")
     counts=Counter()
     for row in rows:
         sid=row["id"]
