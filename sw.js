@@ -17,8 +17,11 @@ self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=
 // Never substitute a stale homepage for a failed navigation. Only the generic
 // offline document is returned, with the original requested URL retained for retry.
 const offlineNavigation=async()=>{
- const cache=await caches.open(CACHE);
- return (await cache.match("/offline.html"))||new Response("KINDELORA is offline. Reconnect and try again.",{status:503,headers:{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8"}});
+ try{
+  const cache=await caches.open(CACHE),page=await cache.match("/offline.html");
+  if(page)return new Response(await page.text(),{status:503,headers:{"Cache-Control":"no-store","Content-Type":"text/html; charset=utf-8","X-Content-Type-Options":"nosniff"}});
+ }catch{}
+ return new Response("KINDELORA is offline. Reconnect and try again.",{status:503,headers:{"Cache-Control":"no-store","Content-Type":"text/plain; charset=utf-8"}});
 };
 self.addEventListener("fetch",event=>{const req=event.request,url=new URL(req.url);if(url.origin!==self.location.origin||req.method!=="GET")return;const classification=classifyPath(url.pathname);if(classification==="invalid"){event.respondWith(Promise.resolve(new Response("Invalid request path.",{status:400,headers:{"Cache-Control":"no-store"}})));return;}// The safe checkout GET probe must reach Pages middleware; never intercept it with the offline PLUS guard.
 // Exact server-owned GET routes must reach authenticated Pages handlers, never offline cache.
