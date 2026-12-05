@@ -1,0 +1,38 @@
+name: Wellbeing established recording browser QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/established-browser-qa.mjs'
+      - 'wellbeing/reproduce-established-batch.py'
+      - '.github/workflows/wellbeing-established-browser.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install free audio tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Reproduce exact verified masters
+        run: python3 wellbeing/reproduce-established-batch.py "$RUNNER_TEMP/established-batch"
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise actual player and private API with synthetic entitlements
+        run: |
+          export WELLBEING_ESTABLISHED_ROOT="$RUNNER_TEMP/established-batch"
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          node --experimental-default-type=module wellbeing/established-browser-qa.mjs
+      - name: Remove temporary audio
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/established-batch"
