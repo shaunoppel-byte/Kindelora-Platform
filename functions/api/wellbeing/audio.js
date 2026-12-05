@@ -2,6 +2,7 @@ import {approvedAudioMetadata} from '../../../wellbeing/approved-audio-metadata.
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from '../../../wellbeing/catalogue-policy.mjs';
 // Authenticated private SEREN audio. No public URL or fallback.
 import {onRequestGet as access} from './access.js';
+import {publishedSession} from './catalogue.js';
 import {reply} from '../member/_auth.js';
 export function parseAudioRange(value,size){
  if(!Number.isSafeInteger(size)||size<=0)return null;
@@ -25,6 +26,7 @@ export async function onRequestGet(context){
  const store=context.env.WELLBEING_PRIVATE;
  if(!store||typeof store.get!=='function')return reply({ok:false,reason:'audio_unavailable'},503);
  try{
+  if(!await publishedSession(store,id))return reply({ok:false,reason:'audio_unavailable'},404);
   const key='approved/audio/'+id+'.mp3';
   const range=context.request.headers.get('Range');
   if(range!==null){
