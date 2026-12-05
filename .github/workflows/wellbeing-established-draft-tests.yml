@@ -1,0 +1,17 @@
+name: Wellbeing established private staging tests
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/stage-established-drafts.py'
+      - 'wellbeing/test_established_draft_stage.py'
+      - '.github/workflows/wellbeing-established-draft-stage.yml'
+      - '.github/workflows/wellbeing-established-draft-tests.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s wellbeing -p test_established_draft_stage.py
