@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'wellbeing/established-browser-qa.mjs'
+      - 'functions/api/wellbeing/audio.js'
+      - 'functions/api/wellbeing/session.js'
+      - 'functions/api/wellbeing/catalogue.js'
       - 'wellbeing/reproduce-established-batch.py'
       - 'wellbeing/reproduce-nps-batch.py'
       - 'wellbeing/nps-batch-02-technical-evidence.json'
