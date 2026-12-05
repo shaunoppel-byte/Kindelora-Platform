@@ -18,7 +18,7 @@ function fixture(id,bytes,{identity='plus',release=true,approved=true,rights=tru
  const env={KINDELORA_WELLBEING_RELEASE_APPROVED:String(release),MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'x'.repeat(32),
  DB:{prepare(sql){return {bind(){return {async first(){return sql.includes('member_sessions')?{id:'ephemeral-fixture'}:{entitled:identity==='plus'?1:0};}}}}}},
  WELLBEING_PRIVATE:{async head(key){assert.equal(key,'approved/audio/'+id+'.mp3');reads.push(key);return meta;},
- async get(key,options){assert.equal(key,'approved/audio/'+id+'.mp3');reads.push(key);const part=options?.range;if(part)assert.equal(options.onlyIf.etagMatches,meta.etag);return {...meta,range:part,body:part?bytes.slice(part.offset,part.offset+part.length):bytes};}}};
+ async get(key,options){if(key==='approved/catalogue.json'){reads.push(key);return {json:async()=>({approved:true,sessions:[{id,title:'Exact draft fixture',duration:120,approved:true}]})};}assert.equal(key,'approved/audio/'+id+'.mp3');reads.push(key);const part=options?.range;if(part)assert.equal(options.onlyIf.etagMatches,meta.etag);return {...meta,range:part,body:part?bytes.slice(part.offset,part.offset+part.length):bytes};}}};
  const headers={};if(identity!=='anonymous')headers.Cookie='kindelora_session='+'a'.repeat(64);if(range)headers.Range=range;
  return {env,reads,request:new Request('https://fixture.invalid/api/wellbeing/audio?id='+id,{headers})};
 }
