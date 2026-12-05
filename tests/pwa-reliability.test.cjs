@@ -1,0 +1,53 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('sw.js','utf8');
+function setup({offline=true,cached=true}={}){
+ const events={},matched=[],deleted=[],fetched=[],precached=[];
+ const cache={match:async path=>{matched.push(path);return cached&&path==='/offline.html'?{text:async()=>'<h1>A little pause.</h1>'}:null;},addAll:async paths=>precached.push(...paths)};
+ const caches={open:async()=>cache,keys:async()=>['kindelora-launch-v31','kindelora-launch-v32'],delete:async key=>deleted.push(key)};
+ const self={location:{origin:'https://kindelora.pages.dev'},addEventListener:(n,fn)=>events[n]=fn,skipWaiting:()=>{},clients:{claim:()=>{}}};
+ vm.runInNewContext(source,{self,caches,URL,Response,fetch:async(req,opts)=>{fetched.push({req,opts});if(offline)throw Error('offline');return new Response('network');}});
+ async function request(path,mode='navigate',destination='document'){
+  let promise;events.fetch({request:{url:'https://kindelora.pages.dev'+path,method:'GET',mode,destination,headers:{has:()=>false}},respondWith:p=>promise=p});
+  return promise?await promise:null;
+ }
+ async function lifecycle(name){let p;events[name]({waitUntil:value=>p=value});await p;}
+ return {request,lifecycle,matched,deleted,fetched,precached};
+}
+test('offline navigation preserves unavailable status instead of substituting homepage',async()=>{
+ const m=setup();
+ for(const path of ['/','/plus-account.html','/wellbeing/member-hub.html','/wellbeing/private-player.html?session=sleep-01']){
+  const r=await m.request(path);assert.equal(r.status,503);assert.match(await r.text(),/A little pause/);assert.equal(r.headers.get('cache-control'),'no-store');
+ }
+ assert.ok(!m.matched.includes('/index.html'));
+});
+test('offline cache miss still yields honest unavailable response',async()=>{
+ const r=await setup({cached:false}).request('/');assert.equal(r.status,503);assert.match(await r.text(),/Reconnect/);
+});
+test('private audio, protected assets and encoded paths fail closed',async()=>{
+ const m=setup();
+ assert.equal((await m.request('/api/wellbeing/audio?id=sleep-01','cors','audio')).status,503);
+ assert.equal((await m.request('/assets/premium/test.mp3','cors','audio')).status,403);
+ assert.equal((await m.request('/%252fprivate')).status,400);
+ assert.equal((await m.request('/wellbeing/personal-library.mjs','cors','script')).status,503);
+ assert.equal(m.matched.length,0);
+});
+test('existing server-owned checkout and member APIs are not intercepted',async()=>{
+ const m=setup();for(const path of ['/api/plus/checkout','/api/plus/status','/api/member/me','/api/member/entitlement'])assert.equal(await m.request(path,'cors',''),null);
+});
+test('online navigation remains network first and activation purges stale versions',async()=>{
+ const m=setup({offline:false});
+ assert.equal(await (await m.request('/wellbeing/member-hub.html')).text(),'network');
+ assert.equal(m.fetched[0].opts.cache,'no-store');
+ await m.lifecycle('install');assert.ok(m.precached.includes('/offline.html'));assert.ok(m.precached.includes('/assets/js/offline-retry.js'));
+ await m.lifecycle('activate');assert.ok(m.deleted.includes('kindelora-launch-v31'));assert.ok(!m.deleted.includes('kindelora-launch-v32'));
+});
+test('manifest preserves original identity and declares a distinct maskable icon',()=>{
+ const m=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));
+ assert.equal(m.id,'/');assert.equal(m.start_url,'/');assert.equal(m.display,'standalone');
+ assert.ok(m.icons.some(i=>i.src==='/icon.svg'&&i.purpose==='any'));
+ const mask=m.icons.find(i=>i.purpose==='maskable');assert.ok(mask);assert.ok(fs.existsSync(mask.src.slice(1)));
+ assert.ok(m.shortcuts.some(i=>i.url==='/#wellbeing-showcase'));
+});
