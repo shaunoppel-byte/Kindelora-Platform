@@ -9,6 +9,19 @@ export async function verifiedLibraryKey({fetcher=globalThis.fetch,cryptoImpl=gl
  return PREFIX+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
 const safeKey=key=>typeof key==='string'&&/^kin-wb-personal-v1:[a-f0-9]{64}$/.test(key);
+// A journey entry is an explicitly saved listening moment, not a medical outcome.
+export function validMoment(x){
+ return validSessionId(x?.id)&&typeof x.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&Number.isFinite(Date.parse(x.day+'T00:00:00Z'))&&new Date(x.day+'T00:00:00Z').toISOString().slice(0,10)===x.day&&Number.isInteger(x.seconds)&&x.seconds>0&&x.seconds<=86400;
+}
+function cleanMoments(items){
+ const entries=new Map();
+ for(const x of (Array.isArray(items)?items.slice(0,180):[])){if(!validMoment(x))continue;const key=x.day+':'+x.id;const prior=entries.get(key);if(!prior||prior.seconds<x.seconds)entries.set(key,{id:x.id,day:x.day,seconds:x.seconds});}
+ return [...entries.values()].sort((a,b)=>b.day.localeCompare(a.day)).slice(0,90);
+}
+export function journeySummary(items){
+ const moments=cleanMoments(items);
+ return {moments:moments.length,seconds:moments.reduce((n,x)=>n+x.seconds,0),days:new Set(moments.map(x=>x.day)).size};
+}
 export function readLibrary(storage,key){
  if(!safeKey(key))throw Error('invalid_scope');
  const raw=storage.getItem(key);if(!raw)return {enabled:false,favourites:[],resume:null};
@@ -18,7 +31,7 @@ export function readLibrary(storage,key){
   const favourites=Array.isArray(d.favourites)?[...new Set(d.favourites.filter(validSessionId))].slice(0,70):[];
   const r=d.resume;
   const resume=validSessionId(r?.id)&&Number.isInteger(r.seconds)&&r.seconds>0&&r.seconds<=86400?{id:r.id,seconds:r.seconds}:null;
-  return {enabled:true,favourites,resume};
+  return {enabled:true,favourites,resume,...(Array.isArray(d.journey)?{journey:cleanMoments(d.journey)}:{})};
  }catch{return {enabled:false,favourites:[],resume:null};}
 }
 export function changeLibrary(storage,key,action){
@@ -31,6 +44,8 @@ export function changeLibrary(storage,key,action){
    d.favourites=d.favourites.includes(action.id)?d.favourites.filter(id=>id!==action.id):[...d.favourites,action.id].slice(0,70);
   }else if(action.type==='resume'&&validSessionId(action.id)&&Number.isInteger(action.seconds)&&action.seconds>0&&action.seconds<=86400){d.resume={id:action.id,seconds:action.seconds};}
   else if(action.type==='forgetResume'){d.resume=null;}
+  else if(action.type==='recordMoment'&&validMoment(action)){d.journey=cleanMoments([action,...(d.journey||[])]);}
+  else if(action.type==='clearJourney'){delete d.journey;}
   else throw Error('invalid_action');
  }
  storage.setItem(key,JSON.stringify(d));return d;
