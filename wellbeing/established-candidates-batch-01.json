@@ -1,0 +1,35 @@
+[
+  {
+    "candidate": "forest-creek",
+    "category": "soundscapes",
+    "title": "Forest lawn creek",
+    "creator": "Dsw4",
+    "source": "https://commons.wikimedia.org/wiki/File:Forest_lawn_creek.ogg",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Forest_lawn_creek.ogg",
+    "license": "PD-self",
+    "licenseEvidence": "https://commons.wikimedia.org/w/index.php?title=File:Forest_lawn_creek.ogg&oldid=1257351126",
+    "sourceSha1": "1fe5871f63cd7737d992d1afaee348f9504facba",
+    "sourceBytes": 19189608,
+    "duration": 449.073922902494,
+    "publication": "2008-12-04",
+    "attribution": "Dsw4 — Forest lawn creek, Wikimedia Commons, public domain; format-only MP3 conversion.",
+    "approved": false
+  },
+  {
+    "candidate": "amazon-toucans",
+    "category": "soundscapes",
+    "title": "Toucans singing in the Amazonian rainforest",
+    "creator": "Felix Blume",
+    "source": "https://commons.wikimedia.org/wiki/File:404114_felix-blume_toucans-singing-in-the-amazonian-rainforest-brazil.ogg",
+    "originalPublisher": "https://freesound.org/people/felix.blume/sounds/404114/",
+    "download": "https://upload.wikimedia.org/wikipedia/commons/8/87/404114_felix-blume_toucans-singing-in-the-amazonian-rainforest-brazil.ogg",
+    "license": "CC0-1.0",
+    "licenseEvidence": "https://commons.wikimedia.org/w/index.php?title=File:404114_felix-blume_toucans-singing-in-the-amazonian-rainforest-brazil.ogg&oldid=768084812",
+    "sourceSha1": "154e9b69249520293243d08badfe422c46834801",
+    "sourceBytes": 7160067,
+    "duration": 433.770666666667,
+    "publication": "2017-10-09",
+    "attribution": "Felix Blume — Toucans singing in the Amazonian rainforest, Freesound / Wikimedia Commons, CC0; format-only MP3 conversion.",
+    "approved": false
+  }
+]
