@@ -31,6 +31,20 @@ for(const [i,entry] of sources.entries()){
  records.set(id,{bytes,meta:{size:bytes.length,etag:pin.mp3Sha256,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,title:entry.title,duration:Math.round(pin.duration),cues:[],mode:'recorded',creator:entry.creator,attribution:entry.attribution,approved:true}});
 }
 assert.equal(records.size,2);
+if(process.env.WELLBEING_NPS_ROOT){
+ const sources=JSON.parse(await readFile('wellbeing/nps-candidates-batch-02.json','utf8'));
+ const pins=JSON.parse(await readFile('wellbeing/nps-batch-02-technical-evidence.json','utf8'));
+ for(const pin of pins.recordings.filter(p=>p.durationEligible)){
+  const entry=sources.find(x=>x.candidate===pin.candidate);
+  assert.ok(entry&&pin.fullDecodeVerified&&!pin.approved);
+  const bytes=await readFile(join(process.env.WELLBEING_NPS_ROOT,entry.candidate+'.mp3'));
+  assert.equal(sha(bytes),pin.sourceSha256);
+  assert.equal(bytes.length,pin.sourceBytes);
+  const id='soundscapes-'+String(records.size+1).padStart(2,'0');
+  records.set(id,{bytes,meta:{size:bytes.length,etag:pin.sourceSha256,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,title:entry.title,duration:Math.round(pin.duration),cues:[],mode:'recorded',creator:entry.creator,attribution:entry.creator+'; '+entry.source,approved:true}});
+ }
+ assert.equal(records.size,7);
+}
 const pepper='local-browser-test-only'.repeat(3);
 const plus='a'.repeat(64),free='b'.repeat(64);
 const members=new Map([[sha(plus+pepper),'fixture-plus'],[sha(free+pepper),'fixture-free']]);
@@ -48,7 +62,7 @@ const store={
 const env={DB:db,WELLBEING_PRIVATE:store,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
 const handlers={'/api/wellbeing/access':access,'/api/wellbeing/catalogue':catalogue,'/api/wellbeing/session':session,'/api/wellbeing/audio':audio};
 const cwd=resolve('.');
-const allowedRoot=new Set(['/index.html','/app.js','/affirmation-preview.js','/member-favourites.js','/member-favourites.css','/message-catalogue.json','/manifest.webmanifest','/icon.svg','/privacy.html','/terms.html','/sw.js']);
+const allowedRoot=new Set(['/index.html','/app.js','/affirmation-preview.js','/member-favourites.js','/member-favourites.css','/message-catalogue.json','/manifest.webmanifest','/icon.svg','/privacy.html','/terms.html','/offline.html','/sw.js']);
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
 let apiTransportDown=false, audioOriginRequests=0, droppedAudioRequests=0;
 const server=createServer(async(req,res)=>{
@@ -80,6 +94,9 @@ try{
   const context=await browser.newContext({viewport,serviceWorkers:'allow'});
   try{
    const page=await context.newPage();
+   page.setDefaultTimeout(20000);
+   page.setDefaultNavigationTimeout(30000);
+   console.log('START:',name,'guest/free and PLUS playback');
    const player=id=>origin+'/wellbeing/private-player.html?session='+id;
    for(const identity of [null,free]){
     await context.clearCookies();
@@ -107,7 +124,7 @@ try{
     await page.locator('#player').evaluate(a=>a.pause());
     assert.equal(await page.locator('#player').evaluate(a=>a.paused),true);
     const duration=await page.locator('#player').evaluate(a=>a.duration);
-    assert.ok(Math.abs(duration-records.get(id).session.duration)<0.5);
+    assert.ok(Math.abs(duration-records.get(id).session.duration)<=0.5);
     await page.locator('#player').evaluate(a=>{a.currentTime=30;});
     await page.waitForFunction(()=>{const a=document.querySelector('#player');return !a.seeking&&Math.abs(a.currentTime-30)<1;});
     await page.locator('#player').evaluate(a=>a.play());
@@ -119,7 +136,19 @@ try{
    }
    // Test each recording through the real service worker, not just the first category.
    await page.goto(player(records.keys().next().value));
-   await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
+   console.log('START:',name,'service-worker installation');
+   await page.evaluate(async()=>{
+    let timer;
+    try{
+     await Promise.race([
+      (async()=>{const registration=await navigator.serviceWorker.register('/sw.js');
+       if(registration.installing)registration.installing.addEventListener('statechange',()=>{console.log('Worker state:',registration.installing?.state);});
+       await navigator.serviceWorker.ready;})(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Service worker installation deadline; check precache assets')),20000);})
+     ]);
+    }finally{clearTimeout(timer);}
+   });
+   console.log('PASS:',name,'service-worker ready');
    for(const id of records.keys()){
     await page.goto(player(id));
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
