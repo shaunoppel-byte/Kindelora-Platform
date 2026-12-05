@@ -1,0 +1,52 @@
+name: Wellbeing first expansion private Preview transfer
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Confirm actual free-tier headroom for 75 MB of Preview storage and QA operations'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Confirm capacity
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+        run: test "$CONFIRM" = FIRST_EXPANSION_PREVIEW_FREE_HEADROOM_VERIFIED
+      - name: Install existing free tools
+        run: |
+          python -m pip install beautifulsoup4==4.13.4 boto3==1.40.76
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - name: Reproduce and audit accepted masters
+        run: |
+          python wellbeing/reproduce-nps-batch.py "$RUNNER_TEMP/nps-batch"
+          python wellbeing/build-first-expansion-package.py "$RUNNER_TEMP/nps-batch" "$RUNNER_TEMP/first-expansion"
+      - name: Conditional Preview publication and readback
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+        run: python wellbeing/transfer-first-expansion-preview.py
+      - name: Remove temporary media
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/nps-batch" "$RUNNER_TEMP/first-expansion"
