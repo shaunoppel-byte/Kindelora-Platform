@@ -18,7 +18,7 @@ function setup(reply){
  return {ids,cards,plans,price,events,document};
 }
 test('native six-category showcase replaces the noninteractive artwork',()=>{
- const section=html.match(/<section id="wellbeing-showcase"[\s\S]*?<\/section>/)[0];
+ const section=html.match(/<section id="wellbeing-showcase"[\s\S]*?(?=<section id="motivational-monday")/)[0];
  assert.doesNotMatch(section,/kindelora-premium-cx-hero\.png/);
  assert.equal((section.match(/data-wb-category=/g)||[]).length,6);
  for(const id of categoryIds)assert.match(section,new RegExp('data-wb-category="'+id+'"'));

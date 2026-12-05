@@ -2,18 +2,21 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const source=fs.readFileSync('wellbeing/sanctuary-greeting.mjs','utf8');
+const source=fs.readFileSync('wellbeing/sanctuary-greeting.mjs','utf8').replace(/^import[^\n]+\n/gm,'');
+let signature;
+test.before(async()=>{signature=await import('../assets/js/signature-moment.mjs');});
+class MorningDate extends Date{constructor(...args){super(...(args.length?args:[2026,11,5,8,0]));}}
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function setup(fetch){
  const heading={textContent:''},events={};
  const document={hidden:false,getElementById:()=>heading,addEventListener:(n,fn)=>events[n]=fn};
- vm.runInNewContext(source,{document,window:{addEventListener:(n,fn)=>events[n]=fn},fetch,AbortController});
+ vm.runInNewContext(source,{document,window:{addEventListener:(n,fn)=>events[n]=fn},fetch,AbortController,Date:MorningDate,localMoment:signature.localMoment});
  return {heading,events,document};
 }
 const response=data=>({ok:true,json:async()=>data});
 test('verified PLUS greeting uses preferred name and clears on pagehide',async()=>{
  const m=setup(async url=>response(url.endsWith('/access')?{available:true,entitled:true}:{preferred_name:'Alex'}));
- await tick();assert.equal(m.heading.textContent,'Welcome back, Alex.');
+ await tick();assert.equal(m.heading.textContent,'Good morning, Alex.');
  m.events.pagehide();assert.equal(m.heading.textContent,'Welcome to your sanctuary.');
 });
 test('denied access never requests private preferences',async()=>{

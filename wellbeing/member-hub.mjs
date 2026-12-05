@@ -4,7 +4,9 @@ import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './per
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
-const accessAction=$('wb-access-action'),accessLink=$('wb-access-link');
+const accessAction=$('wb-access-action'),accessLink=$('wb-access-link'),retryAction=$('wb-retry-action');
+$('wb-retry')?.addEventListener('click',()=>check());
+function showRetry(visible){if(retryAction)retryAction.hidden=!visible;}
 function showAccessAction(kind){
  if(!accessAction||!accessLink)return;
  accessAction.hidden=!kind;
@@ -57,7 +59,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){showAccessAction(null);resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -119,14 +121,14 @@ async function check(){
    if(seen.has(s.id)||typeof s.id!=='string'||!validSessionId(s.id)||typeof s.title!=='string'||!s.title.trim()||s.title.length>500||!Number.isInteger(s.duration)||s.duration<=0)throw new Error('unavailable');
    seen.add(s.id);validated.push({id:s.id,title:s.title,duration:s.duration});
   }
-  if(!validated.length){status.textContent='No wellbeing sessions are currently available.';return;}
+  if(!validated.length){status.textContent='No wellbeing sessions are currently available.';showRetry(true);return;}
   catalogue=validated;
   tools.hidden=false;sessions.hidden=false;for(const jump of jumps)jump.hidden=false;
   const target=initialCategoryNavigation?Object.keys(categories).find(category=>location.hash==='#wb-category-'+category):null;
   if(target)filter.value=target;
   draw();showFeature();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
   if(initialCategoryNavigation){initialCategoryNavigation=false;if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
- }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check again later.';}}
+ }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check your connection and try again.';showRetry(true);}}
 }
 check();
 window.addEventListener('pagehide',clear);
