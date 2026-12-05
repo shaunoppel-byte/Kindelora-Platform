@@ -1,0 +1,16 @@
+name: Wellbeing additive catalogue transport tests
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/additive_catalogue_transport.py'
+      - 'wellbeing/test_additive_catalogue_transport.py'
+      - '.github/workflows/wellbeing-additive-transport.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s wellbeing -p test_additive_catalogue_transport.py
