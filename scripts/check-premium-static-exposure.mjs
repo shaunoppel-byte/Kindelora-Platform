@@ -62,7 +62,19 @@ assert(middleware.includes('onRequest')&&middleware.includes('403'),'No fail-clo
 assert(middleware.includes('(?:plus|premium|members)'),'Premium namespaces not denied by default');
 assert(sw.includes('(?:plus|premium|members)'),'Offline premium namespaces not denied by default');
 const handlers={};
-vm.runInNewContext(sw,{self:{location:{origin:'https://kindelora.pages.dev'},addEventListener:(name,fn)=>{handlers[name]=fn}},URL,Response,Promise});
+const currentCache=sw.match(/const CACHE="([^"]+)"/)?.[1];
+const legacyCaches=['kindelora-launch-v1','kindelora-launch-v33','unknown-legacy-cache'];
+const deletedCaches=[];
+let claimed=false;
+vm.runInNewContext(sw,{self:{location:{origin:'https://kindelora.pages.dev'},addEventListener:(name,fn)=>{handlers[name]=fn},clients:{claim:()=>{claimed=true}}},caches:{keys:async()=>[...legacyCaches,currentCache],delete:async key=>{deletedCaches.push(key);return true}},URL,Response,Promise});
+// Exercise actual activation, rather than relying solely on source text.
+assert(Boolean(currentCache)&&!legacyCaches.includes(currentCache),'Current cache version not distinct from legacy caches');
+let activation;
+handlers.activate({waitUntil:p=>{activation=p}});
+await activation;
+assert(legacyCaches.every(key=>deletedCaches.includes(key)),'Activation left stale or unknown caches');
+assert(!deletedCaches.includes(currentCache),'Activation deleted the active cache');
+assert(claimed,'Activation did not claim clients after cleanup');
 for(const path of ['/api/plus/status','/api/plus/sandbox-checkout','/api/plus/schema-readiness','/api/plus/subscription','/api/plus/entitlement','/api/plus/checkout']){
  let intercepted=false;
  handlers.fetch({request:new Request('https://kindelora.pages.dev'+path+'?probe=1'),respondWith:()=>{intercepted=true}});
