@@ -1,7 +1,7 @@
 {
   "name": "KINDELORA — A little kindness can change a day",
   "short_name": "KINDELORA",
-  "description": "Kindness, encouragement and thoughtful moments.. Operated by Oppel Enterprises Group (Pty) Ltd, registration number 2026/907492/07.",
+  "description": "Kindness, encouragement and thoughtful moments. Operated by Oppel Enterprises Group (Pty) Ltd, registration number 2026/907492/07.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,6 +13,37 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    },
+    {
+      "src": "/assets/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "Wellbeing",
+      "short_name": "Wellbeing",
+      "url": "/#wellbeing-showcase",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any"
+        }
+      ]
+    },
+    {
+      "name": "My account",
+      "short_name": "Account",
+      "url": "/plus-account.html",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any"
+        }
+      ]
     }
   ]
 }
