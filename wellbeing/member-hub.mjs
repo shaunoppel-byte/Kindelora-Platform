@@ -1,5 +1,5 @@
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
-import {verifiedLibraryKey,readLibrary,changeLibrary} from './personal-library.mjs';
+import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './personal-library.mjs';
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
@@ -18,7 +18,13 @@ function renderPersonal(){
  if(!saved.length){const p=document.createElement('p');p.textContent='Save a session from your library below.';personalItems.append(p);}
  for(const s of saved){const a=document.createElement('a');a.href=playerHref(s.id);a.textContent=s.title;personalItems.append(a);}
  const resume=catalogue.find(s=>s.id===library.resume?.id&&library.resume.seconds<s.duration);
- if(resume){const a=document.createElement('a');a.href=playerHref(resume.id);a.textContent='Continue listening: '+resume.title;personalItems.append(a);}
+ if(resume){const a=document.createElement('a');a.href=playerHref(resume.id)+'&resume=1';a.textContent='Continue listening: '+resume.title;personalItems.append(a);}
+ const journey=document.createElement('section');journey.className='wb-journey';const journeyHeading=document.createElement('h3');journeyHeading.textContent='Your moments of kindness';journey.append(journeyHeading);
+ const summary=journeySummary(library.journey);const metrics=document.createElement('div');metrics.className='wb-journey-metrics';
+ for(const [label,value] of [['Saved moments',summary.moments],['Minutes saved',Math.floor(summary.seconds/60)],['Days with saved moments',summary.days]]){const card=document.createElement('div'),number=document.createElement('strong'),caption=document.createElement('span');number.textContent=String(value);caption.textContent=label;card.append(number,caption);metrics.append(card);}journey.append(metrics);
+ const note=document.createElement('p');note.textContent='At your own pace. These reflect only listening moments you choose to save on this device, not health outcomes.';journey.append(note);
+ if(summary.moments){const recent=document.createElement('h4');recent.textContent='Recently saved moments';journey.append(recent);for(const entry of library.journey.slice(0,5)){const session=catalogue.find(s=>s.id===entry.id);if(!session)continue;const a=document.createElement('a');a.href=playerHref(session.id);a.textContent=session.title+' · '+entry.day;journey.append(a);}const erase=document.createElement('button');erase.type='button';erase.textContent='Clear journey history';erase.addEventListener('click',()=>mutate({type:'clearJourney'}));journey.append(erase);}
+ personalItems.append(journey);
 }
 async function loadPersonal(current){
  if(!personal)return;
