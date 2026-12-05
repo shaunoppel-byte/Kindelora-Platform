@@ -9,6 +9,7 @@ function render(member){
  for(const link of [cta,art]){if(link){link.href=href;link.textContent=label+' →';link.setAttribute('aria-label',label);}}
  if(floating){floating.href=href;floating.setAttribute('aria-label',member?'My Wellbeing Hub':'Join KINDELORA Plus');if(floating.firstChild)floating.firstChild.textContent=member?'My Wellbeing Hub ':'Join KINDELORA Plus ';}
  for(const card of cards){const category=card.dataset.wbCategory;card.href=member&&categories.has(category)?hub+'#wb-category-'+category:checkout;}
+ const dock=document.getElementById('dock-wellbeing');if(dock)dock.href=member?hub:'#wellbeing-showcase';
  if(price)price.hidden=member;if(note)note.hidden=member;
 }
 for(const link of document.querySelectorAll('[data-wb-plan]')){
