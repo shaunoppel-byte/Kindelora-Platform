@@ -9,6 +9,25 @@ export function approvedSession(data,s){
  try{if(data.mode==='recorded')return validRecordedSession(data);if(categoryOf(s.id)==='soundscapes'&&data.cues.length===0)return true;createNarrationTimeline(data);return true;}catch{return false;}
 }
 
+// The catalogue is the atomic publication boundary. A staged approved object alone
+// never authorizes delivery, including a guessed URL or post-rollback request.
+export async function readPublishedCatalogue(store){
+ if(!store||typeof store.get!=='function')throw new Error('catalogue_unavailable');
+ const object=await store.get('approved/catalogue.json');
+ if(!object)throw new Error('catalogue_unavailable');
+ const data=await object.json();
+ if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)throw new Error('invalid_catalogue');
+ const seen=new Set();
+ for(const s of data.sessions){
+  if(!validSessionId(s?.id)||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)throw new Error('invalid_catalogue');
+  seen.add(s.id);
+ }
+ return data.sessions;
+}
+export async function publishedSession(store,id){
+ return (await readPublishedCatalogue(store)).find(s=>s.id===id)||null;
+}
+
 export async function onRequestGet(context){
  const gate=await access(context);
  if(gate.status!==200)return gate;
@@ -16,19 +35,11 @@ export async function onRequestGet(context){
  if(decision.entitled!==true||decision.available!==true)return reply({ok:false},403);
  const store=context.env.WELLBEING_PRIVATE;
  try{
-  const object=await store.get('approved/catalogue.json');
-  if(!object)return reply({ok:false},503);
-  const data=await object.json();
-  if(data?.approved!==true||!Array.isArray(data.sessions)||data.sessions.length>MAX_SESSIONS)return reply({ok:false},503);
-  const seen=new Set(),sessions=[];
+  const published=await readPublishedCatalogue(store),sessions=[];
   const category=new URL(context.request.url).searchParams.get('category');
   if(category!==null&&!Object.hasOwn(categories,category))return reply({ok:false},400);
-  if(category===null&&data.sessions.length>15)return reply({ok:false,reason:'category_required'},400);
-  for(const s of data.sessions){
-   if(!validSessionId(s?.id)||typeof s.id!=='string'||seen.has(s.id)||s.approved!==true||typeof s.title!=='string'||!s.title.trim()||s.title.length>120||!Number.isInteger(s.duration)||s.duration<1||s.duration>3600)return reply({ok:false},503);
-   seen.add(s.id);
-  }
-  for(const s of data.sessions){
+  if(category===null&&published.length>15)return reply({ok:false,reason:'category_required'},400);
+  for(const s of published){
    if(category!==null&&categoryOf(s.id)!==category)continue;
    const [session,audio]=await Promise.all([store.get('approved/sessions/'+s.id+'.json'),store.head('approved/audio/'+s.id+'.mp3')]);
    if(!session||!audio||!approvedAudioMetadata(audio)||!Number.isSafeInteger(audio.size)||audio.size<=0)continue;
