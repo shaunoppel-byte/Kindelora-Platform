@@ -1,0 +1,25 @@
+name: Wellbeing production expansion inventory
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/read-expansion-inventory.py'
+      - '.github/workflows/wellbeing-expansion-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install boto3==1.40.76
+      - name: Verify live catalogue and private object metadata without writes
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+        run: python3 wellbeing/read-expansion-inventory.py
