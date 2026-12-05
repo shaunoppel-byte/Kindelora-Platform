@@ -1,8 +1,17 @@
+import {localMoment,chooseMoment} from '../assets/js/signature-moment.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './personal-library.mjs';
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
+const accessAction=$('wb-access-action'),accessLink=$('wb-access-link');
+function showAccessAction(kind){
+ if(!accessAction||!accessLink)return;
+ accessAction.hidden=!kind;
+ if(kind==='signin'){accessLink.href='/plus-account.html#login';accessLink.textContent='Sign in to your account →';}
+ else if(kind==='plus'){accessLink.href='/#plus-checkout-panel';accessLink.textContent='Explore PLUS membership →';}
+ else{accessLink.href='/plus-account.html#login';accessLink.textContent='Sign in';}
+}
 let generation=0,controller,initialCategoryNavigation=true,catalogue=[];
 const personal=$('personal-library'),personalItems=$('personal-items'),enable=$('personal-enable'),clearSaved=$('personal-clear'),personalStatus=$('personal-status');
 let libraryKey=null,library=null,busy=false;
@@ -48,7 +57,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -69,16 +78,16 @@ function draw(){
  }
 }
 function showFeature(){
- const ordered=[...catalogue].sort((a,b)=>a.id.localeCompare(b.id));
- const day=Math.floor(Date.now()/86400000);
- const daily=ordered.filter(s=>categoryOf(s.id)==='daily-calm');
- const choices=daily.length?daily:ordered;
- const s=choices[day%choices.length];if(!s)return;
+ const now=new Date();
+ const day=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+ const moment=localMoment(now.getHours());
+ const s=chooseMoment(catalogue,now.getHours(),day,categoryOf);if(!s)return;
  const label=document.createElement('p');label.className='eyebrow';label.textContent='YOUR MOMENT FOR TODAY';
  const heading=document.createElement('h2');heading.textContent=s.title;
  const desc=document.createElement('p');desc.textContent=categories[categoryOf(s.id)]+' · '+Math.ceil(s.duration/60)+' min · Featured from the released library';
  const link=document.createElement('a');link.href=playerHref(s.id);link.textContent='Begin your moment →';
- feature.replaceChildren(label,heading,desc,link);feature.hidden=false;
+ const explanation=document.createElement('p');explanation.textContent=categoryOf(s.id)===moment.category?moment.copy+' Suggested for this time of day.':'A suggestion from your available library. Choose any experience that suits you.';
+ feature.replaceChildren(label,heading,desc,explanation,link);feature.hidden=false;
 }
 search.addEventListener('input',draw);filter.addEventListener('change',draw);
 $('wb-clear').addEventListener('click',()=>{search.value='';filter.value='';draw();search.focus();});
@@ -91,8 +100,8 @@ async function check(){
  try{
   const response=await fetch('/api/wellbeing/access',{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
   if(stale())return;
-  if(response.status===401){status.textContent='Please sign in to check your membership access.';return;}
-  if(response.status===403){status.textContent='Wellbeing sessions require an active PLUS membership.';return;}
+  if(response.status===401){status.textContent='Please sign in to check your membership access.';showAccessAction('signin');return;}
+  if(response.status===403){status.textContent='Wellbeing sessions require an active PLUS membership.';showAccessAction('plus');return;}
   if(!response.ok)throw new Error('unavailable');
   const gate=await response.json();
   if(stale())return;

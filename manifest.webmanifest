@@ -44,6 +44,17 @@
           "sizes": "any"
         }
       ]
+    },
+    {
+      "name": "A free quiet moment",
+      "short_name": "Quiet moment",
+      "url": "/#wb-free-moment",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any"
+        }
+      ]
     }
   ]
 }
