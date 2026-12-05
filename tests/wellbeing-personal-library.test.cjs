@@ -40,5 +40,5 @@ test('player and hub verify identity before writes and preserve lifecycle closur
  for(const s of [player,hub]){assert.match(s,/fresh=await verifiedLibraryKey/);assert.match(s,/fresh!==key/);}
  assert.match(player,/function end\(\)\{cancelTimer\(\);clearPersonal\(\)/);
  assert.match(player,/if\(document\.hidden\)end\(\)/);
- assert.match(hub,/function clear\(\)\{resetPersonal\(\)/);
+ assert.match(hub,/function clear\(\)\{showAccessAction\(null\);resetPersonal\(\)/);
 });
