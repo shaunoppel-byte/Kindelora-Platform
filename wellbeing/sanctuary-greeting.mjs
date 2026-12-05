@@ -1,3 +1,4 @@
+import {localMoment} from '../assets/js/signature-moment.mjs';
 const heading=document.getElementById('sanctuary-greeting');
 const generic='Welcome to your sanctuary.';
 let generation=0,controller;
@@ -16,7 +17,7 @@ async function refresh(){
   if(stale()||!response.ok)return;
   const data=await response.json();
   const name=typeof data.preferred_name==='string'?data.preferred_name.trim():'';
-  if(!stale()&&name.length>0&&name.length<=40&&!/[<>\x00-\x1f\x7f]/.test(name))heading.textContent='Welcome back, '+name+'.';
+  if(!stale()&&name.length>0&&name.length<=40&&!/[<>\x00-\x1f\x7f]/.test(name))heading.textContent=localMoment(new Date().getHours()).greeting+', '+name+'.';
  }catch{if(!stale())heading.textContent=generic;}
 }
 window.addEventListener('pagehide',clear);
