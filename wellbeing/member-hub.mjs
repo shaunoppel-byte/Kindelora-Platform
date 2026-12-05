@@ -1,7 +1,7 @@
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
 const status=document.getElementById('availability');
 const sessions=document.getElementById('sessions');
-let generation=0,controller;
+let generation=0,controller,initialCategoryNavigation=true;
 function clear(){controller?.abort();generation++;sessions.hidden=true;sessions.replaceChildren();status.textContent='Checking availability…';}
 async function check(){
  clear();const current=generation;controller=new AbortController();
@@ -35,7 +35,8 @@ async function check(){
    li.append(a);const category=categoryOf(s.id);if(!groups.has(category))groups.set(category,document.createElement('ul'));groups.get(category).append(li);
   }
   if(!data.sessions.length){status.textContent='No wellbeing sessions are currently available.';return;}
-  for(const [category,label] of Object.entries(categories)){const heading=document.createElement('h2');heading.textContent=label;if(groups.has(category)){sessions.append(heading,groups.get(category));}else{const note=document.createElement('p');note.textContent='Coming soon';sessions.append(heading,note);}}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
+  for(const [category,label] of Object.entries(categories)){const heading=document.createElement('h2');heading.textContent=label;heading.id='wb-category-'+category;if(groups.has(category)){sessions.append(heading,groups.get(category));}else{const note=document.createElement('p');note.textContent='Coming soon';sessions.append(heading,note);}}sessions.hidden=false;status.textContent='Choose a moment for yourself.';
+  if(initialCategoryNavigation){initialCategoryNavigation=false;const target=Object.keys(categories).find(category=>location.hash==='#wb-category-'+category);if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
  }catch{if(!stale())status.textContent='Wellbeing sessions are not currently available. Please check again later.';}
 }
 check();
