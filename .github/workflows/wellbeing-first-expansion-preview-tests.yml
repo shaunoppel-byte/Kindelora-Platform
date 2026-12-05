@@ -1,0 +1,17 @@
+name: Wellbeing first expansion Preview transfer tests
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/transfer-first-expansion-preview.py'
+      - 'wellbeing/test_first_expansion_preview.py'
+      - '.github/workflows/wellbeing-first-expansion-preview.yml'
+      - '.github/workflows/wellbeing-first-expansion-preview-tests.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s wellbeing -p test_first_expansion_preview.py
