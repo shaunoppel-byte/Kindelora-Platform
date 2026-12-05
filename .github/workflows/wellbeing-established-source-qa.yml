@@ -1,0 +1,22 @@
+name: Wellbeing established-source download QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/established-candidates-batch-01.json'
+      - 'wellbeing/qa-established-candidates.py'
+      - '.github/workflows/wellbeing-established-source-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify installed audio tools
+        run: |
+          ffmpeg -version
+          ffprobe -version
+      - name: Download exact sources and verify full decode
+        run: python3 wellbeing/qa-established-candidates.py
