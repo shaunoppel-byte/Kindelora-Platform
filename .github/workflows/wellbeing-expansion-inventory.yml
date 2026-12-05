@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'wellbeing/read-expansion-inventory.py'
+      - 'wellbeing/first-expansion-source-review.json'
       - '.github/workflows/wellbeing-expansion-inventory.yml'
   workflow_dispatch:
 permissions:
