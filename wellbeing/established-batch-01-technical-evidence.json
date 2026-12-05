@@ -1,0 +1,35 @@
+{
+  "workflowRun": 47569152199,
+  "sourceCommit": "8b65fe716bed9a6e15ddb56ad9d10b66f55ad906",
+  "technicalTestsPassed": 5,
+  "recordings": [
+    {
+      "candidate": "forest-creek",
+      "sourceSha256": "11d0a515c2eb636a6492cf5571a7f6898f892feb11752e82a384a6f75c492f70",
+      "mp3Sha256": "78e40308469788fab666c438596141ffc6423da27e9570b3a641e4af7854ef78",
+      "duration": 449.123265,
+      "sourceBytes": 19189608,
+      "mp3Bytes": 10779629,
+      "fullDecodeVerified": true,
+      "silenceEvents": 0,
+      "meanVolumeDb": -32.3,
+      "maxVolumeDb": -0.3,
+      "approved": false,
+      "deploymentVerified": false
+    },
+    {
+      "candidate": "amazon-toucans",
+      "sourceSha256": "ae89c56723bb7cff19a239232ed7b160d913b66b1ffcf59f167efedf80730c42",
+      "mp3Sha256": "b0443f32e0211493c97830f22571d872e9a9ebd9fb692778d27db0f3dd1ae197",
+      "duration": 433.8,
+      "sourceBytes": 7160067,
+      "mp3Bytes": 10411821,
+      "fullDecodeVerified": true,
+      "silenceEvents": 0,
+      "meanVolumeDb": -21.6,
+      "maxVolumeDb": -0.7,
+      "approved": false,
+      "deploymentVerified": false
+    }
+  ]
+}
