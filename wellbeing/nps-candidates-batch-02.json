@@ -1,0 +1,74 @@
+[
+  {
+    "candidate": "big-meadows-dawn",
+    "title": "Dawn Soundscape from Big Meadows",
+    "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+    "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+    "creator": "J. Job / National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "sun-valley-dawn",
+    "title": "Dawn Soundscape from the Sun Valley Trail",
+    "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+    "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+    "creator": "J. Job / National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "finch-lake-morning",
+    "title": "Morning Soundscape from Finch Lake",
+    "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+    "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+    "creator": "J. Job / National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "black-canyon-stream",
+    "title": "Stream Soundscape from the Black Canyon Trail",
+    "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+    "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+    "creator": "J. Job / National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "moraine-evening",
+    "title": "Evening Soundscape from Moraine Park",
+    "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+    "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+    "creator": "J. Job / National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "olympic-ocean",
+    "title": "Ocean",
+    "source": "https://www.nps.gov/subjects/sound/sounds-ocean.htm",
+    "licenseEvidence": "https://www.nps.gov/subjects/sound/gallery.htm",
+    "creator": "National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "muir-woods-stream",
+    "title": "Stream",
+    "source": "https://www.nps.gov/subjects/sound/sounds-stream.htm",
+    "licenseEvidence": "https://www.nps.gov/subjects/sound/gallery.htm",
+    "creator": "National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  },
+  {
+    "candidate": "devils-postpile-rain",
+    "title": "Rain",
+    "source": "https://www.nps.gov/subjects/sound/sounds-rain.htm",
+    "licenseEvidence": "https://www.nps.gov/subjects/sound/gallery.htm",
+    "creator": "National Park Service",
+    "category": "soundscapes",
+    "approved": false
+  }
+]
