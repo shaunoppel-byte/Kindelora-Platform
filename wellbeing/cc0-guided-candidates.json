@@ -1,0 +1,43 @@
+{
+  "baseline": {
+    "count": 12,
+    "sha256": "4cc89e3bd9d02170e3169db2d97805e114a2c48f47bbed1aab06620f1002e1f5",
+    "releaseRun": 47628028489
+  },
+  "priorPlayback": {
+    "sleepRun": 47629645513,
+    "guidedRun": 47631053967,
+    "additionalBrowserPassed": 10,
+    "approved": false
+  },
+  "candidate": {
+    "candidate": "yonten-breath",
+    "category": "breathe",
+    "title": "5 Minute Mindfulness Meditation - with short intro and conclusion",
+    "creator": "Venerable Lozang Yonten",
+    "publisher": "Kunsang Yeshe Retreat Centre",
+    "identifier": "5MinuteMindfulnessMeditation-WithShortIntroAndConclusion",
+    "filename": "5MinuteBeginnersMindfulnessOnTheBreathMeditation-WithShortIntro_relaxationAndConclusion.mp3",
+    "source": "https://archive.org/details/5MinuteMindfulnessMeditation-WithShortIntroAndConclusion",
+    "rightsEvidence": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "publisherBackground": "https://kunsangyeshe.com.au/the-seven-point-mind-training/",
+    "priorUse": "https://mubert.com/tools/cast/for/meditation-teachers",
+    "approved": false
+  },
+  "screenOnly": [
+    {
+      "identifier": "loving-kindness-meditation-with-visualization",
+      "category": "meditate"
+    },
+    {
+      "identifier": "overcoming_self-cherishing_meditation",
+      "category": "reset"
+    }
+  ],
+  "otherLead": {
+    "title": "Learn to Relax",
+    "creator": "Gordon Rosenberg",
+    "source": "https://mindpod.io/guided/",
+    "status": "Original archive item and primary rights evidence not established"
+  }
+}
