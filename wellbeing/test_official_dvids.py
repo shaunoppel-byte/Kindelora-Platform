@@ -27,4 +27,20 @@ class OfficialSourceTests(unittest.TestCase):
             with self.assertRaises(ValueError): qa.choose(feed(item(url=url)),ROW)
     def test_no_external_xml(self):
         with self.assertRaises(ValueError): qa.choose(b"<!DOCTYPE rss>"+feed(item()),ROW)
+    def test_channel_marketing_link_not_used_as_episode_identity(self):
+        xml=feed(item()).replace(qa.SERIES.encode(),b"http://www.dvidshub.net/")
+        self.assertEqual(qa.choose(xml,ROW),URL)
+        with self.assertRaises(ValueError): qa.choose(xml,ROW,verified_feed_url="https://www.dvidshub.net/rss/podcast/531")
+    def test_episode_numeric_identity_accepts_legacy_metadata_alias(self):
+        expected=qa.episode_identity(ROW["source"])
+        self.assertEqual(qa.choose(feed(item(link="http://dvidshub.net/audio/"+expected)),ROW),URL)
+        for link in ("https://www.dvidshub.net/audio/999999", "https://dvidshub.net.example.org/audio/"+expected, "https://www.dvidshub.net/podcast/"+expected, "https://user@dvidshub.net/audio/"+expected):
+            with self.assertRaises(ValueError): qa.choose(feed(item(link=link)),ROW)
+    def test_exact_feed_identity_rejects_other_redirect_targets(self):
+        for url in ("https://www.dvidshub.net/rss/podcast/531","https://www.dvidshub.net/rss/podcast/530?other=1","https://itunes.apple.com/rss/podcast/530","http://www.dvidshub.net/rss/podcast/530"):
+            self.assertFalse(qa.feed_identity(url))
+        self.assertTrue(qa.feed_identity("https://dvidshub.net/rss/podcast/530/"))
+    def test_exact_title_and_id_are_both_required(self):
+        expected=qa.episode_identity(ROW["source"])
+        with self.assertRaises(ValueError): qa.choose(feed(item(title="Different meditation",link="https://dvidshub.net/audio/"+expected)),ROW)
 if __name__=="__main__": unittest.main()
