@@ -28,6 +28,11 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
+def valid_read_only_release_flag(flag):
+    # This retrieval is strictly GET-only. Active launch flags are expected
+    # after initial publication; never change them to run an isolated test.
+    return flag is None or (isinstance(flag, dict) and flag.get("type") == "plain_text" and flag.get("value") in ("true", "false"))
+
 def main():
     account = os.environ.get("CF_ACCOUNT") or os.environ.get("CF_ACCOUNT_VAR", "")
     pages = os.environ.get("PAGES_TOKEN", "")
@@ -51,7 +56,7 @@ def main():
         env=config[name]
         require((env.get("r2_buckets") or {}).get("WELLBEING_PRIVATE",{}).get("name")==expected,"Unexpected bucket binding")
         flag=(env.get("env_vars") or {}).get("KINDELORA_WELLBEING_RELEASE_APPROVED")
-        require(flag is None or (flag.get("type")=="plain_text" and flag.get("value")=="false"),"Release flag not inactive")
+        require(valid_read_only_release_flag(flag),"Unexpected release flag representation")
     pd=(production.get("d1_databases") or {}).get("DB",{}).get("id")
     sd=(preview.get("d1_databases") or {}).get("DB",{}).get("id")
     require(pd and sd and pd!=sd,"Database isolation failed")

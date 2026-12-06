@@ -76,7 +76,7 @@ const store={
 const env={DB:db,WELLBEING_PRIVATE:store,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
 const handlers={'/api/wellbeing/access':access,'/api/wellbeing/catalogue':catalogue,'/api/wellbeing/session':session,'/api/wellbeing/audio':audio};
 const cwd=resolve('.');
-const allowedRoot=new Set(['/index.html','/app.js','/affirmation-preview.js','/member-favourites.js','/member-favourites.css','/message-catalogue.json','/manifest.webmanifest','/icon.svg','/privacy.html','/terms.html','/sw.js']);
+const allowedRoot=new Set(['/index.html','/app.js','/affirmation-preview.js','/member-favourites.js','/member-favourites.css','/message-catalogue.json','/manifest.webmanifest','/icon.svg','/privacy.html','/terms.html','/offline.html','/sw.js']);
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
 let apiTransportDown=false, audioOriginRequests=0, droppedAudioRequests=0;
 const server=createServer(async(req,res)=>{
@@ -108,6 +108,9 @@ try{
   const context=await browser.newContext({viewport,serviceWorkers:'allow'});
   try{
    const page=await context.newPage();
+   page.setDefaultTimeout(20000);
+   page.setDefaultNavigationTimeout(30000);
+   console.log('START:',name,'original recording playback regression');
    const player=id=>origin+'/wellbeing/private-player.html?session='+id;
    for(const identity of [null,free]){
     await context.clearCookies();
@@ -147,7 +150,16 @@ try{
    }
    // Test each recording through the real service worker, not just the first category.
    await page.goto(player('breathe-01'));
-   await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
+   await page.evaluate(async()=>{
+    let timer;
+    try{
+     await Promise.race([
+      (async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;})(),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Service worker installation deadline; check precache assets')),20000);})
+     ]);
+    }finally{clearTimeout(timer);}
+   });
+   console.log('PASS:',name,'service-worker ready');
    for(const id of records.keys()){
     await page.goto(player(id));
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
