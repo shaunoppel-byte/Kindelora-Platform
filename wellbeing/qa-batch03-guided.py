@@ -12,6 +12,8 @@ import xml.etree.ElementTree as ET
 from bs4 import BeautifulSoup
 ROOT=pathlib.Path(__file__).resolve().parent
 LIMIT=64*1024*1024
+PUBLIC_FEED="https://feeds.soundcloud.com/users/soundcloud:users:340020548/sounds.rss"
+PUBLISHER_PROFILE="https://soundcloud.com/militarymeditationcoach"
 def valid_url(url):
     u=urllib.parse.urlsplit(url)
     h=u.hostname or ""
@@ -30,15 +32,20 @@ def fetch(url,limit):
         return body,r.headers.get("Content-Type","")
 def normalize(title):
     return " ".join(re.sub(r"[^a-z0-9]+"," ",title.lower()).split())
-def choose_enclosure(feed,title):
+def choose_enclosure(feed,title,verified_profile=False):
     if b"<!DOCTYPE" in feed.upper() or b"<!ENTITY" in feed.upper(): raise ValueError("XML declarations not allowed")
     channel=ET.fromstring(feed).find("channel")
     if channel is None or "military meditation coach" not in normalize(channel.findtext("title","")): raise ValueError("Publisher podcast identity mismatch")
     author=channel.findtext("{http://www.itunes.com/dtds/podcast-1.0.dtd}author","")
-    if "defense health agency" not in normalize(author): raise ValueError("Publisher author not confirmed")
+    if "defense health agency" not in normalize(author):
+        link=channel.findtext("link","")
+        if not (verified_profile and normalize(author)=="military meditation coach" and link.rstrip("/")==PUBLISHER_PROFILE): raise ValueError("Publisher author not confirmed")
     expected=normalize(title)
     def matches(value):
-        return normalize(value) in {expected,"military meditation coach "+expected}
+        value=normalize(value)
+        # Publisher titles carry exact episode-number prefixes, e.g. Ep 57 A Quick Body Scan.
+        value=re.sub(r"^(?:ep|episode) [0-9]+ ","",value)
+        return value in {expected,"military meditation coach "+expected}
     items=[item for item in channel.findall("item") if matches(item.findtext("title",""))]
     if len(items)!=1: raise ValueError("Exact episode missing or ambiguous in public feed")
     enclosures=items[0].findall("enclosure")
@@ -46,18 +53,30 @@ def choose_enclosure(feed,title):
     url=enclosures[0].get("url","")
     if not valid_url(url) or enclosures[0].get("type")!="audio/mpeg": raise ValueError("Unsupported public audio enclosure")
     return url
+def publisher_profile_verified():
+    raw,_=fetch(PUBLISHER_PROFILE,4*1024*1024)
+    words=" ".join(BeautifulSoup(raw,"html.parser").stripped_strings)
+    if "military meditation coach" not in normalize(words) or "produced by the defense health agency" not in normalize(words): raise ValueError("Official podcast profile identity missing")
+    return True
 def publisher_feed():
+    # The publisher's public syndicated feed is separately listed by the podcast directory.
+    # No authentication, player extraction or protected download endpoint.
+    try:
+        feed,_=fetch(PUBLIC_FEED,4*1024*1024)
+        return feed,publisher_profile_verified()
+    except Exception as exc:
+        print("Public feed unavailable:",type(exc).__name__)
     raw,_=fetch("https://itunes.apple.com/lookup?id=1313813296&entity=podcast&country=us",2*1024*1024)
     rows=[r for r in json.loads(raw)["results"] if r.get("collectionId")==1313813296 and "military meditation coach" in normalize(r.get("collectionName","")) and "defense health agency" in normalize(r.get("artistName",""))]
     if len(rows)!=1: raise ValueError("Exact podcast directory identity not confirmed")
     feed,_=fetch(rows[0]["feedUrl"],4*1024*1024)
-    return feed
-def guided_qa(row,feed,root):
+    return feed,False
+def guided_qa(row,feed,root,verified_profile=False):
     if row["approved"] is not False or not re.fullmatch(r"[a-z0-9-]+",row["candidate"]): raise ValueError("Unexpected identity or approval")
     page,_=fetch(row["source"],4*1024*1024)
     content=" ".join(BeautifulSoup(page,"html.parser").stripped_strings)
     if "public domain" not in content.lower() or "defense health agency" not in content.lower() or normalize(row["title"]) not in normalize(content): raise ValueError("Publisher source declaration unavailable")
-    url=choose_enclosure(feed,row["title"])
+    url=choose_enclosure(feed,row["title"],verified_profile)
     raw,ctype=fetch(url,LIMIT)
     if not (ctype.startswith("audio/") or ctype.startswith("application/octet-stream")): raise ValueError("Not a public audio response")
     path=root/(row["candidate"]+".mp3")
@@ -76,13 +95,13 @@ def main():
     report=[]
     with tempfile.TemporaryDirectory(prefix="wellbeing-batch03-") as directory:
         root=pathlib.Path(directory)
-        try: feed=publisher_feed()
+        try: feed,verified_profile=publisher_feed()
         except Exception: feed=None
         for row in reg["newNps"]+reg["guided"]:
             try:
                 if row in reg["guided"]:
                     if feed is None: raise ValueError("Official public podcast feed unavailable")
-                    result=guided_qa(row,feed,root)
+                    result=guided_qa(row,feed,root,verified_profile)
                 else: result=qa.qa(row,root)
                 report.append(result)
             except Exception as exc:
