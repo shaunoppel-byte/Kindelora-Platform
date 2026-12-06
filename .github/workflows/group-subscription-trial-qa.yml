@@ -5,6 +5,8 @@ on:
       - 'group-subscription-trial.mjs'
       - 'group-subscription-trial.test.mjs'
       - 'GROUP_SUBSCRIPTION_TRIAL_STANDARD.md'
+      - 'ops/plus-trial-schema.sql'
+      - 'ops/test_plus_trial_schema.py'
       - '.github/workflows/group-subscription-trial-qa.yml'
 permissions:
   contents: read
@@ -18,3 +20,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --test group-subscription-trial.test.mjs
+      - run: python3 ops/test_plus_trial_schema.py
