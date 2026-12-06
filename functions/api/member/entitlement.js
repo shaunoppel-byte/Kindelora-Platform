@@ -1,5 +1,5 @@
 import {reply,ready,member} from "./_auth.js";
-import {verifyPlusEntitlement} from "../../_lib/plus-entitlement.js";
+import {verifyMemberPlusAccess} from "../../_lib/plus-trial-member-access.mjs";
 
 // A login proves identity, not payment. Bind PLUS to the authenticated member ID,
 // never an email string supplied by the browser or an unrelated finance table.
@@ -8,8 +8,8 @@ export async function onRequestGet({request,env}){
  try{
   const user=await member(request,env);
   if(!user)return reply({authenticated:false,plus:false},401);
-  const verified=await verifyPlusEntitlement({
-   db:env.DB,
+  const verified=await verifyMemberPlusAccess({
+   env,
    verifiedIdentitySubject:user.id
   });
   if(verified.reason==="unavailable")return reply({error:"Membership verification unavailable"},503);

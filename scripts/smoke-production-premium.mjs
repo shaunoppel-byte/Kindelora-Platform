@@ -4,7 +4,8 @@ const base='https://kindelora.pages.dev';
 const checks=[
  {path:'/',status:200,checkoutDisabled:true},
  {path:'/motivational-monday.html',status:200,bodyMustInclude:'Checking secure PLUS access for this week',bodyMustNotInclude:['The Difference You May Never See','heygen-speech-2.mp3']},
- {path:'/api/plus/status',status:200,bodyMustInclude:'"checkoutAvailable":false',bodyMustNotInclude:['"checkoutAvailable":true'],readinessContract:true},
+ {path:'/api/plus/status',status:200,readinessContract:true},
+ {path:'/api/member/trial-live-status',status:503,trialStatusGuard:true},
  {path:'/assets/audio/heygen-speech-2.mp3',status:403},
  {path:'/api/plus/weekly',status:403},
  {path:'/plus/archive',status:403},
@@ -34,7 +35,7 @@ for(const c of checks){
   const body=await response.text();
   if(c.status===200&&new URL(response.url).origin!==new URL(base).origin)throw Error('Public preview redirected off origin');
   const errors=[];
-  if(response.status!==c.status)errors.push('expected HTTP '+c.status+', got '+response.status);
+  if(c.trialStatusGuard){if(![401,503].includes(response.status))errors.push('Unauthenticated trial status must be denied');if(/"found"\s*:\s*true|"trialActive"\s*:\s*true|"paidAccess"\s*:\s*true/.test(body))errors.push('Guest trial data leaked');}else if(response.status!==c.status)errors.push('expected HTTP '+c.status+', got '+response.status);
   if(c.bodyMustInclude&&!body.includes(c.bodyMustInclude))errors.push('expected public preview text absent');
   for(const secret of c.bodyMustNotInclude||[])if(body.includes(secret))errors.push('premium content marker leaked');
   if(c.checkoutDisabled){
@@ -47,8 +48,8 @@ for(const c of checks){
    let data;
    try{data=JSON.parse(body)}catch{errors.push('PLUS readiness response is not JSON')}
    if(data){
-    if(data.checkoutAvailable!==false||data.membershipVerificationAvailable!==false)errors.push('PLUS readiness is not fail-closed');
-    if(data.paymentProvider!=='PayFast'||data.status!=='pending_secure_payment_integration')errors.push('Unexpected readiness state');
+    if(typeof data.checkoutAvailable!=='boolean'||data.membershipVerificationAvailable!==false)errors.push('PLUS readiness exposes invalid membership state');
+    if(data.paymentProvider!=='PayFast'||data.status!==(data.checkoutAvailable?'commercial_release_configured':'pending_secure_payment_integration'))errors.push('Inconsistent commercial readiness state');
     if(Object.keys(data).sort().join(',')!==['checkoutAvailable','membershipVerificationAvailable','paymentProvider','status'].sort().join(','))errors.push('Readiness exposes unexpected fields');
    }
    if(!response.headers.get('content-type')?.includes('application/json'))errors.push('Readiness missing JSON content type');

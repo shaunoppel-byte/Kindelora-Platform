@@ -13,6 +13,10 @@ import {reconcileLiveTrial} from '../functions/_lib/plus-trial-live-reconciliati
 import {cancelLiveTrial} from '../functions/_lib/plus-trial-live-cancellation.mjs';
 import {onRequestPost as cancelRoute} from '../functions/api/member/trial-live-cancel.js';
 import {activateVerifiedLiveTrial} from '../functions/_lib/plus-trial-live-activation.mjs';
+import {verifyMemberPlusAccess} from '../functions/_lib/plus-trial-member-access.mjs';
+import {verifyPlusEntitlement} from '../functions/_lib/plus-entitlement.js';
+import {onRequestGet as memberEntitlement} from '../functions/api/member/entitlement.js';
+import {onRequestGet as wellbeingAccess} from '../functions/api/wellbeing/access.js';
 import {readVerifiedLiveTrialAccess} from '../functions/_lib/plus-trial-live-access.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-live-itn.js';
 const now=Date.parse('2026-12-06T10:00:00Z'),end=now+604800000,bill=Date.parse('2026-12-13T22:00:00Z'),date='2026-12-14',reference='kin_live_trial_test123',memberId='verified_test_member',merchant='12345678',token='01234567-abcd-1234-abcd-0123456789ab',pass='fixture-passphrase';
@@ -358,4 +362,38 @@ test('authenticated trial status remains available independently of checkout rel
  const status=await (await read('?reference='+o.reference)).json();
  assert.equal(status.found,true);assert.equal(status.state,'awaiting_setup');assert.equal(status.trialActive,false);assert.equal(status.canCancel,true);assert.equal(status.paidAccess,false);
  assert.equal((await (await read('?reference=kin_live_trial_'+'f'.repeat(48))).json()).found,false);
+});
+
+test('verified trial access composes with existing paid entitlement but is never a paid grant',async t=>{
+ const x=fixture(t),db=x.env.DB;
+ const read=(ms=now,env=x.env)=>verifyMemberPlusAccess({env,verifiedIdentitySubject:memberId,now:new Date(ms).toISOString()});
+ assert.equal((await read()).entitled,false);assert.equal((await x.capture()).ok,true);
+ const e=x.sql.prepare('SELECT * FROM plus_trial_live_provider_evidence').get();
+ x.sql.prepare("INSERT INTO plus_trial_live_verified_activation VALUES (?,?,?,?,?,?,'payfast_live_itn_and_independent_schedule')").run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now);
+ assert.equal((await read()).reason,'verified_live_trial');
+ assert.equal((await verifyPlusEntitlement({db,verifiedIdentitySubject:memberId,now:new Date(now).toISOString()})).entitled,false);
+ assert.equal((await read(end)).entitled,false);
+ assert.equal((await read(now,{...x.env,KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'})).entitled,false);
+ assert.equal((await verifyMemberPlusAccess({env:x.env,verifiedIdentitySubject:'different_member',now:new Date(now).toISOString()})).entitled,false);
+ x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=?").run(now,reference);
+ assert.equal((await read()).entitled,false);
+ x.sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run('paid_customer',memberId);
+ x.sql.prepare("INSERT INTO plus_subscriptions (id,customer_id,brand,status,current_period_end) VALUES (?,?,'KIN','active',?)").run('paid_subscription','paid_customer',new Date(end+86400000).toISOString());
+ assert.equal((await read(now,{...x.env,KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'})).reason,'active');
+});
+test('member and Wellbeing guest routes still reject forged session while trial feature is enabled',async t=>{
+ const x=fixture(t),env={...x.env,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'fixture-auth-pepper-'.repeat(3),KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
+ for(const [path,route] of [['/api/member/entitlement',memberEntitlement],['/api/wellbeing/access',wellbeingAccess]]){
+  const res=await route({request:new Request('https://kindelora.pages.dev'+path,{headers:{cookie:'kindelora_plus=true; membership=verified'}}),env});assert.equal(res.status,401);
+ }
+});
+
+test('converted trial-origin renewal callback remains gated and cannot be misclassified as first payment',async t=>{
+ const f=await receiptFixture(t);assert.equal((await f.verify()).verified,true);assert.equal((await f.commit()).committed,true);
+ const body=new URLSearchParams({m_payment_id:reference,pf_payment_id:'87654321',payment_status:'COMPLETE',amount_gross:'157.22',merchant_id:merchant,token,billing_date:date}).toString();
+ const raw=body+'&signature='+createHash('md5').update(body+'&passphrase='+pass).digest('hex');
+ const request=new Request('https://kindelora.pages.dev/api/payfast/trial-live-itn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','cf-connecting-ip':'192.0.2.1'},body:raw});
+ const response=await onRequestPost({request,env:{...f.env,PAYFAST_TRIAL_LIVE_RENEWAL_ROUTING_VERIFIED:'false'}});
+ assert.equal(response.status,503);assert.equal((await response.json()).reason,'trial_renewal_unavailable');
+ assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_payment_events').get().n,1);
 });
