@@ -1,0 +1,24 @@
+name: PLUS trial checkout quote preview QA
+on:
+  pull_request:
+    paths:
+      - 'functions/_lib/plus-trial-quote-preview.mjs'
+      - 'functions/api/member/trial-quote.js'
+      - 'plus-checkout.html'
+      - 'plus-trial-preview.js'
+      - 'ops/plus-trial-quote-preview.test.mjs'
+      - '.github/workflows/plus-trial-quote-preview.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --experimental-default-type=module --test ops/plus-trial-quote-preview.test.mjs
+          node --check plus-trial-preview.js
