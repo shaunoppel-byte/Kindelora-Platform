@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
 import {executeLiveTrialCheckout,liveTrialCheckoutReady} from '../functions/_lib/plus-trial-live-checkout.mjs';
+import {onRequestGet as liveStatusGet} from '../functions/api/member/trial-live-status.js';
 import {onRequestGet as liveCheckoutGet,onRequestPost as liveCheckoutPost} from '../functions/api/member/trial-live-checkout.js';
 import {verifyFirstTrialPayment,parsePayfastHistory} from '../functions/_lib/plus-trial-live-first-receipt.mjs';
 import {commitVerifiedFirstTrialConversion} from '../functions/_lib/plus-trial-live-conversion.mjs';
@@ -341,4 +342,20 @@ test('existing immediate checkout and missing critical trigger fail closed witho
  const get=await liveCheckoutGet({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout'),env:{}});
  assert.equal((await get.json()).trialAvailable,false);
  assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,503);
+});
+
+test('authenticated trial status remains available independently of checkout release',async t=>{
+ const f=checkoutFixture(t),sql=f.x.sql,session='a'.repeat(64),digest=createHash('sha256').update(session+f.env.MEMBER_AUTH_PEPPER).digest('hex');
+ sql.exec('CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT NOT NULL,expires_at TEXT NOT NULL)');
+ sql.prepare('INSERT INTO member_sessions VALUES (?,?,?)').run(digest,memberId,'2099-01-01T00:00:00.000Z');
+ const read=(suffix='',cookie=session,env={...f.env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'false'})=>liveStatusGet({env,request:new Request('https://kindelora.pages.dev/api/member/trial-live-status'+suffix,{headers:{cookie:'kindelora_session='+cookie}})});
+ assert.equal((await read('','b'.repeat(64))).status,401);
+ assert.equal((await (await read()).json()).found,false);
+ const q=await f.call('quote',{plan:'monthly'});assert.equal(q.ok,true,JSON.stringify(q));const o=q.offer,args={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+ assert.equal((await f.call('notice',args)).noticeAccepted,true);
+ assert.equal((await f.call('verify-notice',args)).noticeDelivered,true);
+ assert.equal((await f.call('start',args)).ok,true);
+ const status=await (await read('?reference='+o.reference)).json();
+ assert.equal(status.found,true);assert.equal(status.state,'awaiting_setup');assert.equal(status.trialActive,false);assert.equal(status.canCancel,true);assert.equal(status.paidAccess,false);
+ assert.equal((await (await read('?reference=kin_live_trial_'+'f'.repeat(48))).json()).found,false);
 });
