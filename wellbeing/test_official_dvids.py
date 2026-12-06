@@ -43,4 +43,22 @@ class OfficialSourceTests(unittest.TestCase):
     def test_exact_title_and_id_are_both_required(self):
         expected=qa.episode_identity(ROW["source"])
         with self.assertRaises(ValueError): qa.choose(feed(item(title="Different meditation",link="https://dvidshub.net/audio/"+expected)),ROW)
+    def test_exact_publisher_filename_evidence(self):
+        self.assertEqual(qa.publisher_filename("Filename: "+ROW["filename"],ROW),ROW["filename"])
+        with self.assertRaises(ValueError): qa.publisher_filename("Filename: DOD_123.mp3",ROW)
+        with self.assertRaises(ValueError): qa.publisher_filename("Filename: DOD_123.mp3 DOD_456.mp3",{**ROW,"filename":None})
+        self.assertEqual(qa.publisher_filename("Filename: DOD_123.mp3",{**ROW,"filename":None}),"DOD_123.mp3")
+    def test_missing_episode_id_requires_independent_filename(self):
+        for link in ("","https://www.dvidshub.net/","https://www.dvidshub.net"):
+            xml=feed(item(link=link))
+            with self.assertRaises(ValueError): qa.choose(xml,ROW)
+            self.assertEqual(qa.choose(xml,ROW,verified_filename=ROW["filename"]),URL)
+    def test_filename_fallback_refuses_mismatches_and_duplicates(self):
+        for xml in (feed(item(link="https://www.dvidshub.net/audio/999999")),feed(item(link="https://example.org/")),feed(item(link="https://www.dvidshub.net/audio/invalid")),feed(item(link="")*2),feed(item(link="",url="https://media.dvidshub.net/2206/other.mp3")),feed(item(title="Different meditation",link=""))):
+            with self.assertRaises(ValueError): qa.choose(xml,ROW,verified_filename=ROW["filename"])
+    def test_unpinned_filename_requires_independent_page_evidence(self):
+        row={**ROW,"filename":None}
+        xml=feed(item(link=""))
+        with self.assertRaises(ValueError): qa.choose(xml,row)
+        self.assertEqual(qa.choose(xml,row,verified_filename=ROW["filename"]),URL)
 if __name__=="__main__": unittest.main()
