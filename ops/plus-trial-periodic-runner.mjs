@@ -1,0 +1,30 @@
+// Called only by reviewed main workflow. No secrets or customer references logged.
+const endpoint='https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',aud='kin-trial-reconciliation-v1';
+async function call(body){
+ const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+ url.searchParams.set('audience',aud);
+ const tokenResponse=await fetch(url,{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},redirect:'error',signal:AbortSignal.timeout(10000)});
+ if(!tokenResponse.ok)throw Error('OIDC unavailable');
+ const {value}=await tokenResponse.json();
+ if(typeof value!=='string')throw Error('OIDC unavailable');
+ const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
+ if(!r.ok)throw Error('Recovery endpoint HTTP '+r.status);
+ const d=await r.json();if(d.ok!==true)throw Error('Recovery endpoint unavailable');return d;
+}
+try{
+ const probe=await call({probe:true});
+ if(probe.authenticated!==true)throw Error('Authentication proof unavailable');
+ console.log('PASS production scheduler authentication; runner enabled='+String(probe.runnerEnabled===true));
+ if(process.env.RUN_RECOVERY==='true'){
+  if(probe.runnerEnabled!==true)throw Error('Recovery not enabled');
+  let cursor=null,complete=0,pending=0;
+  for(let i=0;i<10;i++){
+   const r=await call({cursor});
+   if(r.done===true){console.log('PASS bounded recovery cycle: complete='+complete+' pending='+pending);process.exit(0);}
+   if(typeof r.nextCursor!=='string'||!/^kin_live_trial_[A-Za-z0-9_-]{1,112}$/.test(r.nextCursor)||(cursor!==null&&r.nextCursor<=cursor))throw Error('Invalid recovery cursor');
+   cursor=r.nextCursor;if(r.complete===true)complete++;else pending++;
+  }
+  // Do not silently claim queue drainage or imply sufficient capacity.
+  throw Error('Recovery cycle limit reached; operator review required');
+ }
+}catch(e){console.error('BLOCKED: '+(e.message.startsWith('Recovery endpoint HTTP ')?e.message:'scheduler verification/recovery incomplete'));process.exitCode=1;}

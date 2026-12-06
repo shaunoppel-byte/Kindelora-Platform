@@ -9,6 +9,10 @@ on:
       - 'functions/api/plus/subscription.js'
       - 'functions/api/wellbeing/access.js'
       - 'functions/api/payfast/trial-live-itn.js'
+      - 'functions/api/payfast/trial-periodic-reconciliation.js'
+      - 'ops/plus-trial-periodic.test.mjs'
+      - 'ops/plus-trial-periodic-runner.mjs'
+      - '.github/workflows/plus-trial-periodic-reconciliation.yml'
       - 'functions/api/member/trial-live-cancel.js'
       - 'functions/api/member/trial-live-checkout.js'
       - 'functions/api/member/trial-live-status.js'
@@ -32,4 +36,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs
+      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs ops/plus-trial-periodic.test.mjs

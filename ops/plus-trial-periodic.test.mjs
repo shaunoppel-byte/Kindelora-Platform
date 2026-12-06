@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {verifyReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
+import {runTrialRecoveryStep} from '../functions/_lib/plus-trial-live-periodic.mjs';
+import {onRequestPost} from '../functions/api/payfast/trial-periodic-reconciliation.js';
+const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+const now=Date.parse('2026-12-06T20:20:00Z'),sec=now/1000,repo='shaunoppel-byte/Kindelora-Platform';
+const claims={iss:'https://token.actions.githubusercontent.com',aud:'kin-trial-reconciliation-v1',repository:repo,repository_id:'1445369496',workflow_ref:repo+'/.github/workflows/plus-trial-periodic-reconciliation.yml@refs/heads/main',ref:'refs/heads/main',ref_type:'branch',event_name:'schedule',sub:'repo:'+repo+':ref:refs/heads/main',runner_environment:'github-hosted',repository_visibility:'private',iat:sec-5,nbf:sec-5,exp:sec+295};
+const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
+function token(c={},h={}){
+ const content=enc({alg:'RS256',kid:'fixture-key',...h})+'.'+enc({...claims,...c});
+ return 'Bearer '+content+'.'+sign('RSA-SHA256',Buffer.from(content),privateKey).toString('base64url');
+}
+let fetches=0;
+const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'error');return new Response(JSON.stringify({keys:[{...publicKey.export({format:'jwk'}),kid:'fixture-key',use:'sig',alg:'RS256'}]}));}};
+test('only signed exact repository main scheduler identity is accepted',async()=>{
+ assert.equal(await verifyReconciliationRunner(token(),opts),true);
+ assert.equal(await verifyReconciliationRunner(token({event_name:'workflow_dispatch'}),opts),true);
+ for(const change of [{repository_id:'1'},{repository:'other/repo'},{workflow_ref:repo+'/.github/workflows/other.yml@refs/heads/main'},{event_name:'pull_request'},{ref:'refs/heads/preview'},{aud:'other'},{iss:'https://example.invalid'},{exp:sec},{iat:sec-601},{nbf:sec+20},{runner_environment:'self-hosted'},{repository_visibility:'public'},{sub:'other'}]){
+  const before=fetches;assert.equal(await verifyReconciliationRunner(token(change),opts),false);assert.equal(fetches,before);
+ }
+ assert.equal(await verifyReconciliationRunner(token({}, {alg:'none'}),opts),false);
+ const parts=token().split('.');parts[2]='AAAA';assert.equal(await verifyReconciliationRunner(parts.join('.'),opts),false);
+});
+test('unsigned requests never invoke recovery; disabled recovery never touches storage',async()=>{
+ const env={DB:{prepare(){throw Error('must not read');}}};
+ assert.deepEqual(await runTrialRecoveryStep({env}),{ok:false,state:'disabled'});
+ const request=new Request('https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',{method:'POST',headers:{'content-type':'application/json'},body:'{"probe":true}'});
+ assert.equal((await onRequestPost({request,env})).status,403);
+});
