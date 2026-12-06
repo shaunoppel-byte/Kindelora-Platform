@@ -18,6 +18,13 @@ ROWS = [
     ("commons-rain-thunder", "Medium shower accompanied by thunders.ogg", "CutSomeSlackenstein", "CC BY 4.0", 851),
     ("commons-wood-thrush", "Wood Thrush.ogg", "G. McGrane", "Public domain", 641),
 ]
+# Exact publisher "Original file" URLs independently checked on the four file pages.
+ORIGINALS = {
+    "commons-forest-creek": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Forest_lawn_creek.ogg",
+    "commons-lake-waves": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Waves.ogg",
+    "commons-rain-thunder": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Medium_shower_accompanied_by_thunders.ogg",
+    "commons-wood-thrush": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Wood_Thrush.ogg",
+}
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -38,8 +45,9 @@ def fetch(url, limit):
         require(0 < len(body) <= limit, "Response size outside bound")
         return body, response.headers.get("Content-Type", "")
 def metadata_text(meta, key):
-    return " ".join(BeautifulSoup(meta.get(key, {}).get("value", ""), "html.parser").stripped_strings)
-def validate_info(row, payload):
+    value=meta.get(key, {}).get("value", "")
+    return " ".join(BeautifulSoup(value, "html.parser").stripped_strings) if "<" in value or "&" in value else value.strip()
+def validate_info(row, payload, check_url=True):
     _, title, creator, license_name, _ = row
     pages = payload["query"]["pages"]
     require(len(pages) == 1, "Ambiguous file response")
@@ -57,19 +65,46 @@ def validate_info(row, payload):
     require(not metadata_text(meta, "Restrictions"), "Additional usage restrictions")
     url = info["url"]
     u = urllib.parse.urlsplit(url)
-    require(trusted(url) and u.hostname == "upload.wikimedia.org" and not u.query
-            and re.fullmatch(r"/wikipedia/commons/[0-9a-f]/[0-9a-f]{2}/[^/]+", u.path)
-            and urllib.parse.unquote(u.path.rsplit("/", 1)[-1]).replace("_", " ") == title, "Not exact original file")
+    if check_url:
+        require(is_original(url,title), "Not exact original file")
     require(info.get("mime") in {"audio/ogg", "application/ogg"} and 0 < info["size"] <= LIMIT, "Unexpected original format or size")
     require(re.fullmatch(r"[a-z0-9]{31,40}", info.get("sha1", "")), "Missing source checksum")
     return info
+def is_original(url,title):
+    u=urllib.parse.urlsplit(url)
+    return (trusted(url) and u.hostname=="upload.wikimedia.org" and not u.query
+            and re.fullmatch(r"/wikipedia/commons/[0-9a-f]/[0-9a-f]{2}/[^/]+",u.path)
+            and urllib.parse.unquote(u.path.rsplit("/",1)[-1]).replace("_"," ")==title)
+def primary_original(row, html):
+    cid,title,_,_,_=row
+    expected=ORIGINALS[cid]
+    require(is_original(expected,title),"Invalid pinned original")
+    soup=BeautifulSoup(html,"html.parser")
+    links=set()
+    for a in soup.select(".fullMedia a[href], a.internal[href]"):
+        url=urllib.parse.urljoin("https://commons.wikimedia.org",a["href"])
+        if is_original(url,title):
+            links.add(url)
+    require(links=={expected},"Primary page original link missing or changed")
+    return expected
+def choose_original(row, info):
+    expected=ORIGINALS[row[0]]
+    if info["url"]==expected and is_original(expected,row[1]):
+        return expected,"api-original"
+    # Never fetch the unexpected API URL. Require the exact primary file page
+    # to corroborate the independently recorded publisher link.
+    page="https://commons.wikimedia.org/wiki/File:"+urllib.parse.quote(row[1].replace(" ","_"))
+    html,ctype=fetch(page,4*1024*1024)
+    require(ctype.split(";",1)[0].strip().lower()=="text/html","Primary page is not HTML")
+    return primary_original(row,html),"primary-page-original"
 def inspect(row, directory):
     cid, title, creator, license_name, expected_duration = row
     query = urllib.parse.urlencode({"action":"query","titles":"File:"+title,"prop":"imageinfo","iiprop":"url|mime|size|sha1|extmetadata","format":"json","formatversion":"2"})
     raw, ctype = fetch("https://commons.wikimedia.org/w/api.php?" + query, 4*1024*1024)
     require("json" in ctype, "Non-JSON metadata response")
-    info = validate_info(row, json.loads(raw))
-    raw, ctype = fetch(info["url"], LIMIT)
+    info = validate_info(row, json.loads(raw),check_url=False)
+    original,method=choose_original(row,info)
+    raw, ctype = fetch(original, LIMIT)
     require(ctype.split(";")[0] in {"audio/ogg","application/ogg","application/octet-stream"}, "Non-audio response")
     require(len(raw) == info["size"], "Original file size mismatch")
     sha = hashlib.sha1(raw).hexdigest()
@@ -88,7 +123,7 @@ def inspect(row, directory):
     return {"candidate":cid,"creator":creator,"title":title,"license":license_name,
             "sourcePage":"https://commons.wikimedia.org/wiki/File:"+urllib.parse.quote(title.replace(" ","_")),
             "licenseUrl":metadata_text(info["extmetadata"],"LicenseUrl"),
-            "attributionRequired":license_name=="CC BY 4.0","originalUrl":info["url"],
+            "attributionRequired":license_name=="CC BY 4.0","originalUrl":original,"originalDiscovery":method,
             "sha256":hashlib.sha256(raw).hexdigest(),"duration":duration,"probe":probe,
             "sourceMetadataVerified":True,"fullDecodeVerified":True,"loudnessSummary":stats.strip(),
             "approved":False,"browserPlaybackVerified":False,"deploymentVerified":False}
@@ -120,6 +155,25 @@ class SourceTests(unittest.TestCase):
             p["query"]["pages"][0]["imageinfo"][0]["url"]=url
             with self.assertRaises(ValueError):
                 validate_info(ROWS[0],p)
+    def test_primary_original_exact(self):
+        expected=ORIGINALS[ROWS[0][0]]
+        html=f'<div class="fullMedia"><a href="{expected}">Original file</a></div>'
+        self.assertEqual(primary_original(ROWS[0],html),expected)
+    def test_primary_original_wrong_or_ambiguous(self):
+        expected=ORIGINALS[ROWS[0][0]]
+        other=expected.replace("/9/9e/","/a/ab/")
+        for html in (f'<div class="fullMedia"><a href="{other}">Original file</a></div>',
+                     f'<div class="fullMedia"><a href="{expected}">Original</a><a href="{other}">Other</a></div>',
+                     f'<a href="{expected}">Unscoped</a>'):
+            with self.assertRaises(ValueError):
+                primary_original(ROWS[0],html)
+    def test_fallback_does_not_fetch_unexpected_api_url(self):
+        from unittest.mock import patch
+        expected=ORIGINALS[ROWS[0][0]]
+        html=f'<div class="fullMedia"><a href="{expected}">Original</a></div>'
+        with patch(__name__+".fetch",return_value=(html,"text/html")) as fetch_mock:
+            self.assertEqual(choose_original(ROWS[0],{"url":"https://example.org/preview.ogg"}),(expected,"primary-page-original"))
+            self.assertTrue(fetch_mock.call_args.args[0].startswith("https://commons.wikimedia.org/wiki/File:"))
     def test_wrong_page(self):
         p=self.fixture()
         p["query"]["pages"][0]["title"]="File:Other.ogg"
