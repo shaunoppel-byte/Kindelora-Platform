@@ -69,6 +69,24 @@ def public_regression(get):
     require(get("/api/member/trial-sandbox",404).get("ok") is False,"anonymous sandbox access unexpectedly available")
     return commercial
 
+def public_json(path,status):
+    opener=urllib.request.build_opener(NoRedirect())
+    r=urllib.request.Request(ORIGIN+path,headers={"Accept":"application/json","User-Agent":"KINDELORA-QA/1.0 (+https://kindelora.pages.dev)","Cache-Control":"no-cache"})
+    def decode(resp):
+        require("application/json" in (resp.headers.get("Content-Type") or "").lower(),"public readiness returned non-JSON: "+path)
+        try:d=json.load(resp)
+        except (ValueError,TypeError):raise Blocked("invalid public readiness JSON: "+path) from None
+        require(isinstance(d,dict),"invalid public readiness response: "+path)
+        return d
+    try:
+        with opener.open(r,timeout=30) as resp:
+            require(resp.status==status,"unexpected public readiness status: "+path+" HTTP "+str(resp.status))
+            return decode(resp)
+    except urllib.error.HTTPError as e:
+        require(e.code==status,"unexpected public readiness status: "+path+" HTTP "+str(e.code))
+        return decode(e)
+    except urllib.error.URLError:raise Blocked("public readiness network failure: "+path) from None
+
 def main():
     require(os.environ.get("GITHUB_REPOSITORY")=="shaunoppel-byte/Kindelora-Platform" and os.environ.get("GITHUB_REF")=="refs/heads/main","protected reviewed main only")
     require(os.environ.get("CONFIRM")==CONFIRM,"explicit owner sandbox-only release and verified capacity/backup confirmation required")
@@ -97,22 +115,6 @@ def main():
         except Exception:raise Blocked("GitHub main verification unavailable") from None
     def patch_flags(changes):
         if changes:api(PATH,"PATCH",{"deployment_configs":{"production":{"env_vars":changes}}})
-    def public_json(path,status):
-        r=urllib.request.Request(ORIGIN+path,headers={"Accept":"application/json","User-Agent":"KINDELORA-QA/1.0 (+https://kindelora.pages.dev)","Cache-Control":"no-cache"})
-        def decode(resp):
-            require("application/json" in (resp.headers.get("Content-Type") or "").lower(),"public readiness returned non-JSON: "+path)
-            try:d=json.load(resp)
-            except (ValueError,TypeError):raise Blocked("invalid public readiness JSON: "+path) from None
-            require(isinstance(d,dict),"invalid public readiness response: "+path)
-            return d
-        try:
-            with opener.open(r,timeout=30) as resp:
-                require(resp.status==status,"unexpected public readiness status: "+path+" HTTP "+str(resp.status))
-                return decode(resp)
-        except urllib.error.HTTPError as e:
-            require(e.code==status,"unexpected public readiness status: "+path+" HTTP "+str(e.code))
-            return decode(e)
-        except urllib.error.URLError:raise Blocked("public readiness network failure: "+path) from None
     print("Stage: verify current main and canonical deployment",flush=True)
     require(current_main()==sha,"main changed before release")
     p=project();before=p["deployment_configs"];original=p.get("canonical_deployment") or {}
@@ -198,6 +200,11 @@ def main():
                 raise Blocked("sandbox configuration recovery requires operator review; do not retry blindly") from None
         raise
 if __name__=="__main__":
-    try:main()
+    try:
+        if sys.argv[1:]==["public-audit"]:
+            public_regression(public_json)
+            print("PASS: established live public readiness and anonymous trial denial; read-only audit",flush=True)
+        elif not sys.argv[1:]:main()
+        else:raise Blocked("unknown operation")
     except Blocked as e:sys.exit("BLOCKED: "+str(e))
     except Exception:sys.exit("BLOCKED: sandbox configuration incomplete; verify deployment and flags before retry")
