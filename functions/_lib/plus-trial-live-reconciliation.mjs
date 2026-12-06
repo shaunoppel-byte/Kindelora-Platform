@@ -3,6 +3,8 @@
 // No charge operation. Positive receipts remain pending settlement integration.
 import {activateVerifiedLiveTrial} from './plus-trial-live-activation.mjs';
 import {cancelLiveTrial,cancellationReady} from './plus-trial-live-cancellation.mjs';
+import {verifyFirstTrialPayment} from './plus-trial-live-first-receipt.mjs';
+import {commitVerifiedFirstTrialConversion} from './plus-trial-live-conversion.mjs';
 import {liveTrialEvidenceReady} from './plus-trial-live-evidence.mjs';
 const DAY7=604800000;
 const refOK=s=>typeof s==='string'&&/^kin_live_trial_[A-Za-z0-9_-]{1,112}$/.test(s);
@@ -26,7 +28,13 @@ export async function reconcileLiveTrial({env,reference,clock=()=>Date.now(),fet
    const c=await cancelLiveTrial({env,verifiedMemberId:r.member_id,reference,clock,fetchImpl});
    return result(c.confirmed?'known_mandates_cancelled':'cancellation_pending',c.confirmed===true);
   }
-  if(r.positive_observed===1)return result('positive_payment_review_required');
+  if(r.positive_observed===1){
+   if(env.PAYFAST_TRIAL_LIVE_PAYMENT_HISTORY_ENABLED!=='true'||env.PAYFAST_TRIAL_LIVE_CONVERSION_ENABLED!=='true')return result('positive_payment_review_required');
+   const receipt=await verifyFirstTrialPayment({env,reference,clock,fetchImpl});
+   if(!receipt.verified)return result('first_payment_verification_pending');
+   const conversion=await commitVerifiedFirstTrialConversion({env,reference,clock});
+   return result(conversion.committed?'first_payment_converted':'first_payment_conversion_pending',conversion.committed===true);
+  }
   if(r.disabled_at!==null||r.email_verified_at===null)return result('account_review_required');
   if(!int(r.mandates)||r.mandates===0)return result('awaiting_provider_evidence');
   // A late setup or competing mandate may not safely activate. Preserve an
