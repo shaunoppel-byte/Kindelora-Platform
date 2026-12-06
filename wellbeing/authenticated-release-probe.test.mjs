@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verify} from './authenticated-release-probe.mjs';
+import {verify,firstExpansionPins} from './authenticated-release-probe.mjs';
 const config={base:'https://staging.example.test',allowedOrigin:'https://staging.example.test',id:'sleep-01',plusCookie:'plus=test',freeCookie:'free=test'};
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'cache-control':'private, no-store'}});
 function mock(url,{headers}){
@@ -23,4 +23,33 @@ test('requires full digest as well as range for exact master proof',async()=>{
  const exactMock=(url,options)=>url.pathname.endsWith('/audio')&&!options.headers.Range&&options.headers.Cookie===config.plusCookie?new Response(bytes,{headers:{'cache-control':'private, no-store','content-type':'audio/mpeg'}}):mock(url,options);
  assert.equal((await verify({...config,expectedSha256},exactMock)).exactMasterVerified,true);
  await assert.rejects(verify({...config,expectedSha256:'0'.repeat(64)},exactMock),/Exact master mismatch/);
+});
+
+test('large audio requires exact pre-pinned length and digest',async()=>{
+ const bytes=new Uint8Array(8_000_001);
+ const {createHash}=await import('node:crypto');
+ const expectedSha256=createHash('sha256').update(bytes).digest('hex');
+ const exactMock=(url,options)=>{
+  if(url.pathname.endsWith('/audio')&&options.headers.Cookie===config.plusCookie){
+   if(options.headers.Range)return new Response(bytes.subarray(0,1024),{status:206,headers:{'cache-control':'private, no-store','content-type':'audio/mpeg','content-range':'bytes 0-1023/'+bytes.length}});
+   return new Response(bytes,{headers:{'cache-control':'private, no-store','content-type':'audio/mpeg','content-length':String(bytes.length)}});
+  }
+  return mock(url,options);
+ };
+ await assert.rejects(verify({...config,expectedSha256},exactMock),/Unexpected master size/);
+ await assert.rejects(verify({...config,expectedSha256,expectedBytes:bytes.length+1},exactMock),/Unexpected master size/);
+ assert.equal((await verify({...config,expectedSha256,expectedBytes:bytes.length},exactMock)).exactMasterVerified,true);
+});
+test('rejects invalid large-file configuration before network access',async()=>{
+ for(const expectedBytes of [0,-1,64*1024*1024+1,1.5])await assert.rejects(verify({...config,expectedSha256:'a'.repeat(64),expectedBytes},()=>assert.fail('network accessed')),/Invalid exact master length/);
+});
+test('first expansion pins contain original six plus three exact NPS masters',async()=>{
+ const pins=await firstExpansionPins();
+ assert.equal(pins.length,9);
+ assert.equal(new Set(pins.map(p=>p.id)).size,9);
+ assert.deepEqual(pins.slice(6).map(p=>p.id),['soundscapes-02','soundscapes-03','soundscapes-04']);
+ assert.deepEqual(pins.slice(6).map(p=>p.expectedBytes),[11161056,21713808,36799440]);
+});
+test('published catalogue and session metadata must match reviewed master',async()=>{
+ await assert.rejects(verify({...config,expectedTitle:'Exact title'},mock),/Published catalogue metadata mismatch/);
 });

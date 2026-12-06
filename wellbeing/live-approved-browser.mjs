@@ -1,7 +1,7 @@
 // Real HTTPS Preview, approved six exact masters, synthetic members only; no installed-device claim.
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
-import {verifyCombined} from './authenticated-release-probe.mjs';
+import {verifyCombined,verifyFirstExpansion,firstExpansionPins} from './authenticated-release-probe.mjs';
 import {finalDrafts} from './final-draft-register.mjs';
 const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
 const pw=process.env.WELLBEING_PLAYWRIGHT_MODULE;
@@ -12,16 +12,21 @@ assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);
 const {chromium}=await import(pathToFileURL(pw).href);
 let browser;
 try{
- const result=await verifyCombined({base:origin,allowedOrigin:origin,plusCookie:'kindelora_session='+plus,freeCookie:'kindelora_session='+free});
- assert.equal(result.sessions.length,6);
+ const expansion=process.env.QA_FIRST_EXPANSION==='true';
+ const pins=expansion?await firstExpansionPins():finalDrafts;
+ const verifyRelease=expansion?verifyFirstExpansion:verifyCombined;
+ const result=await verifyRelease({base:origin,allowedOrigin:origin,plusCookie:'kindelora_session='+plus,freeCookie:'kindelora_session='+free});
+ assert.equal(result.sessions.length,pins.length);
  assert.ok(result.sessions.every(r=>r.exactMasterVerified));
- console.log('PASS: six approved masters live release anonymous/free denial, PLUS access, exact audio digest and range');
+ console.log('PASS: '+pins.length+' approved masters live release anonymous/free denial, PLUS access, exact audio digest and range');
  browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']});
  for(const [name,viewport] of [['desktop',{width:1280,height:900}],['mobile viewport',{width:390,height:844}]]){
   const context=await browser.newContext({viewport,userAgent:'KINDELORA-QA/1.0 (+https://kindelora.pages.dev)',serviceWorkers:'allow'});
   try{
    const page=await context.newPage();
-   for(const pin of finalDrafts){
+   page.setDefaultTimeout(20000);
+   page.setDefaultNavigationTimeout(30000);
+   for(const pin of pins){
    const url=origin+'/wellbeing/private-player?session='+pin.id;
    for(const token of [null,free]){
     await context.clearCookies();
@@ -45,7 +50,7 @@ try{
    await page.locator('#player').evaluate(a=>a.play());
    await page.waitForFunction(()=>document.querySelector('#player').currentTime>10.3);
    await page.locator('#stop').click();assert.equal(await page.locator('#player').isVisible(),false);
-   await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
+   await page.evaluate(async()=>{let timer;try{await Promise.race([(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;})(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Service worker installation deadline')),20000);})]);}finally{clearTimeout(timer);}});
    await page.reload();await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
    await page.waitForFunction(()=>!document.querySelector('#player')?.hidden);
    await page.locator('#player').evaluate(a=>a.play());
