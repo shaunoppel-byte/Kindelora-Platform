@@ -15,7 +15,7 @@ export function sandboxTrialOffer({quote,memberRef,reference,nowMs}={}){
  const latestActivationMs=quote.expiresAtMs;
  const earliestChargeMs=Math.ceil((latestActivationMs+TRIAL_MS+OFFSET)/DAY)*DAY-OFFSET;
  const billingDate=new Date(earliestChargeMs+OFFSET).toISOString().slice(0,10);
- return {ok:true,environment:'sandbox',memberRef,reference,quoteRef:quote.fxReference,plan:quote.plan,usdMinor:quote.usdMinor,currency:'ZAR',initialMinor:0,recurringMinor:quote.zarMinor,trialDays:7,termsVersion:TERMS_VERSION,quotedAtMs:nowMs,latestActivationMs,earliestChargeMs,billingDate,frequency:quote.plan==='monthly'?'3':'6',authorizesPayment:false};
+ return {ok:true,environment:'sandbox',memberRef,reference,quoteRef:quote.fxReference,plan:quote.plan,usdMinor:quote.usdMinor,currency:'ZAR',initialMinor:0,recurringMinor:quote.zarMinor,trialDays:7,termsVersion:TERMS_VERSION,quotedAtMs:quote.issuedAtMs,latestActivationMs,earliestChargeMs,billingDate,frequency:quote.plan==='monthly'?'3':'6',authorizesPayment:false};
 }
 export function sandboxConsentMatches(offer,consent,notice,nowMs){
  if(!offer?.ok||offer.environment!=='sandbox'||!consent||consent.explicit!==true||!int(nowMs)||!int(consent.acceptedAtMs)||consent.acceptedAtMs<offer.quotedAtMs||consent.acceptedAtMs>nowMs||nowMs>=offer.latestActivationMs)return false;
