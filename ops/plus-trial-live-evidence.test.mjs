@@ -200,9 +200,8 @@ const historyHeader='Date,Type,Sign,Party,Name,Description,Currency,Funding Type
 function paidFixture(x,{plan='monthly',amount=15722,binding=true}={}){
  const iso=n=>new Date(n).toISOString();
  x.sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run(customer,memberId);
- x.sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',?,'ZAR','pending')").run(reference,customer,amount);
- x.sql.prepare('INSERT INTO plus_order_quotes VALUES (?,?,?,?,?,?,?,?,?)').run(reference,plan,plan==='monthly'?899:8999,amount,'server_verified','quote_fixture_1',iso(now-3000),iso(now+500000),iso(now-2000));
- if(binding)x.sql.prepare('INSERT INTO plus_trial_live_order_bindings VALUES (?,?)').run(reference,reference);
+ if(binding)x.sql.prepare('INSERT INTO plus_trial_live_order_bindings VALUES (?,?,?,?,?,?,?,?,?,?)').run(reference,customer,plan,plan==='monthly'?899:8999,amount,'server_verified','quote_fixture_1',iso(now-3000),iso(now+500000),iso(now-2000));
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_orders').get().n,0);
 }
 async function receiptFixture(t,opts={}){
  const x=fixture(t,opts),amount=opts.amount??15722;paidFixture(x,opts);await x.capture();
@@ -247,17 +246,28 @@ for(const [plan,amount,periodEnd] of [['monthly',15722,'2027-01-13T22:00:00.000Z
   assert.equal((await f.commit()).reason,'already_converted');assert.equal(sql.prepare('SELECT count(*) n FROM plus_payment_events').get().n,1);
  });
 }
-test('conversion aborts on missing binding and rolls back all commercial writes on concurrent cancellation',async t=>{
+test('conversion rolls back all commercial writes on concurrent cancellation',async t=>{
  const f=await receiptFixture(t);
  assert.equal((await f.verify()).verified,true);
  const db=f.env.DB,batch=db.batch;
  db.batch=async stmts=>{f.x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=?").run(at);return batch(stmts);};
  assert.equal((await f.commit()).committed,false);
- assert.equal(f.x.sql.prepare('SELECT status FROM plus_orders').get().status,'pending');
- for(const table of ['plus_payment_events','plus_subscriptions','plus_payfast_recurring_links','plus_payment_reconciliations','plus_trial_verified_conversions'])assert.equal(f.x.sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
+ assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_orders').get().n,0);
+ for(const table of ['plus_order_quotes','plus_payment_events','plus_subscriptions','plus_payfast_recurring_links','plus_payment_reconciliations','plus_trial_verified_conversions'])assert.equal(f.x.sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
 });
 test('transaction history parser rejects malformed or ambiguous personal data payloads',()=>{
  assert.equal(parsePayfastHistory(historyHeader+'\n"unterminated'),null);
  assert.equal(parsePayfastHistory('Date,Type,Date'),null);
  assert.equal(parsePayfastHistory(historyHeader+'\r\n2026-12-14,wrong'),null);
+});
+
+test('verified receipt cannot create a paid order without original trusted quote binding',async t=>{
+ const f=await receiptFixture(t,{binding:false});assert.equal((await f.verify()).verified,true);
+ assert.equal((await f.commit()).committed,false);assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_orders').get().n,0);
+});
+test('existing immediate pending checkout is not modified or duplicated by conversion',async t=>{
+ const f=await receiptFixture(t);assert.equal((await f.verify()).verified,true);
+ f.x.sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',15722,'ZAR','pending')").run('ordinary_paid_order',customer);
+ assert.equal((await f.commit()).committed,false);
+ assert.equal(f.x.sql.prepare('SELECT id FROM plus_orders').get().id,'ordinary_paid_order');assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_trial_verified_conversions').get().n,0);
 });
