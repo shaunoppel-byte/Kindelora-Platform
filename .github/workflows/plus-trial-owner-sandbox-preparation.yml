@@ -5,6 +5,12 @@ on:
       - 'ops/plus_trial_sandbox_configure.py'
       - 'ops/test_plus_trial_sandbox_configure.py'
       - '.github/workflows/plus-trial-owner-sandbox-preparation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/plus_trial_sandbox_configure.py'
+      - 'ops/test_plus_trial_sandbox_configure.py'
+      - '.github/workflows/plus-trial-owner-sandbox-preparation.yml'
   workflow_dispatch:
     inputs:
       confirmation:
@@ -25,6 +31,14 @@ jobs:
       - run: |
           python3 -m unittest discover -s ops -p test_plus_trial_release_preflight.py
           python3 -m unittest discover -s ops -p test_plus_trial_sandbox_configure.py
+  public-readonly-audit:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'commercial/trial-sandbox-deployment-recovery')
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_sandbox_configure.py public-audit
   prepare:
     if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirmation == 'APPROVED_OWNER_TRIAL_SANDBOX_ONLY_BACKUP_AND_FREE_CAPACITY_VERIFIED'
     needs: tests
