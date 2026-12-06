@@ -1,0 +1,37 @@
+name: Wellbeing account R2 capacity evidence
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/read-r2-expansion-capacity.py'
+      - 'wellbeing/test_r2_expansion_capacity.py'
+      - '.github/workflows/wellbeing-r2-expansion-capacity.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/read-r2-expansion-capacity.py'
+      - 'wellbeing/test_r2_expansion_capacity.py'
+      - '.github/workflows/wellbeing-r2-expansion-capacity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s wellbeing -p test_r2_expansion_capacity.py
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Query account R2 usage evidence (read-only)
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+        run: python3 wellbeing/read-r2-expansion-capacity.py
