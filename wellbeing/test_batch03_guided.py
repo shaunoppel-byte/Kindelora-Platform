@@ -17,4 +17,13 @@ class FeedTests(unittest.TestCase):
         with self.assertRaises(ValueError): qa.choose_enclosure(feed(item("A Quick Body Scan","https://soundcloud.com.example.org/a.mp3")),"A Quick Body Scan")
     def test_external_xml_declarations_rejected(self):
         with self.assertRaises(ValueError): qa.choose_enclosure(b'<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]>'+feed(item("A Quick Body Scan")),"A Quick Body Scan")
+    def test_exact_episode_number_prefix(self):
+        self.assertEqual(qa.choose_enclosure(feed(item("Ep 57 A Quick Body Scan")),"A Quick Body Scan"),"https://feeds.soundcloud.com/example.mp3")
+    def test_numbered_duplicate_rejected(self):
+        with self.assertRaises(ValueError): qa.choose_enclosure(feed(item("Ep 57 A Quick Body Scan")+item("Ep 58 A Quick Body Scan")),"A Quick Body Scan")
+    def test_profile_alias_requires_verified_exact_link(self):
+        raw=feed(item("Ep 57 A Quick Body Scan"),"Military Meditation Coach").replace(b"</title><itunes:author>",b"</title><link>https://soundcloud.com/militarymeditationcoach</link><itunes:author>")
+        with self.assertRaises(ValueError): qa.choose_enclosure(raw,"A Quick Body Scan")
+        self.assertEqual(qa.choose_enclosure(raw,"A Quick Body Scan",True),"https://feeds.soundcloud.com/example.mp3")
+        with self.assertRaises(ValueError): qa.choose_enclosure(raw.replace(b"soundcloud.com/militarymeditationcoach",b"soundcloud.com/other"),"A Quick Body Scan",True)
 if __name__=="__main__": unittest.main()
