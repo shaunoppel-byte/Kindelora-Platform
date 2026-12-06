@@ -8,7 +8,7 @@
  const money=n=>new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR'}).format(n/100);
  const clear=()=>{generation++;clearTimeout(expiryTimer);button.disabled=false;trial.textContent='Review estimated recurring amount.';immediate.textContent='Review estimated initial and recurring amount.';status.textContent='Read-only comparison. No card details collected or trial activated.';};
  for(const id of ['monthly','annual'])by(id)?.addEventListener('click',clear);
- const endpoint='/api/plus/trial-quote';
+ const endpoint='/api/member/trial-quote';
  const options={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
  fetch(endpoint+'?capability=1',options).then(async r=>{if(!r.ok)return;const d=await r.json();if(d.ok===true&&d.previewOnly===true&&d.trialCheckoutReady===false)panel.hidden=false;}).catch(()=>{});
  button.addEventListener('click',async()=>{
