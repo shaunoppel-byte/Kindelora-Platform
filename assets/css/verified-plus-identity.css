@@ -1,0 +1,17 @@
+/* Verified PLUS identity: shared, quiet cinematic recognition, not an access gate. */
+.kc-plus-identity[hidden]{display:none!important}
+.kc-plus-identity{box-sizing:border-box;position:sticky;top:0;z-index:40;width:100%;flex:none;align-self:stretch;background:radial-gradient(ellipse at 12% 0%,#624054 0%,transparent 55%),linear-gradient(115deg,#23112c,#36203e 55%,#211129);color:#fff3d8;border-bottom:1px solid #d5b77a;box-shadow:0 3px 14px #1c10262b;font:600 .82rem/1.35 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:normal}
+.kc-plus-identity a{box-sizing:border-box;max-width:1180px;margin:0 auto;min-height:44px;padding:7px max(16px,env(safe-area-inset-right,0px)) 7px max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:center;gap:10px;color:#ffe8b6!important;text-decoration:none!important;text-align:center;letter-spacing:normal}
+.kc-plus-identity .kc-plus-crown{width:24px;height:24px;flex:none;stroke:#f6d69a;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 5px #edba7166)}
+.kc-plus-identity .kc-plus-wordmark{font-weight:800;letter-spacing:.085em;font-size:.81rem;color:#ffe8b6}
+.kc-plus-identity .kc-plus-state{display:flex;align-items:center;gap:5px;color:#fff4db;font-size:.73rem;font-weight:600;white-space:nowrap}
+.kc-plus-identity .kc-plus-dot{width:6px;height:6px;border-radius:50%;background:#c9e6c6;box-shadow:0 0 0 2px #c9e6c61c;flex:none}
+.kc-plus-identity .kc-plus-arrow{font-size:1.2rem;line-height:1;color:#ffe8b6}
+.kc-plus-identity a:focus-visible{outline:2px solid #fff4d8;outline-offset:-4px}
+body.kc-plus-visible>header{top:var(--kc-plus-height,44px)}
+html.kc-plus-visible{scroll-padding-top:var(--kc-plus-height,44px)}
+@media(max-width:360px){.kc-plus-identity a{gap:7px;padding-inline:10px}.kc-plus-identity .kc-plus-wordmark{font-size:.73rem;letter-spacing:.045em}.kc-plus-identity .kc-plus-state{font-size:.68rem}.kc-plus-identity .kc-plus-crown{width:21px;height:21px}}
+@media(max-height:400px) and (orientation:landscape){.kc-plus-identity{position:relative}body.kc-plus-visible>header{top:0}html.kc-plus-visible{scroll-padding-top:0}}
+@media(forced-colors:active){.kc-plus-identity{border:1px solid CanvasText}.kc-plus-identity .kc-plus-crown{stroke:currentColor}.kc-plus-identity .kc-plus-dot{background:CanvasText}}
+/* Keep the session player's existing centered audio composition intact. */
+.kc-plus-identity.kc-plus-player{position:relative;border:1px solid #d5b77a;border-radius:14px;box-shadow:none;margin:0 0 12px}
