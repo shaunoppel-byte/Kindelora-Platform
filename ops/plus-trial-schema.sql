@@ -47,6 +47,7 @@ BEFORE UPDATE ON plus_trial_reservations
 WHEN NOT (
  (OLD.status='reserved' AND NEW.status IN ('trialing','cancel_pending','expired')) OR
  (OLD.status='trialing' AND NEW.status IN ('cancel_pending','expired')) OR
+ (OLD.status='expired' AND NEW.status='cancel_pending') OR
  (OLD.status='cancel_pending' AND NEW.status='cancelled')
 )
 BEGIN SELECT RAISE(ABORT,'invalid trial transition'); END;
