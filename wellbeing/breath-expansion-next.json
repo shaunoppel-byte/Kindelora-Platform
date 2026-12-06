@@ -1,0 +1,95 @@
+{
+  "baseline": {
+    "count": 12,
+    "sha256": "4cc89e3bd9d02170e3169db2d97805e114a2c48f47bbed1aab06620f1002e1f5",
+    "releaseRun": 47628028489
+  },
+  "breath": {
+    "acquisitionRun": 47633025275,
+    "candidate": "yonten-breath",
+    "sourceSha256": "4d5e353d67f8af5cca264d2361bfe22f74f5075d4f8b7222a00b3bf70d46bae9",
+    "archiveSha1": "b73fb0f9937b2c2ba5693d6589c28ad28e33c398",
+    "sourceBytes": 11870793,
+    "duration": 739.314938,
+    "attachedCoverImages": 1,
+    "meanVolumeDb": -45.2,
+    "peakVolumeDb": -4.6,
+    "fullDecodeVerified": true,
+    "approved": false,
+    "commercialRightsVerified": false
+  },
+  "guided": [
+    {
+      "candidate": "weits-breath-awareness",
+      "category": "breathe",
+      "title": "Breath Awareness Meditation by Dr. Weits",
+      "source": "https://www.dvidshub.net/audio/69533/military-meditation-coach-breath-awareness-meditation-dr-weits",
+      "seriesOnly": false,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": 555,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    },
+    {
+      "candidate": "mindful-breath-practice",
+      "category": "breathe",
+      "title": "Mindful Breath Practice",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "seriesOnly": true,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    },
+    {
+      "candidate": "mountain-cabin",
+      "category": "sleep",
+      "title": "Mountain Cabin Guided Relaxation",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "seriesOnly": true,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    },
+    {
+      "candidate": "into-nature",
+      "category": "reset",
+      "title": "Into Nature Guided Imagery",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "seriesOnly": true,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    },
+    {
+      "candidate": "questions-for-relaxation",
+      "category": "reset",
+      "title": "Questions For Relaxation",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "seriesOnly": true,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    },
+    {
+      "candidate": "basic-breathing",
+      "category": "breathe",
+      "title": "Basic Breathing Meditation by Dr. Zlotnik",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "seriesOnly": true,
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright"
+    }
+  ]
+}
