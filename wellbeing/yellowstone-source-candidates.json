@@ -1,0 +1,69 @@
+{
+  "baseline": {
+    "count": 13,
+    "sha256": "6f5ff6aa8af6fc2befe7a9d66c1e0a1d0ac0b8dec3517ac76e2cadcb9fc5d9de",
+    "releaseRun": 47641515673
+  },
+  "recordings": [
+    {
+      "candidate": "yellowstone-geyser-water",
+      "title": "Soundscape - Geyser Hill",
+      "description": "Water outflow on Geyser Hill trickles",
+      "creator": "NPS/Peter Comley",
+      "suitabilityNote": "Natural trickling water and steam; not guaranteed to be quiet.",
+      "category": "soundscapes",
+      "source": "https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "yellowstone-lake-night",
+      "title": "Soundscape - Lake",
+      "description": "Muted echoes of a quiet September night on Yellowstone Lake",
+      "creator": "NPS & MSU Acoustic Atlas/Jennifer Jerrett",
+      "suitabilityNote": "Quiet night ambience with geese calls.",
+      "category": "soundscapes",
+      "source": "https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "yellowstone-peale-morning",
+      "title": "Soundscape - Lake",
+      "description": "A quiet autumn morning on the shore of Peale Island in Yellowstone Lake",
+      "creator": "NPS & MSU Acoustic Atlas/Jennifer Jerrett",
+      "suitabilityNote": "Water, birds and coyotes; review for potentially startling calls.",
+      "category": "soundscapes",
+      "source": "https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "yellowstone-peale-wind",
+      "title": "Wind on Peale Island",
+      "description": "Wind blows off Yellowstone Lake",
+      "creator": "NPS & MSU Acoustic Atlas/Jennifer Jerrett",
+      "suitabilityNote": "Natural lakeside wind.",
+      "category": "soundscapes",
+      "source": "https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "yellowstone-woodstove",
+      "title": "Woodstove",
+      "description": "A fire flickers warmly in a backcountry cabin on Peale Island",
+      "creator": "NPS & MSU Acoustic Atlas",
+      "suitabilityNote": "Crackling fire; consider only if original duration meets minimum.",
+      "category": "soundscapes",
+      "source": "https://www.nps.gov/yell/learn/photosmultimedia/sounds-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm",
+      "approved": false,
+      "commercialRightsVerified": false
+    }
+  ]
+}
