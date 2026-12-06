@@ -1,0 +1,123 @@
+{
+  "liveBaseline": {
+    "count": 9,
+    "sha256": "039b525cd2b3ef0c62d6485ac79996432a39f77997b1fd76b47124f2fae5031c",
+    "releaseRun": 47619284965
+  },
+  "selected": [
+    {
+      "id": "soundscapes-05",
+      "candidate": "moraine-evening",
+      "title": "Evening at Moraine Park",
+      "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+      "rightsEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+      "creator": "J. Job / National Park Service",
+      "suitabilityEvidence": "Publisher's 2016 evening ambient field recording of birds, hummingbirds and chorus frogs. Original 239.304 seconds, two quiet events, peak -1.1 dBFS, verified browser playback. Source-based soundscape selection, not an individual listening score."
+    }
+  ],
+  "hold": [
+    {
+      "candidate": "forest-creek",
+      "reason": "Original self-published field recording; no independent evidence of studio-level suitability."
+    },
+    {
+      "candidate": "amazon-toucans",
+      "reason": "Potentially startling bird vocalizations; unsuitable for automatic acceptance."
+    },
+    {
+      "candidate": "finch-lake-morning",
+      "reason": "208 extended quiet events; editorial listening review required."
+    }
+  ],
+  "newNps": [
+    {
+      "candidate": "moraine-wetland-dawn",
+      "title": "Dawn Wetland Soundscape from Moraine Park",
+      "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+      "creator": "J. Job / National Park Service",
+      "category": "soundscapes",
+      "approved": false
+    },
+    {
+      "candidate": "medicine-bow-tundra",
+      "title": "Tundra Soundscape from Medicine Bow Trailhead",
+      "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+      "creator": "J. Job / National Park Service",
+      "category": "soundscapes",
+      "approved": false
+    },
+    {
+      "candidate": "gem-lake-wind",
+      "title": "Wind Soundscape from Gem Lake",
+      "source": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+      "licenseEvidence": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+      "creator": "J. Job / National Park Service",
+      "category": "soundscapes",
+      "approved": false
+    }
+  ],
+  "guided": [
+    {
+      "candidate": "guided-breathing",
+      "category": "breathe",
+      "title": "Guided Meditation with Focus on Breathing",
+      "source": "https://www.dvidshub.net/audio/69603/military-meditation-coach-guided-meditation-with-focus-breathing",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": 1226,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    },
+    {
+      "candidate": "managing-anxious-thoughts",
+      "category": "reset",
+      "title": "Managing Anxious Thoughts",
+      "source": "https://www.dvidshub.net/audio/69623/military-meditation-coach-managing-anxious-thoughts",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": 844,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    },
+    {
+      "candidate": "quick-body-scan",
+      "category": "reset",
+      "title": "A Quick Body Scan",
+      "source": "https://www.dvidshub.net/audio/69628/military-meditation-coach-quick-body-scan",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": 164,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    },
+    {
+      "candidate": "guided-mindfulness",
+      "category": "meditate",
+      "title": "Guided Mindfulness Meditation",
+      "source": "https://www.dvidshub.net/audio/69624/military-meditation-coach-guided-mindfulness-meditation",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    },
+    {
+      "candidate": "muscle-relaxation",
+      "category": "sleep",
+      "title": "Progressive Muscle Relaxation",
+      "source": "https://www.dvidshub.net/audio/69600/military-meditation-coach-progressive-muscle-relaxation",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    },
+    {
+      "candidate": "six-minutes-meditation",
+      "category": "daily-calm",
+      "title": "Six Minutes of Meditation",
+      "source": "https://www.dvidshub.net/audio/69618/military-meditation-coach-six-minutes-meditation",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "approved": false
+    }
+  ]
+}

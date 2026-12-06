@@ -1,0 +1,39 @@
+name: Wellbeing batch 03 package and guided acquisition
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/expansion-batch-03.json'
+      - 'wellbeing/build-second-expansion-package.py'
+      - 'wellbeing/qa-batch03-guided.py'
+      - 'wellbeing/test_batch03_guided.py'
+      - '.github/workflows/wellbeing-batch03.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing free tools
+        run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - run: python -m unittest discover -s wellbeing -p test_batch03_guided.py
+      - name: Build exact next release package
+        run: python wellbeing/build-second-expansion-package.py "$RUNNER_TEMP/second-expansion"
+      - name: Acquire nine new publisher candidates
+        run: python wellbeing/qa-batch03-guided.py
+      - name: Remove temporary private media
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/second-expansion"
