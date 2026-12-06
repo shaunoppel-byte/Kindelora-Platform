@@ -2,6 +2,9 @@ name: PLUS trial production guard and vault preparation
 on:
   pull_request:
     paths:
+      - 'ops/plus_trial_recovery_stage.py'
+      - 'ops/test_plus_trial_recovery_stage.py'
+      - '.github/workflows/plus-trial-periodic-reconciliation.yml'
       - 'ops/plus_trial_production_config_prepare.py'
       - 'ops/test_plus_trial_production_config_prepare.py'
       - '.github/workflows/plus-trial-production-config-prepare.yml'
@@ -29,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s ops -p test_plus_trial_production_config_prepare.py
+      - run: python3 -m unittest discover -s ops -p test_plus_trial_recovery_stage.py
   audit:
     if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: tests
