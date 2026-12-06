@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
 import {verifyReconciliationRunner,inspectReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
-import {runTrialRecoveryStep} from '../functions/_lib/plus-trial-live-periodic.mjs';
+import {runTrialRecoveryStep,verifyStagedRecovery} from '../functions/_lib/plus-trial-live-periodic.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-periodic-reconciliation.js';
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const now=Date.parse('2026-12-06T20:20:00Z'),sec=now/1000,repo='shaunoppel-byte/Kindelora-Platform';
@@ -43,4 +43,16 @@ test('Pages-compatible key fetch rejects redirect and network exceptions without
  assert.equal(await inspectReconciliationRunner(token(),{...opts,fetchImpl:async(url,opt)=>{calls++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid'}});}}),'key_fetch');
  assert.equal(calls,1);
  assert.equal(await inspectReconciliationRunner(token(),{...opts,fetchImpl:async()=>{throw new TypeError('unsupported option');}}),'key_fetch_exception');
+});
+
+test('staged verification queries production candidate selection without processing any mandate',async()=>{
+ const flags=['PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED','PAYFAST_TRIAL_LIVE_RECONCILIATION_ENABLED','PAYFAST_TRIAL_LIVE_ITN_ENABLED','PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED','PAYFAST_LIVE_ITN_ENABLED','PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED','PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED'];
+ let count=0,candidate=null,reads=0;
+ const DB={prepare(sql){reads++;if(sql==='SELECT COUNT(*) AS n FROM plus_trial_reservations')return {first:async()=>({n:count})};assert.match(sql,/SELECT t.reference FROM plus_trial_reservations/);return {bind(cursor){assert.equal(cursor,'');return {first:async()=>candidate};}};}};
+ const env={...Object.fromEntries(flags.map(k=>[k,'true'])),DB,PAYFAST_SANDBOX_DB:{},PAYFAST_LIVE_MERCHANT_ID:'10000001',PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:'fixture',PAYFAST_LIVE_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_LIVE_VAULT_KEY:'ab'.repeat(32)};
+ assert.deepEqual(await verifyStagedRecovery(env),{ok:true,emptyQueueVerified:true,runnerEnabled:true});
+ assert.equal(reads,2);
+ candidate={reference:'kin_live_trial_fixture'};assert.equal((await verifyStagedRecovery(env)).ok,false);
+ count=1;assert.equal((await verifyStagedRecovery(env)).state,'live_trials_present');
+ assert.equal((await verifyStagedRecovery({...env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'})).state,'customer_release_enabled');
 });
