@@ -1,6 +1,12 @@
 name: PLUS trial periodic reconciliation
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/plus-trial-periodic-reconciliation.yml'
+      - 'functions/_lib/plus-trial-release-sandbox-qa.mjs'
+      - 'functions/api/payfast/trial-periodic-reconciliation.js'
   schedule:
     - cron: '23 * * * *'
 permissions:
@@ -11,11 +17,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   reconcile:
-    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true')
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     env:
-      RUN_RECOVERY: ${{ vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true' }}
+      RUN_RECOVERY: ${{ github.event_name != 'push' && vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true' }}
+      FINISH_EXISTING_SANDBOX: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - run: node ops/plus-trial-periodic-runner.mjs
