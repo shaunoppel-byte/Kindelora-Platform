@@ -33,7 +33,9 @@ def select_download(html,row,page):
     soup=BeautifulSoup(html,"html.parser")
     words=" ".join(soup.stripped_strings)
     require(row["title"]+" by "+row["creator"]+" is licensed under a CC0 1.0 Universal License" in words,"Exact track-specific CC0 declaration unavailable")
-    require(any(" ".join(h.stripped_strings)==row["title"] for h in soup.find_all(["h1","h2","h3"])),"Exact track heading unavailable")
+    headings=soup.select("h1,h2,h3,h4,h5,h6,[role=heading]")
+    exact_headings={row["title"],row["title"]+" by "+row["creator"]}
+    require(any(" ".join(h.stripped_strings) in exact_headings for h in headings),"Exact track heading unavailable")
     urls=set()
     for a in soup.find_all("a",href=True):
         label=" ".join([" ".join(a.stripped_strings),str(a.get("title","")),str(a.get("aria-label",""))]).lower()
@@ -46,10 +48,33 @@ def select_download(html,row,page):
         urls.add(url)
     require(len(urls)==1,"No unique publisher-exposed original download")
     return next(iter(urls))
+def track_path(url):
+    u=urllib.parse.urlsplit(url)
+    require(trusted(url) and u.hostname in {"freemusicarchive.org","www.freemusicarchive.org"} and not u.query,"Unexpected track page URL")
+    path=u.path.removeprefix("/index.php").rstrip("/")
+    require(re.fullmatch(r"/music/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+",path),"Unexpected track page path")
+    return path
+def discover_download(row):
+    source=row["source"]
+    path=track_path(source)
+    alternate=urllib.parse.urlunsplit(("https",urllib.parse.urlsplit(source).netloc,"/index.php"+path+"/","",""))
+    failures=[]
+    for page_url in dict.fromkeys((source,alternate)):
+        # Only retry a successful public HTML response with missing expected markup.
+        # HTTP access errors, untrusted redirects and wrong track pages fail closed.
+        html,final,ctype=fetch(page_url,4*1024*1024)
+        require(track_path(final)==path,"Publisher redirected to a different track")
+        require(ctype.lower().split(";",1)[0].strip() in {"text/html","application/xhtml+xml"},"Publisher response is not HTML")
+        try:
+            return select_download(html,row,final)
+        except ValueError as exc:
+            failures.append(str(exc))
+            if str(exc) not in {"Exact track heading unavailable","Exact track-specific CC0 declaration unavailable","No unique publisher-exposed original download"}:
+                raise
+    raise ValueError("Both public track routes blocked: "+"; ".join(failures))
 def acquire(row,root):
     require(row["approved"] is False and row["commercialRightsVerified"] is False and re.fullmatch(r"[a-z0-9-]+",row["candidate"]),"Unexpected candidate state")
-    page,url,_=fetch(row["source"],4*1024*1024)
-    download=select_download(page,row,url)
+    download=discover_download(row)
     raw,_,ctype=fetch(download,64*1024*1024)
     require(ctype.startswith("audio/") or ctype.startswith("application/octet-stream"),"Download is not public audio")
     path=root/(row["candidate"]+".mp3")
