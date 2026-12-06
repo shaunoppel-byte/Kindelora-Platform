@@ -21,15 +21,29 @@ def require(ok,msg):
 def trusted(url):
     u=urllib.parse.urlsplit(url)
     return u.scheme=="https" and u.hostname in {"www.dvidshub.net","dvidshub.net","media.dvidshub.net","media-cdn.dvidshub.net","itunes.apple.com"} and not u.username and not u.password and u.port in (None,443)
+# The exact CloudFront host identifies itself as DVIDS Public Media Distribution:
+# https://d34w7g4gy10iej.cloudfront.net/ . Never allow arbitrary CDN hosts.
+MEDIA_HOSTS={"www.dvidshub.net","dvidshub.net","media.dvidshub.net","media-cdn.dvidshub.net","d34w7g4gy10iej.cloudfront.net"}
+def trusted_media(url,filename):
+    u=urllib.parse.urlsplit(url)
+    return bool(re.fullmatch(r"DOD_[0-9]+\.mp3",filename or "")) and u.scheme=="https" and u.hostname in MEDIA_HOSTS and not u.username and not u.password and u.port in (None,443) and pathlib.PurePosixPath(u.path).name==filename and not u.fragment
 class Redirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self,filename=None):
+        self.filename=filename
     def redirect_request(self,req,fp,code,msg,headers,newurl):
-        require(trusted(newurl),"Untrusted publisher redirect")
+        if self.filename is not None:
+            u=urllib.parse.urlsplit(newurl)
+            print(json.dumps({"mediaRedirectHost":u.hostname,"expectedFilenameMatched":pathlib.PurePosixPath(u.path).name==self.filename,"https":u.scheme=="https"}),flush=True)
+            require(trusted_media(newurl,self.filename),"Untrusted or mismatched media redirect")
+        else:
+            require(trusted(newurl),"Untrusted publisher redirect")
         return super().redirect_request(req,fp,code,msg,headers,newurl)
-def fetch(url,limit,exact_final=False):
-    require(trusted(url),"Untrusted publisher URL")
+def fetch(url,limit,exact_final=False,media_filename=None):
+    valid=(lambda u:trusted_media(u,media_filename)) if media_filename is not None else trusted
+    require(valid(url),"Untrusted publisher URL")
     request=urllib.request.Request(url,headers={"User-Agent":"KINDELORA-Wellbeing-QA/1.0"})
-    with urllib.request.build_opener(Redirect()).open(request,timeout=40) as response:
-        require(trusted(response.geturl()),"Untrusted final URL")
+    with urllib.request.build_opener(Redirect(media_filename)).open(request,timeout=40) as response:
+        require(valid(response.geturl()),"Untrusted final URL")
         if exact_final:
             require(feed_identity(response.geturl()),"Official feed redirect changed identity")
         raw=response.read(limit+1)
@@ -122,7 +136,9 @@ def acquire(row,feed,root,verified_feed_url):
     except ValueError as exc:
         print(json.dumps({"candidate":row["candidate"],"filenameEvidence":str(exc)}),flush=True)
     url=choose(feed,row,verified_feed_url=verified_feed_url,verified_filename=independent_filename)
-    raw,ctype=fetch(url,LIMIT)
+    media_filename=independent_filename or row.get("filename")
+    require(media_filename is not None,"Independent or pinned filename needed for media delivery")
+    raw,ctype=fetch(url,LIMIT,media_filename=media_filename)
     require(ctype.startswith("audio/") or ctype.startswith("application/octet-stream"),"Not audio")
     path=root/(row["candidate"]+".mp3")
     path.write_bytes(raw)
