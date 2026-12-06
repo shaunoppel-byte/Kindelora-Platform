@@ -6,7 +6,7 @@ import {runTrialRecoveryStep} from '../functions/_lib/plus-trial-live-periodic.m
 import {onRequestPost} from '../functions/api/payfast/trial-periodic-reconciliation.js';
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const now=Date.parse('2026-12-06T20:20:00Z'),sec=now/1000,repo='shaunoppel-byte/Kindelora-Platform';
-const claims={iss:'https://token.actions.githubusercontent.com',aud:'kin-trial-reconciliation-v1',repository:repo,repository_id:'1445369496',workflow_ref:repo+'/.github/workflows/plus-trial-periodic-reconciliation.yml@refs/heads/main',ref:'refs/heads/main',ref_type:'branch',event_name:'schedule',sub:'repo:'+repo+':ref:refs/heads/main',runner_environment:'github-hosted',repository_visibility:'private',iat:sec-5,nbf:sec-5,exp:sec+295};
+const claims={iss:'https://token.actions.githubusercontent.com',aud:'kin-trial-reconciliation-v1',repository:repo,repository_id:'1445369496',repository_owner_id:'341908540',workflow_ref:repo+'/.github/workflows/plus-trial-periodic-reconciliation.yml@refs/heads/main',ref:'refs/heads/main',ref_type:'branch',event_name:'schedule',sub:'repo:'+repo+':ref:refs/heads/main',runner_environment:'github-hosted',repository_visibility:'public',iat:sec-5,nbf:sec-5,exp:sec+295};
 const enc=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
 function token(c={},h={}){
  const content=enc({alg:'RS256',kid:'fixture-key',...h})+'.'+enc({...claims,...c});
@@ -20,7 +20,7 @@ test('only signed exact repository main scheduler identity is accepted',async()=
  assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),opts),false);
  assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),{...opts,allowPush:true}),true);
  assert.equal(await verifyReconciliationRunner(token({event_name:'pull_request'}),{...opts,allowPush:true}),false);
- for(const change of [{repository_id:'1'},{repository:'other/repo'},{workflow_ref:repo+'/.github/workflows/other.yml@refs/heads/main'},{event_name:'pull_request'},{ref:'refs/heads/preview'},{aud:'other'},{iss:'https://example.invalid'},{exp:sec},{iat:sec-601},{nbf:sec+20},{runner_environment:'self-hosted'},{repository_visibility:'public'},{sub:'other'}]){
+ for(const change of [{repository_id:'1'},{repository_owner_id:'1'},{repository:'other/repo'},{workflow_ref:repo+'/.github/workflows/other.yml@refs/heads/main'},{event_name:'pull_request'},{event_name:'pull_request_target'},{ref:'refs/heads/preview'},{aud:'other'},{iss:'https://example.invalid'},{exp:sec},{iat:sec-601},{nbf:sec+20},{runner_environment:'self-hosted'},{repository_visibility:'private'},{sub:'other'}]){
   const before=fetches;assert.equal(await verifyReconciliationRunner(token(change),opts),false);assert.equal(fetches,before);
  }
  assert.equal(await verifyReconciliationRunner(token({}, {alg:'none'}),opts),false);
