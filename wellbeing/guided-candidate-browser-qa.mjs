@@ -18,12 +18,15 @@ assert.ok(root&&pw,'Private QA files and browser dependency required');
 const {chromium}=await import(pathToFileURL(pw).href);
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const records=new Map();
-const evidence=JSON.parse(await readFile('wellbeing/guided-acquisition-technical-evidence.json','utf8'));
-assert.equal(evidence.workflowRun,47630659163);assert.equal(evidence.recordings.length,6);
+const batch=process.env.WELLBEING_GUIDED_QA_BATCH||'original-six';
+assert.ok(['original-six','official-seven'].includes(batch),'Unknown isolated fixture batch');
+const config=batch==='official-seven'?{path:'wellbeing/official-dvids-technical-evidence.json',run:47639740063,count:7,categories:['breathe','sleep','reset']}:{path:'wellbeing/guided-acquisition-technical-evidence.json',run:47630659163,count:6,categories:['reset','meditate','daily-calm']};
+const evidence=JSON.parse(await readFile(config.path,'utf8'));
+assert.equal(evidence.workflowRun,config.run);assert.equal(evidence.recordings.length,config.count);
 const counts=new Map();
 for(const pin of evidence.recordings){
  assert.ok(pin.fullDecodeVerified&&pin.approved===false&&pin.commercialRightsVerified===false);
- assert.ok(['reset','meditate','daily-calm'].includes(pin.category));
+ assert.ok(config.categories.includes(pin.category));
  const bytes=await readFile(join(root,pin.candidate+'.mp3'));
  assert.equal(sha(bytes),pin.sourceSha256);
  assert.equal(bytes.length,pin.sourceBytes);
@@ -33,7 +36,7 @@ for(const pin of evidence.recordings){
  // These synthetic entitlement and approval flags never leave loopback.
  records.set(id,{bytes,meta:{size:bytes.length,etag:pin.sourceSha256,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,title:pin.title,duration:Math.round(pin.duration),cues:[],mode:'recorded',creator:pin.creator,attribution:pin.creator+'; isolated candidate test only',approved:true}});
 }
-assert.equal(records.size,6);
+assert.equal(records.size,config.count);
 const pepper='local-browser-test-only'.repeat(3);
 const plus='a'.repeat(64),free='b'.repeat(64);
 const members=new Map([[sha(plus+pepper),'fixture-plus'],[sha(free+pepper),'fixture-free']]);
