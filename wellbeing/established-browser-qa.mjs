@@ -45,6 +45,21 @@ if(process.env.WELLBEING_NPS_ROOT){
  }
  assert.equal(records.size,7);
 }
+if(process.env.WELLBEING_BATCH04_ROOT){
+ const sources=JSON.parse(await readFile('wellbeing/expansion-batch-03.json','utf8')).newNps;
+ const pins=JSON.parse(await readFile('wellbeing/batch-03-technical-evidence.json','utf8')).recordings;
+ assert.equal(pins.length,3);
+ for(const pin of pins){
+  const entry=sources.find(x=>x.candidate===pin.candidate);
+  assert.ok(entry&&pin.fullDecodeVerified&&!pin.approved);
+  const bytes=await readFile(join(process.env.WELLBEING_BATCH04_ROOT,entry.candidate+'.mp3'));
+  assert.equal(sha(bytes),pin.sourceSha256);
+  assert.equal(bytes.length,pin.sourceBytes);
+  const id='soundscapes-'+String(records.size+1).padStart(2,'0');
+  records.set(id,{bytes,meta:{size:bytes.length,etag:pin.sourceSha256,customMetadata:{approved:'true',commercialRightsVerified:'true'},httpMetadata:{contentType:'audio/mpeg'}},session:{id,title:entry.title,duration:Math.round(pin.duration),cues:[],mode:'recorded',creator:entry.creator,attribution:entry.creator+'; '+entry.source,approved:true}});
+ }
+ assert.equal(records.size,10);
+}
 const pepper='local-browser-test-only'.repeat(3);
 const plus='a'.repeat(64),free='b'.repeat(64);
 const members=new Map([[sha(plus+pepper),'fixture-plus'],[sha(free+pepper),'fixture-free']]);
