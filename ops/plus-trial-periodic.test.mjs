@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign} from 'node:crypto';
-import {verifyReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
+import {verifyReconciliationRunner,inspectReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
 import {runTrialRecoveryStep} from '../functions/_lib/plus-trial-live-periodic.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-periodic-reconciliation.js';
 const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
@@ -16,6 +16,11 @@ let fetches=0;
 const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'error');return new Response(JSON.stringify({keys:[{...publicKey.export({format:'jwk'}),kid:'fixture-key',use:'sig',alg:'RS256'}]}));}};
 test('only signed exact repository main scheduler identity is accepted',async()=>{
  assert.equal(await verifyReconciliationRunner(token(),opts),true);
+ const immutable='repo:shaunoppel-byte@341908540/Kindelora-Platform@1445369496:ref:refs/heads/main';
+ assert.equal(await verifyReconciliationRunner(token({sub:immutable}),opts),true);
+ assert.equal(await inspectReconciliationRunner(token({sub:immutable.replace('@1445369496','@1')}),opts),'subject');
+ assert.equal(await inspectReconciliationRunner(token({sub:immutable,repository_owner_id:'1'}),opts),'repository_identity');
+ assert.equal(await inspectReconciliationRunner(token({sub:immutable,event_name:'pull_request'}),opts),'event');
  assert.equal(await verifyReconciliationRunner(token({event_name:'workflow_dispatch'}),opts),true);
  assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),opts),false);
  assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),{...opts,allowPush:true}),true);
