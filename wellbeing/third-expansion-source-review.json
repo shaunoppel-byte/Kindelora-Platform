@@ -1,0 +1,80 @@
+{
+  "baseline": {
+    "count": 10,
+    "sha256": "de8ed90d4755060f86cdcf9d508058f8667e0c9a8c61b502cb7362038fc78f57",
+    "releaseRun": 47622973371
+  },
+  "browserRun": 47624977955,
+  "acquisitionRun": 47620873945,
+  "selected": [
+    {
+      "id": "soundscapes-06",
+      "candidate": "medicine-bow-tundra",
+      "title": "Medicine Bow Tundra",
+      "suitabilityEvidence": "NPS published 2016 ambient tundra recording; 403.44 seconds, no detected extended quiet events, mean -25.7 dBFS and peak -3 dBFS, desktop/mobile viewport and private transport checks passed. Source-based natural soundscape review, not a listening score."
+    },
+    {
+      "id": "soundscapes-07",
+      "candidate": "gem-lake-wind",
+      "title": "Wind at Gem Lake",
+      "suitabilityEvidence": "NPS published 2016 morning wind recording; 271.488 seconds, no detected extended quiet events, mean -28 dBFS and peak -1 dBFS. Clearly labelled natural wind, not guided relaxation or guaranteed sleep aid. Desktop/mobile viewport playback verified; no listening score."
+    }
+  ],
+  "sleepHold": {
+    "reason": "LibriVox records US public-domain status and requests local copyright verification; no worldwide commercial permission certified.",
+    "recordings": [
+      {
+        "candidate": "river-bank",
+        "sourceSha256": "f7ed80f0f135d2053800bbf760a9ec6545b96eaceeb8fc1048cf1a5aa9fda600",
+        "sourceBytes": 35051580,
+        "duration": 2190.46775,
+        "meanVolumeDb": -41.6,
+        "maxVolumeDb": -9.3,
+        "silenceEvents": 1,
+        "fullDecodeVerified": true,
+        "approved": false,
+        "commercialRightsVerified": false,
+        "browserPlaybackVerified": false
+      },
+      {
+        "candidate": "open-road",
+        "sourceSha256": "e54166f5059263a272cc4d3825a0b421e27bdde9dd5e135069abe72977282fa6",
+        "sourceBytes": 32342748,
+        "duration": 2021.16575,
+        "meanVolumeDb": -42.3,
+        "maxVolumeDb": -9.1,
+        "silenceEvents": 1,
+        "fullDecodeVerified": true,
+        "approved": false,
+        "commercialRightsVerified": false,
+        "browserPlaybackVerified": false
+      },
+      {
+        "candidate": "dulce-domum",
+        "sourceSha256": "0a5a89e50e192db7cf562ecf99a41a89fe91b7481a09dfbce55db531c6edf01f",
+        "sourceBytes": 39755166,
+        "duration": 2484.441875,
+        "meanVolumeDb": -42.1,
+        "maxVolumeDb": -13,
+        "silenceEvents": 1,
+        "fullDecodeVerified": true,
+        "approved": false,
+        "commercialRightsVerified": false,
+        "browserPlaybackVerified": false
+      },
+      {
+        "candidate": "wayfarers-all",
+        "sourceSha256": "55103c77833025465e2fca78321c5eb3d0a3adc2e29adc78d6f2b33a132ce7ea",
+        "sourceBytes": 46648043,
+        "duration": 2915.489563,
+        "meanVolumeDb": -42.2,
+        "maxVolumeDb": -13.9,
+        "silenceEvents": 1,
+        "fullDecodeVerified": true,
+        "approved": false,
+        "commercialRightsVerified": false,
+        "browserPlaybackVerified": false
+      }
+    ]
+  }
+}
