@@ -4,6 +4,7 @@
 import {verifyPayFastItnSignature} from './payfast-itn-signature-verification.js';
 import {verifyPayFastItnWithServer} from './payfast-itn-server-validation.js';
 import {verifyPayFastCloudflareSource} from './payfast-cloudflare-source-allowlist.js';
+import {sealSandboxToken} from './plus-trial-sandbox-token-vault.mjs';
 const deny=(reason,status=403)=>({ok:false,reason,status,grantEntitlement:false});
 const ref=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(s);
 const int=n=>Number.isSafeInteger(n)&&n>=0;
@@ -36,9 +37,8 @@ export async function captureTrialSandboxItn({db,productionDb,env,request,raw,fe
   const confirmation=await verifyPayFastItnWithServer({raw,environment:'sandbox',fetchImpl});
   if(!confirmation.verified)return deny('provider_confirmation_failed',confirmation.reason==='provider_unavailable'?503:403);
   const tokenHash=await digest('KIN-sandbox-trial-mandate-v1:'+e.token);
-  // No raw token, personal information, signature, passphrase or raw body retained.
-  // The token hash is only a correlation key; actual cancel API requires a
-  // separately approved secure token vault and provider subscription lookup.
+  // No plaintext token or callback body is retained. The encrypted token vault
+  // is separately gated and only usable for isolated sandbox cleanup.
   const reason=e.amountMinor===0?'zero_setup_observed':e.amountMinor!==reservation.recurring_minor?'amount_mismatch':nowMs<reservation.earliest_charge_ms?'early_receipt_observed':'positive_receipt_observed';
   const dateMismatch=e.billingDate!==null&&e.billingDate!==reservation.billing_date;
   const classification=dateMismatch?'billing_date_mismatch':reason;
@@ -47,6 +47,16 @@ export async function captureTrialSandboxItn({db,productionDb,env,request,raw,fe
   const saved=await db.prepare("SELECT fingerprint FROM kin_sandbox_trial_provider_evidence WHERE provider_payment_ref=?").bind(e.providerPaymentId).first();
   if(!saved)return deny('evidence_not_committed',503);
   if(saved.fingerprint!==fingerprint)return deny('conflicting_payment_reference',409);
+  if(env.PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED==='true'){
+   const existing=await db.prepare("SELECT mandate_digest,merchant_id FROM kin_sandbox_trial_token_vault WHERE trial_reference=?").bind(e.reference).first();
+   if(existing&&(existing.mandate_digest!==tokenHash||existing.merchant_id!==e.merchantId))return deny('conflicting_mandate',409);
+   if(!existing){
+    const sealed=await sealSandboxToken({token:e.token,reference:e.reference,merchant:e.merchantId,secret:env.PAYFAST_TRIAL_SANDBOX_VAULT_KEY});
+    await db.prepare("INSERT INTO kin_sandbox_trial_token_vault (trial_reference,merchant_id,mandate_digest,sealed_token,observed_ms) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING").bind(e.reference,e.merchantId,tokenHash,sealed,nowMs).run();
+   }
+   const vault=await db.prepare("SELECT mandate_digest,merchant_id FROM kin_sandbox_trial_token_vault WHERE trial_reference=?").bind(e.reference).first();
+   if(!vault||vault.mandate_digest!==tokenHash||vault.merchant_id!==e.merchantId)return deny('vault_unavailable',503);
+  }
   return {ok:true,status:200,reason:'sandbox_evidence_recorded',grantEntitlement:false,commercialAccess:false};
  }catch{return deny('sandbox_evidence_unavailable',503);}
 }
