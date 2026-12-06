@@ -1,0 +1,55 @@
+// Real page markup/styles, intercepted authenticated status. No real user data.
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright';
+const root=new URL('../',import.meta.url),origin='https://kindelora.pages.dev';
+const read=p=>readFileSync(new URL(p,root));
+const pages=['member-welcome.html','index.html','welcome.html','affirmation-library.html','motivational-monday.html','wellbeing/member-hub.html','wellbeing/private-player.html','plus-account.html'];
+for(const p of pages){const html=read(p).toString();assert.equal((html.match(/verified-plus-identity\.js/g)||[]).length,1);assert.equal((html.match(/verified-plus-identity\.css/g)||[]).length,1);}
+const browser=await chromium.launch({headless:true});
+try{
+ for(const width of [320,393,1440]){
+  const context=await browser.newContext({viewport:{width,height:800},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();
+  let mode='active',requests=0;
+  await context.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin!==origin)return route.abort();
+   if(u.pathname==='/api/plus/subscription'){
+    assert.equal(req.method(),'GET');requests++;
+    const data=mode==='guest'?{active:false,reason:'authentication_required'}:mode==='trial'?{active:true,reason:'verified_live_trial'}:mode==='free'?{active:false,reason:'not_entitled'}:mode==='failure'?{active:false,reason:'subscription_unavailable'}:{active:true,reason:'active'};
+    return route.fulfill({status:mode==='guest'?401:mode==='failure'?503:200,contentType:'application/json',body:JSON.stringify(data)});
+   }
+   if(req.resourceType()==='script'&&u.pathname!=='/assets/js/verified-plus-identity.js')return route.fulfill({status:200,contentType:'text/javascript',body:''});
+   if(u.pathname.startsWith('/api/'))return route.fulfill({status:503,contentType:'application/json',body:'{}'});
+   const path=u.pathname.slice(1),file=new URL(path,root);
+   if(!file.href.startsWith(root.href)||!existsSync(fileURLToPath(file)))return route.fulfill({status:404,body:''});
+   const ext=path.split('.').pop(),type={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp'}[ext]||'application/octet-stream';
+   return route.fulfill({status:200,contentType:type,body:read(path)});
+  });
+  const badge=page.locator('#kc-plus-identity');
+  for(const path of pages){
+   await page.goto(origin+'/'+path);await badge.waitFor({state:'visible'});
+   assert.match(await badge.innerText(),/KINDELORA PLUS MEMBER/);
+   assert.equal(await badge.locator('a').getAttribute('href'),'/member-welcome.html#membership-state');
+   const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
+   assert.equal(await page.evaluate(()=>document.querySelector('#kc-plus-identity').scrollWidth<=document.querySelector('#kc-plus-identity').clientWidth),true);
+   if(path==='index.html'||path==='motivational-monday.html'){
+    await page.evaluate(()=>scrollTo(0,600));await page.waitForFunction(()=>window.scrollY>100);
+    const p=await badge.boundingBox();assert.ok(p&&p.y>=-1&&p.y<=2,JSON.stringify({path,width,p}));
+   }
+  }
+  mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);
+  mode='failure';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await badge.waitFor({state:'hidden'});
+  for(const status of ['free','guest']){
+   mode=status;await page.goto(origin+'/member-welcome.html');await page.waitForFunction(()=>!!document.getElementById('kc-plus-identity'));await page.waitForTimeout(100);assert.equal(await badge.isVisible(),false);
+  }
+  mode='active';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});
+  await page.evaluate(()=>document.getElementById('signout').dispatchEvent(new MouseEvent('click',{bubbles:true})));await badge.waitFor({state:'hidden'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));assert.equal(await badge.isVisible(),false);
+  await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await badge.waitFor({state:'hidden'});
+  assert.ok(requests>=pages.length);
+  console.log('PASS '+width+'px: all 8 pages; verified PLUS, trial, guest, free, unavailable, sign-out, offline and sticky navigation');
+  await context.close();
+ }
+}finally{await browser.close();}

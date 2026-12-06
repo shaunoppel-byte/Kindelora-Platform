@@ -1,0 +1,32 @@
+name: Verified PLUS membership identity browser QA
+on:
+  pull_request:
+    paths:
+      - 'assets/css/verified-plus-identity.css'
+      - 'assets/js/verified-plus-identity.js'
+      - 'member-welcome.html'
+      - 'index.html'
+      - 'welcome.html'
+      - 'affirmation-library.html'
+      - 'motivational-monday.html'
+      - 'wellbeing/member-hub.html'
+      - 'wellbeing/private-player.html'
+      - 'plus-account.html'
+      - 'ops/verified-plus-identity-browser-qa.mjs'
+      - '.github/workflows/verified-plus-identity-qa.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/identity-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/identity-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ln -s "$RUNNER_TEMP/identity-browser/node_modules" ops/node_modules
+          node ops/verified-plus-identity-browser-qa.mjs
