@@ -387,3 +387,13 @@ test('member and Wellbeing guest routes still reject forged session while trial 
   const res=await route({request:new Request('https://kindelora.pages.dev'+path,{headers:{cookie:'kindelora_plus=true; membership=verified'}}),env});assert.equal(res.status,401);
  }
 });
+
+test('converted trial-origin renewal callback remains gated and cannot be misclassified as first payment',async t=>{
+ const f=await receiptFixture(t);assert.equal((await f.verify()).verified,true);assert.equal((await f.commit()).committed,true);
+ const body=new URLSearchParams({m_payment_id:reference,pf_payment_id:'87654321',payment_status:'COMPLETE',amount_gross:'157.22',merchant_id:merchant,token,billing_date:date}).toString();
+ const raw=body+'&signature='+createHash('md5').update(body+'&passphrase='+pass).digest('hex');
+ const request=new Request('https://kindelora.pages.dev/api/payfast/trial-live-itn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded','cf-connecting-ip':'192.0.2.1'},body:raw});
+ const response=await onRequestPost({request,env:{...f.env,PAYFAST_TRIAL_LIVE_RENEWAL_ROUTING_VERIFIED:'false'}});
+ assert.equal(response.status,503);assert.equal((await response.json()).reason,'trial_renewal_unavailable');
+ assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_payment_events').get().n,1);
+});
