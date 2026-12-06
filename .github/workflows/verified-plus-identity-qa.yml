@@ -4,6 +4,7 @@ on:
     paths:
       - 'assets/css/verified-plus-identity.css'
       - 'assets/js/verified-plus-identity.js'
+      - 'assets/js/home-membership.mjs'
       - 'member-welcome.html'
       - 'index.html'
       - 'welcome.html'

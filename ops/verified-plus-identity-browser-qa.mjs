@@ -11,7 +11,7 @@ const browser=await chromium.launch({headless:true});
 try{
  for(const width of [320,393,1440]){
   const context=await browser.newContext({viewport:{width,height:800},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();
-  let mode='active',requests=0;
+  let mode='active',wellbeing=true,requests=0;
   await context.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    if(u.origin!==origin)return route.abort();
@@ -20,11 +20,12 @@ try{
     const data=mode==='guest'?{active:false,reason:'authentication_required'}:mode==='trial'?{active:true,reason:'verified_live_trial'}:mode==='free'?{active:false,reason:'not_entitled'}:mode==='failure'?{active:false,reason:'subscription_unavailable'}:{active:true,reason:'active'};
     return route.fulfill({status:mode==='guest'?401:mode==='failure'?503:200,contentType:'application/json',body:JSON.stringify(data)});
    }
-   if(req.resourceType()==='script'&&u.pathname!=='/assets/js/verified-plus-identity.js')return route.fulfill({status:200,contentType:'text/javascript',body:''});
+   if(u.pathname==='/api/wellbeing/access')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({available:true,entitled:wellbeing})});
+   if(req.resourceType()==='script'&&!['/assets/js/verified-plus-identity.js','/assets/js/home-membership.mjs'].includes(u.pathname))return route.fulfill({status:200,contentType:'text/javascript',body:''});
    if(u.pathname.startsWith('/api/'))return route.fulfill({status:503,contentType:'application/json',body:'{}'});
    const path=u.pathname.slice(1),file=new URL(path,root);
    if(!file.href.startsWith(root.href)||!existsSync(fileURLToPath(file)))return route.fulfill({status:404,body:''});
-   const ext=path.split('.').pop(),type={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp'}[ext]||'application/octet-stream';
+   const ext=path.split('.').pop(),type={html:'text/html',css:'text/css',js:'text/javascript',mjs:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp'}[ext]||'application/octet-stream';
    return route.fulfill({status:200,contentType:type,body:read(path)});
   });
   const badge=page.locator('#kc-plus-identity');
@@ -33,6 +34,7 @@ try{
    assert.match(await badge.innerText(),/KINDELORA\s+PLUS MEMBER/);
    assert.equal(await badge.locator('a').getAttribute('href'),'/member-welcome.html#membership-state');
    assert.equal(await badge.locator('.kc-plus-medallion').count(),1);
+   assert.equal(await badge.locator('#kc-plus-crown-metal stop').count(),4);
    assert.match(await badge.innerText(),/Active membership/i);
    assert.equal(await badge.locator('a').evaluate(e=>e.getBoundingClientRect().height>=44),true);
    if(path==='member-welcome.html'){
@@ -43,24 +45,47 @@ try{
     assert.equal(await cta.innerText(),'Explore My PLUS Benefits');
     assert.equal(await cta.getAttribute('href'),'#plus-member-benefits');
     assert.equal(await cta.getAttribute('data-verified-member'),'true');
+    assert.equal(await cta.locator('svg[aria-hidden="true"]').count(),2);
     assert.equal(await cta.isVisible(),true);assert.equal(await panel.isVisible(),true);
     assert.equal(await panel.locator('a[href="/affirmation-library.html"]').count(),1);
     assert.equal(await panel.locator('a[href="/motivational-monday.html"]').count(),1);
     if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
      assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
-     assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;}),true);
+     assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
      const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
      assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
 }
    }
    const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
    assert.equal(await page.evaluate(()=>document.querySelector('#kc-plus-identity').scrollWidth<=document.querySelector('#kc-plus-identity').clientWidth),true);
+   if(path==='index.html'){
+    await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='true');
+    assert.equal(await page.locator('#wb-hero-explore').isVisible(),false);
+    assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/wellbeing/member-hub.html');
+    assert.match(await page.locator('#wb-art-cta').innerText(),/Enter My Wellbeing Hub/);
+    assert.match(await page.locator('body>header').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
+    if(width<760){
+     const menu=page.locator('#mobile-nav>summary');assert.ok((await menu.boundingBox()).height>=44);
+     await menu.click();assert.equal(await page.locator('.mobile-nav-panel').isVisible(),true);await menu.click();
+    }
+    wellbeing=false;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
+    assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
+    assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
+    wellbeing=true;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='true');
+   }
    if(path==='index.html'||path==='motivational-monday.html'){
     await page.evaluate(()=>scrollTo(0,600));await page.waitForFunction(()=>window.scrollY>100);
     const p=await badge.boundingBox();assert.ok(p&&p.y>=-1&&p.y<=2,JSON.stringify({path,width,p}));
    }
   }
-  mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);assert.match(await badge.innerText(),/Trial active/i);
+  mode='guest';wellbeing=false;await page.goto(origin+'/index.html');
+  await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
+  assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
+  assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
+  assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('kc-plus-visible')),false);
+  wellbeing=true;mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);assert.match(await badge.innerText(),/Trial active/i);
   mode='failure';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await badge.waitFor({state:'hidden'});
   assert.equal(await page.locator('#plus-member-benefits').isVisible(),false);
   assert.equal(await page.locator('#member-plus-benefits-link').getAttribute('href'),'/plus-checkout.html');
