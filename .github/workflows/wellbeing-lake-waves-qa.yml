@@ -1,0 +1,37 @@
+name: Wellbeing Lake Waves compatibility and native playback QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/qa-commons-originals.py'
+      - 'wellbeing/prepare-lake-waves-qa.py'
+      - 'wellbeing/lake-waves-native-browser-qa.mjs'
+      - '.github/workflows/wellbeing-lake-waves-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python wellbeing/prepare-lake-waves-qa.py "$RUNNER_TEMP/lake-waves"
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/lake-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/lake-browser/node_modules/.bin/playwright" install --with-deps chromium
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/lake-browser/node_modules/playwright/index.mjs"
+          node wellbeing/lake-waves-native-browser-qa.mjs "$RUNNER_TEMP/lake-waves"
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/lake-waves"
