@@ -27,4 +27,15 @@ class CC0SourceTests(unittest.TestCase):
         page=(ROW["title"]+" by "+ROW["creator"]+" Usage CC0 1.0 Universal Uploaded by "+ROW["publisher"]).encode()
         qa.verify_publisher_page(page,ROW)
         with self.assertRaises(ValueError): qa.verify_publisher_page(page.replace(b"CC0 1.0 Universal",b"NonCommercial"),ROW)
+    def test_mp3_with_or_without_attached_cover(self):
+        audio={"codec_type":"audio","codec_name":"mp3"}
+        for streams,n in (([audio],0),([audio,{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}],1),([{"codec_type":"video","codec_name":"png","disposition":{"attached_pic":1}},audio],1)):
+            self.assertEqual(qa.validate_media({"format":{"duration":"320.5"},"streams":streams}),(320.5,n))
+    def test_unexpected_streams_remain_rejected(self):
+        audio={"codec_type":"audio","codec_name":"mp3"}
+        for streams in ([],[audio,audio],[audio,{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":0}}],[audio,{"codec_type":"video","codec_name":"h264","disposition":{"attached_pic":1}}],[{"codec_type":"audio","codec_name":"aac"}],[audio,{"codec_type":"subtitle","codec_name":"subrip"}]):
+            with self.assertRaises(ValueError): qa.validate_media({"format":{"duration":"320.5"},"streams":streams})
+    def test_invalid_duration_remains_rejected(self):
+        for d in ("nan","inf","119","3601",None,"N/A"):
+            with self.assertRaises(ValueError): qa.validate_media({"format":{"duration":d},"streams":[{"codec_type":"audio","codec_name":"mp3"}]})
 if __name__=="__main__": unittest.main()
