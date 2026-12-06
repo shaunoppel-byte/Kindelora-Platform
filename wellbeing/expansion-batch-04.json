@@ -1,0 +1,74 @@
+{
+  "baseline": {
+    "count": 10,
+    "sha256": "de8ed90d4755060f86cdcf9d508058f8667e0c9a8c61b502cb7362038fc78f57",
+    "releaseRun": 47622973371
+  },
+  "nature": {
+    "evidenceRun": 47620873945,
+    "selected": [
+      "medicine-bow-tundra",
+      "gem-lake-wind"
+    ],
+    "hold": [
+      "moraine-wetland-dawn",
+      "forest-creek",
+      "amazon-toucans",
+      "finch-lake-morning"
+    ]
+  },
+  "sleep": [
+    {
+      "candidate": "river-bank",
+      "title": "The River Bank",
+      "category": "sleep",
+      "creator": "Cori Samuel",
+      "author": "Kenneth Grahame (1859–1932)",
+      "source": "https://librivox.org/the-wind-in-the-willows-by-kenneth-grahame-3/",
+      "rightsEvidence": "https://librivox.org/pages/public-domain/",
+      "download": "https://archive.org/download/wind_willows_1306_librivox/wind-willows_01_grahame.mp3",
+      "duration": 2190,
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "open-road",
+      "title": "The Open Road",
+      "category": "sleep",
+      "creator": "Cori Samuel",
+      "author": "Kenneth Grahame (1859–1932)",
+      "source": "https://librivox.org/the-wind-in-the-willows-by-kenneth-grahame-3/",
+      "rightsEvidence": "https://librivox.org/pages/public-domain/",
+      "download": "https://archive.org/download/wind_willows_1306_librivox/wind-willows_02_grahame.mp3",
+      "duration": 2021,
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "dulce-domum",
+      "title": "Dulce Domum",
+      "category": "sleep",
+      "creator": "Cori Samuel",
+      "author": "Kenneth Grahame (1859–1932)",
+      "source": "https://librivox.org/the-wind-in-the-willows-by-kenneth-grahame-3/",
+      "rightsEvidence": "https://librivox.org/pages/public-domain/",
+      "download": "https://archive.org/download/wind_willows_1306_librivox/wind-willows_05_grahame.mp3",
+      "duration": 2484,
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "wayfarers-all",
+      "title": "Wayfarers All",
+      "category": "sleep",
+      "creator": "Cori Samuel",
+      "author": "Kenneth Grahame (1859–1932)",
+      "source": "https://librivox.org/the-wind-in-the-willows-by-kenneth-grahame-3/",
+      "rightsEvidence": "https://librivox.org/pages/public-domain/",
+      "download": "https://archive.org/download/wind_willows_1306_librivox/wind-willows_09_grahame.mp3",
+      "duration": 2915,
+      "approved": false,
+      "commercialRightsVerified": false
+    }
+  ]
+}

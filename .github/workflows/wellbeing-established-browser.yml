@@ -9,13 +9,16 @@ on:
       - 'wellbeing/reproduce-established-batch.py'
       - 'wellbeing/reproduce-nps-batch.py'
       - 'wellbeing/nps-batch-02-technical-evidence.json'
+      - 'wellbeing/expansion-batch-04.json'
+      - 'wellbeing/qa-batch04.py'
+      - 'wellbeing/test_batch04.py'
       - '.github/workflows/wellbeing-established-browser.yml'
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +39,10 @@ jobs:
         run: |
           python3 -m pip install beautifulsoup4==4.13.4
           python3 wellbeing/reproduce-nps-batch.py "$RUNNER_TEMP/nps-batch"
+      - name: Reproduce batch 03 masters and acquire bedtime chapters
+        run: |
+          python3 -m unittest discover -s wellbeing -p test_batch04.py
+          python3 wellbeing/qa-batch04.py "$RUNNER_TEMP/batch04"
       - name: Install Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
@@ -44,8 +51,9 @@ jobs:
         run: |
           export WELLBEING_ESTABLISHED_ROOT="$RUNNER_TEMP/established-batch"
           export WELLBEING_NPS_ROOT="$RUNNER_TEMP/nps-batch"
+          export WELLBEING_BATCH04_ROOT="$RUNNER_TEMP/batch04"
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
           node --experimental-default-type=module wellbeing/established-browser-qa.mjs
       - name: Remove temporary audio
         if: always()
-        run: rm -rf "$RUNNER_TEMP/established-batch" "$RUNNER_TEMP/nps-batch"
+        run: rm -rf "$RUNNER_TEMP/established-batch" "$RUNNER_TEMP/nps-batch" "$RUNNER_TEMP/batch04"
