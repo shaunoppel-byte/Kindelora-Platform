@@ -1,16 +1,21 @@
 const cta=document.getElementById('wb-home-cta'),art=document.getElementById('wb-art-cta'),floating=document.getElementById('wb-floating-cta'),price=document.querySelector('.wb-price'),note=document.getElementById('wb-membership-note');
 const cards=[...document.querySelectorAll('[data-wb-category]')];
+const explore=document.getElementById('wb-hero-explore');
 const checkout='/#plus-checkout-panel',hub='/wellbeing/member-hub.html';
 const categories=new Set(['breathe','sleep','reset','meditate','daily-calm','soundscapes']);
 let generation=0;
 function render(member){
  const href=member?hub:checkout;
- const label=member?'Enter Your Wellbeing Hub':'Unlock Your Wellbeing with PLUS';
+ const label=member?'Enter My Wellbeing Hub':'Unlock Your Wellbeing with PLUS';
  for(const link of [cta,art]){if(link){link.href=href;link.textContent=label+' →';link.setAttribute('aria-label',label);}}
  if(floating){floating.href=href;floating.setAttribute('aria-label',member?'My Wellbeing Hub':'Join KINDELORA Plus');if(floating.firstChild)floating.firstChild.textContent=member?'My Wellbeing Hub ':'Join KINDELORA Plus ';}
  for(const card of cards){const category=card.dataset.wbCategory;card.href=member&&categories.has(category)?hub+'#wb-category-'+category:checkout;}
  const dock=document.getElementById('dock-wellbeing');if(dock)dock.href=member?hub:'#wellbeing-showcase';
  if(price)price.hidden=member;if(note)note.hidden=member;
+ // Only the existing independently verified Wellbeing access response can
+ // simplify the hero; a PLUS badge alone is not a Wellbeing entitlement.
+ if(explore)explore.hidden=member;
+ if(showcase)showcase.dataset.verifiedWellbeing=String(member);
 }
 for(const link of document.querySelectorAll('[data-wb-plan]')){
  link.addEventListener('click',event=>{
@@ -30,6 +35,8 @@ if(showcase&&floating&&'IntersectionObserver' in window){
 async function refresh(){const current=++generation;try{const r=await fetch('/api/wellbeing/access',{credentials:'same-origin',cache:'no-store',redirect:'error'});const d=r.ok?await r.json():null;if(current===generation&&!document.hidden)render(d?.available===true&&d?.entitled===true);}catch{if(current===generation)render(false);}}
 window.addEventListener('pagehide',()=>{generation++;render(false)});
 window.addEventListener('pageshow',refresh);
+window.addEventListener('offline',()=>{generation++;render(false)});
+window.addEventListener('online',refresh);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){generation++;render(false)}else refresh()});
 render(false);
 refresh();
