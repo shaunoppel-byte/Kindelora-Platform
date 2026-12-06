@@ -20,7 +20,7 @@ export async function onRequestPost({request,env}={}){
   const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength;}
   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{return reply({ok:false,reason:'invalid_request'},400);}
   if(!body||typeof body!=='object'||Array.isArray(body))return reply({ok:false,reason:'invalid_request'},400);
-  const allowed={quote:['action','plan'],notice:['action','quoteRef','explicit','termsVersion'],'verify-notice':['action','quoteRef','explicit','termsVersion'],start:['action','quoteRef','explicit','termsVersion'],status:['action','reference'],cancel:['action','reference']};
+  const allowed={quote:['action','plan'],notice:['action','quoteRef','explicit','termsVersion'],'verify-notice':['action','quoteRef','explicit','termsVersion'],start:['action','quoteRef','explicit','termsVersion'],resume:['action','reference'],status:['action','reference'],cancel:['action','reference']};
   if(!Object.hasOwn(allowed,body.action)||Object.keys(body).length!==allowed[body.action].length||Object.keys(body).some(k=>!allowed[body.action].includes(k)))return reply({ok:false,reason:'invalid_request'},400);
   const result=await executeHostedSandboxTrial({env,ownerId:u.id,ownerEmail:u.email_normalized,...body});
   const {status,...safe}=result;return reply(safe,status??200);
