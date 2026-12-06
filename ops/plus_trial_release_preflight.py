@@ -121,8 +121,8 @@ def main():
             query_staging(account,token,script)
     after=staging_audit(account,token)
     require(not after["missing"] and not after["mismatched"],"schema readback incomplete")
-    current=inspect_project(api(os.environ.get("CF_ACCOUNT"),os.environ.get("CF_TOKEN"),"/pages/projects/"+PROJECT))
-    require(current==report,"Pages configuration or canonical deployment changed during migration")
+    current_project=api(os.environ.get("CF_ACCOUNT"),os.environ.get("CF_TOKEN"),"/pages/projects/"+PROJECT)
+    require(inspect_project(current_project)==report and current_project.get("deployment_configs")==p.get("deployment_configs"),"Pages configuration or canonical deployment changed during migration")
     print(json.dumps(after,indent=2))
     print("PASS: reviewed isolated sandbox trial schema provisioned; no live configuration changed")
 if __name__=="__main__":
