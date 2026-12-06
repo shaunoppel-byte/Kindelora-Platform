@@ -1,0 +1,67 @@
+name: PLUS trial existing resource access
+on:
+  pull_request:
+    paths:
+      - 'ops/plus_trial_release_preflight.py'
+      - 'ops/test_plus_trial_release_preflight.py'
+      - '.github/workflows/plus-trial-existing-resource-access.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/plus_trial_release_preflight.py'
+      - 'ops/test_plus_trial_release_preflight.py'
+      - '.github/workflows/plus-trial-existing-resource-access.yml'
+      - 'ops/plus-trial-sandbox-*.sql'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Audit existing sandbox or provision reviewed additive trial schema
+        type: choice
+        options: [audit, provision]
+        default: audit
+      confirmation:
+        description: Provision only after independent backup and free capacity confirmation
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s ops -p test_plus_trial_release_preflight.py
+  audit:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: tests
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      STAGING_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the reviewed physical sandbox and exact schema only
+        run: python3 ops/plus_trial_release_preflight.py schema-resource-readonly
+  provision:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'provision' && inputs.confirmation == 'APPROVED_ISOLATED_TRIAL_SCHEMA_BACKUP_AND_FREE_CAPACITY_VERIFIED'
+    needs: [tests, audit]
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      STAGING_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply reviewed additive schema to exact isolated sandbox only
+        run: python3 ops/plus_trial_release_preflight.py provision

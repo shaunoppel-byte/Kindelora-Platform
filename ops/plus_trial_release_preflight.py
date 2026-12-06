@@ -104,6 +104,18 @@ def main():
         # No fallback to a different database, no write or provisioning authority.
         print(json.dumps(staging_audit(account,token),indent=2))
         return
+    if mode=="schema-resource-readonly":
+        # Reuse the existing protected KINDELORA D1-capable resource
+        # environment only from reviewed main. This is not a permission
+        # fallback for a caller, a public endpoint, or an arbitrary database.
+        require(os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")=="shaunoppel-byte/Kindelora-Platform","protected main only")
+        account=os.environ.get("CF_ACCOUNT");token=os.environ.get("STAGING_TOKEN")
+        project=api(account,os.environ.get("CF_TOKEN"),"/pages/projects/"+PROJECT)
+        report=inspect_project(project)
+        require(report["production_main"] and report["deployment_success"] and report["sandbox_binding_matches_reviewed_staging"],"reviewed sandbox binding mismatch")
+        print(json.dumps(report,indent=2))
+        print(json.dumps(staging_audit(account,token),indent=2))
+        return
     account=os.environ.get("STAGING_ACCOUNT");token=os.environ.get("STAGING_TOKEN")
     if mode=="schema":
         print(json.dumps(staging_audit(account,token),indent=2))

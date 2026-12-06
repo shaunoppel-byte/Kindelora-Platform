@@ -1,4 +1,8 @@
 import unittest
+import os
+import sys
+from unittest.mock import patch
+import plus_trial_release_preflight as preflight
 from plus_trial_release_preflight import STAGING_ID, inspect_project, compare_schema, expected_schema
 
 class ReleasePreflightTests(unittest.TestCase):
@@ -34,4 +38,22 @@ class ReleasePreflightTests(unittest.TestCase):
         self.assertFalse(r["production_main"])
         self.assertFalse(r["sandbox_binding_distinct"])
         self.assertEqual(r["trial_flags"]["PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED"],"missing")
+    def test_existing_resource_access_requires_main_and_exact_database(self):
+        env={"GITHUB_REF":"refs/heads/other","GITHUB_REPOSITORY":"shaunoppel-byte/Kindelora-Platform","CF_ACCOUNT":"a"*32,"CF_TOKEN":"pages-fixture","STAGING_TOKEN":"resource-fixture"}
+        with patch.object(sys,"argv",["preflight","schema-resource-readonly"]), patch.dict(os.environ,env,clear=True), patch.object(preflight,"api") as api, patch.object(preflight,"staging_audit") as audit:
+            with self.assertRaisesRegex(preflight.Blocked,"protected main only"):
+                preflight.main()
+            api.assert_not_called()
+            audit.assert_not_called()
+        env["GITHUB_REF"]="refs/heads/main"
+        bad=self.project()
+        bad["deployment_configs"]["production"]["d1_databases"]["PAYFAST_SANDBOX_DB"]["id"]="primary"
+        with patch.object(sys,"argv",["preflight","schema-resource-readonly"]), patch.dict(os.environ,env,clear=True), patch.object(preflight,"api",return_value=bad), patch.object(preflight,"staging_audit") as audit:
+            with self.assertRaisesRegex(preflight.Blocked,"reviewed sandbox binding mismatch"):
+                preflight.main()
+            audit.assert_not_called()
+        with patch.object(sys,"argv",["preflight","schema-resource-readonly"]), patch.dict(os.environ,env,clear=True), patch.object(preflight,"api",return_value=self.project()) as api, patch.object(preflight,"staging_audit",return_value={"missing":[],"mismatched":[]}) as audit, patch("builtins.print"):
+            preflight.main()
+            api.assert_called_once_with("a"*32,"pages-fixture","/pages/projects/kindelora")
+            audit.assert_called_once_with("a"*32,"resource-fixture")
 if __name__=="__main__":unittest.main()
