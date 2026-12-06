@@ -1,0 +1,23 @@
+name: Group subscription trial contract QA
+on:
+  pull_request:
+    paths:
+      - 'group-subscription-trial.mjs'
+      - 'group-subscription-trial.test.mjs'
+      - 'GROUP_SUBSCRIPTION_TRIAL_STANDARD.md'
+      - 'ops/plus-trial-schema.sql'
+      - 'ops/test_plus_trial_schema.py'
+      - '.github/workflows/group-subscription-trial-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test group-subscription-trial.test.mjs
+      - run: python3 ops/test_plus_trial_schema.py
