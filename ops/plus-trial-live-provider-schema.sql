@@ -35,8 +35,8 @@ CREATE TABLE IF NOT EXISTS plus_trial_live_verified_activation (
 CREATE TRIGGER IF NOT EXISTS plus_trial_live_activation_exact
 BEFORE INSERT ON plus_trial_live_verified_activation
 WHEN NOT EXISTS (
- SELECT 1 FROM plus_trial_reservations t JOIN plus_trial_live_provider_evidence e ON e.trial_reference=t.reference
- WHERE t.reference=NEW.trial_reference AND t.status='reserved' AND t.cancel_requested_ms IS NULL
+ SELECT 1 FROM plus_trial_reservations t JOIN members m ON m.id=t.member_id JOIN plus_trial_live_provider_evidence e ON e.trial_reference=t.reference
+ WHERE m.disabled_at IS NULL AND m.email_verified_at IS NOT NULL AND t.reference=NEW.trial_reference AND t.status='reserved' AND t.cancel_requested_ms IS NULL
  AND e.provider_payment_ref=NEW.provider_payment_ref AND e.mandate_digest=NEW.mandate_digest
  AND e.amount_minor=0 AND e.classification='zero_setup_observed'
  AND NEW.setup_verified_ms>=e.observed_ms AND NEW.setup_verified_ms>=t.notice_ms
