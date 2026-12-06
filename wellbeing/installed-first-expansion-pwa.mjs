@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {firstExpansionPins} from './authenticated-release-probe.mjs';
+import {installNativePwa,launchNativePwa} from './native-preview-pwa.mjs';
 const pins=await firstExpansionPins();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
@@ -99,22 +100,14 @@ try{
   // native PWA domain to install the exact manifest, then require OS state
   // and a real standalone app target (never --app=<url> or a synthetic mode).
   stage='native Chrome PWA installation';
-  const state=async()=>cdp.send('PWA.getOsAppState',{manifestId});
-  let existing=false;
-  try{const current=await state();existing=Number.isInteger(current.badgeCount)&&Array.isArray(current.fileHandlers);}catch{}
-  if(!existing){
-   await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:manifestId});
-  }
-  const installed=await state();
-  assert.ok(Number.isInteger(installed.badgeCount)&&Array.isArray(installed.fileHandlers),'Native OS app state unavailable');
-  await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+  await installNativePwa(cdp,manifestId);
   nativeInstalled=true;
   console.log('PASS: native Chrome PWA installation and OS state verified for exact manifest identity');
  }
  async function launch(url){
   const before=new Set(context.pages());
   if(nativeInstalled){
-   await cdp.send('PWA.launch',{manifestId});
+   await launchNativePwa(cdp,manifestId);
   }else{
    const launched=spawn(chromeBinary,[...commonArgs,'--app-id='+appId],{stdio:'ignore',env:chromeEnv});
    launched.on('error',()=>{});
