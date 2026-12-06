@@ -56,3 +56,27 @@ test('staged verification queries production candidate selection without process
  count=1;assert.equal((await verifyStagedRecovery(env)).state,'live_trials_present');
  assert.equal((await verifyStagedRecovery({...env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'})).state,'customer_release_enabled');
 });
+
+test('live history diagnostic is bounded, read-only and never attests timezone or settlement',async()=>{
+ const {probeLiveHistory}=await import('../functions/_lib/plus-trial-live-history-probe.mjs');
+ const env={PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:'10000001',PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:'fixture',DB:{prepare(){throw Error('must never access storage');}}};
+ const clock=()=>Date.parse('2026-12-06T22:30:00Z');
+ const header='Date,Type,Sign,Currency,Gross,M Payment ID,PF Payment ID';
+ let calls=0;
+ const fetchImpl=async(url,opt)=>{
+  calls++;assert.equal(url,'https://api.payfast.co.za/transactions/history?from=2026-12-07&to=2026-12-07&limit=1&offset=0');
+  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);assert.match(opt.headers.signature,/^[a-f0-9]{32}$/);
+  return new Response(JSON.stringify({response:header}));
+ };
+ assert.deepEqual(await probeLiveHistory({env,clock,fetchImpl}),{ok:true,historyEndpointVerified:true,historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false});
+ assert.equal(calls,1);
+ for(const change of [{KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'},{KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'true'},{PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'false'},{PAYFAST_LIVE_MERCHANT_ID:'10000000'}]){
+  assert.equal((await probeLiveHistory({env:{...env,...change},clock,fetchImpl})).ok,false);
+ }
+ assert.equal(calls,1);
+ for(const response of [new Response(null,{status:302,headers:{Location:'https://example.invalid'}}),new Response(JSON.stringify({response:'unexpected'})),new Response('x'.repeat(32769)),new Response(JSON.stringify({response:header+'\n2026-12-07 01:00:00,FUNDS_RECEIVED,CREDIT,ZAR,1.00,a,1\n2026-12-07 01:00:01,FUNDS_RECEIVED,CREDIT,ZAR,1.00,b,2'}))]){
+  assert.equal((await probeLiveHistory({env,clock,fetchImpl:async()=>response})).ok,false);
+ }
+ const request=new Request('https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',{method:'POST',headers:{'content-type':'application/json'},body:'{"historyProbe":true}'});
+ assert.equal((await onRequestPost({request,env})).status,403);
+});

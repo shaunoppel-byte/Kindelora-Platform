@@ -10,14 +10,14 @@ async function call(body){
  if(typeof value!=='string')throw Error('OIDC unavailable');
  // Preflight the signed token using the exact same reviewed verifier.
  // Do not print the token or any decoded claims.
- const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true||body.recoveryPreflight===true});
+ const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true||body.recoveryPreflight===true||body.historyProbe===true});
  if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
  const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v4';
  if(!r.ok){
   let category='unknown';
   if(revision){
-   try{const d=await r.json();if(['token_format','token_header','issuer','audience','repository_identity','workflow_ref','branch','event','subject','runner_or_visibility','token_time','key_fetch','key_fetch_exception','key_body','key_size','key_set','key_match','key_import','signature','signature_exception','verification_exception','sandbox_unavailable','exact_test_unavailable','provider_lookup_unavailable','schedule_unverified','cancellation_unconfirmed','cancellation_not_persisted','sandbox_qa_unavailable'].includes(d.reason||d.state))category=d.reason||d.state;}catch{}
+   try{const d=await r.json();if(['token_format','token_header','issuer','audience','repository_identity','workflow_ref','branch','event','subject','runner_or_visibility','token_time','key_fetch','key_fetch_exception','key_body','key_size','key_set','key_match','key_import','signature','signature_exception','verification_exception','sandbox_unavailable','exact_test_unavailable','provider_lookup_unavailable','schedule_unverified','cancellation_unconfirmed','cancellation_not_persisted','sandbox_qa_unavailable','history_probe_unavailable','history_provider_unavailable','history_contract_unverified','customer_release_enabled'].includes(d.reason||d.state))category=d.reason||d.state;}catch{}
   }
   throw Error('Recovery endpoint HTTP '+r.status+'; revision='+ (revision?'current':'unconfirmed')+'; category='+category);
  }
@@ -38,6 +38,11 @@ try{
   const result=await call({recoveryPreflight:true});
   if(result.emptyQueueVerified!==true||result.runnerEnabled!==true)throw Error('Staged recovery query unavailable');
   console.log('PASS production recovery infrastructure and real empty D1 queue query; customer checkout remains disabled');
+ }
+ if(process.env.VERIFY_LIVE_HISTORY==='true'){
+  const history=await call({historyProbe:true});
+  if(history.historyEndpointVerified!==true||history.historyShapeVerified!==true||history.timezoneVerified!==false||history.trialSettlementVerified!==false)throw Error('Live history proof unavailable');
+  console.log('PASS live PayFast history endpoint and response contract; timezone and trial settlement remain unverified');
  }
  if(process.env.FINISH_EXISTING_SANDBOX==='true'){
   const result=await call({sandboxCleanup:true});
