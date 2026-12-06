@@ -1,0 +1,26 @@
+// Pre-release read-only capability probe. No customer references, charge, cancellation,
+// persistence or automatic attestation. One bounded current-day history request.
+import {md5} from './payfast-md5.js';
+import {parsePayfastHistory} from './plus-trial-live-first-receipt.mjs';
+const encode=s=>encodeURIComponent(s).replace(/%20/g,'+').replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+const deny=state=>({ok:false,state});
+export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch}={}){
+ if(env?.KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED==='true'||env?.KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED==='true')return deny('customer_release_enabled');
+ if(env?.PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED!=='true'||env?.PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED!=='true'||!/^\d{8}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||'')||env.PAYFAST_LIVE_MERCHANT_ID===env.PAYFAST_SANDBOX_MERCHANT_ID||typeof env.PAYFAST_LIVE_PASSPHRASE!=='string'||!env.PAYFAST_LIVE_PASSPHRASE.trim())return deny('history_probe_unavailable');
+ try{
+  const now=clock();if(!Number.isSafeInteger(now)||now<0)return deny('history_probe_unavailable');
+  const day=new Date(now+7200000).toISOString().slice(0,10);
+  const headers={'merchant-id':env.PAYFAST_LIVE_MERCHANT_ID,version:'v1',timestamp:new Date(now).toISOString().slice(0,19)+'+00:00'};
+  const values={...headers,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
+  headers.signature=md5(Object.keys(values).sort().map(k=>k+'='+encode(values[k])).join('&'));
+  const r=await fetchImpl('https://api.payfast.co.za/transactions/history?from='+day+'&to='+day+'&limit=1&offset=0',{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
+  if(r.status!==200||!r.ok)return deny('history_provider_unavailable');
+  const reader=r.body?.getReader();if(!reader)return deny('history_contract_unverified');
+  let n=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>32768){await reader.cancel();return deny('history_contract_unverified');}chunks.push(value);}
+  const bytes=new Uint8Array(n);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.byteLength;}
+  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  const rows=parsePayfastHistory(data.response);
+  if(!rows||rows.length>1)return deny('history_contract_unverified');
+  return {ok:true,historyEndpointVerified:true,historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false};
+ }catch{return deny('history_probe_unavailable');}
+}
