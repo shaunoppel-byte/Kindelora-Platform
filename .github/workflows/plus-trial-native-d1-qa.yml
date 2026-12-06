@@ -1,0 +1,23 @@
+name: PLUS trial native local D1 transaction QA
+on:
+  pull_request:
+    paths:
+      - 'ops/plus-trial-native-d1-qa.mjs'
+      - 'ops/plus-trial-*.sql'
+      - 'functions/_lib/plus-trial-live-*.mjs'
+      - '.github/workflows/plus-trial-native-d1-qa.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/trial-native-d1" --no-audit --no-fund wrangler@4.171.0
+          ln -s "$RUNNER_TEMP/trial-native-d1/node_modules" ops/node_modules
+          node --experimental-default-type=module ops/plus-trial-native-d1-qa.mjs
