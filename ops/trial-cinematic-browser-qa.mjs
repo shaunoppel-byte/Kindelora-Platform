@@ -9,7 +9,7 @@ try{
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage(),errors=[],actions=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('requestfailed',r=>{if(r.isNavigationRequest())console.log('Navigation request failed:',new URL(r.url()).origin,r.failure()?.errorText);});
-  let deny=false,offer=null,reserved=false,posted=0,lookups=0,noticeSent=false;
+  let deny=false,offer=null,reserved=false,posted=0,lookups=0,noticeSent=false,holdDelivery=false;
   await context.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
@@ -27,7 +27,7 @@ try{
     if(body.action==='quote'){offer={quoteRef:'quote_fixture_'+actions.length,reference:'trial_fixture_'+actions.length,plan:body.plan,currency:'ZAR',initialMinor:0,recurringMinor:body.plan==='monthly'?16182:161982,trialDays:7,termsVersion:'fixture-v1',billingDate:'2026-12-15',expiresAtMs:Date.now()+590000};return json({...base,offer});}
     if(body.action==='resume'){assert.equal(body.reference,offer.reference);return json(reserved?{...base,stage:'verification',reference:offer.reference}:{...base,stage:'review',offer});}
     if(body.action==='notice'){assert.equal(body.explicit,true);assert.equal(body.quoteRef,offer.quoteRef);noticeSent=true;return json({...base,noticeAccepted:true,noticeDelivered:false});}
-    if(body.action==='verify-notice'){assert.equal(noticeSent,true);lookups++;return json({...base,noticeAccepted:true,noticeDelivered:lookups>1});}
+    if(body.action==='verify-notice'){assert.equal(noticeSent,true);lookups++;return json({...base,noticeAccepted:true,noticeDelivered:!holdDelivery&&lookups>1});}
     if(body.action==='start'){assert.equal(lookups>1,true);assert.equal(body.explicit,true);assert.equal(body.termsVersion,offer.termsVersion);reserved=true;return json({...base,reference:offer.reference,redirect:{action:'https://sandbox.payfast.co.za/eng/process',method:'POST',fields:{merchant_id:'10000000',merchant_key:'fixture',return_url:origin+'/trial-sandbox-qa.html',cancel_url:origin+'/trial-sandbox-qa.html',notify_url:origin+'/api/payfast/trial-sandbox-itn',m_payment_id:offer.reference,amount:'0.00',item_name:'fixture',subscription_type:'1',billing_date:offer.billingDate,recurring_amount:(offer.recurringMinor/100).toFixed(2),frequency:offer.plan==='monthly'?'3':'6',cycles:'0',signature:'fixture'}}});}
     if(['status','cancel'].includes(body.action)){assert.equal(reserved,true);return json({...base,reference:body.reference,providerObserved:true,scheduleVerified:true,cancelled:body.action==='cancel'});}
     throw Error('unexpected action');
@@ -64,6 +64,25 @@ try{
   assert.deepEqual(actions.slice(-6).map(x=>x.action),['notice','verify-notice','verify-notice','start','resume','status']);
   await click('cancel');await page.waitForFunction(()=>document.getElementById('result').textContent.includes('provider confirmed'));
   assert.equal(await visible('new-test'),true);assert.equal(posted,1);assert.equal(await page.locator('#handoff form').count(),0);
+  // A slow mailbox must never trigger the provider POST before verified delivery.
+  if(width===320){
+   reserved=false;noticeSent=false;lookups=0;holdDelivery=true;
+   const before=actions.length;
+   await page.goto(origin+'/trial-sandbox-qa.html');await page.locator('#consent-panel').waitFor();
+   await page.waitForFunction(()=>!document.getElementById('qa').hasAttribute('aria-busy'));
+   await page.locator('#consent').check();await click('start');
+   await page.waitForFunction(()=>document.getElementById('notice-status')?.textContent.includes('Continue again'),null,{timeout:25000});
+   assert.equal(posted,1);
+   assert.equal(actions.slice(before).filter(x=>x.action==='notice').length,1);
+   assert.equal(actions.slice(before).filter(x=>x.action==='verify-notice').length,5);
+   assert.equal(actions.slice(before).filter(x=>x.action==='start').length,0);
+   holdDelivery=false;
+   await click('start');await page.locator('#provider-return').waitFor({timeout:20000});
+   assert.equal(posted,2);assert.equal(actions.slice(before).filter(x=>x.action==='notice').length,1);
+   await page.locator('#provider-return').click();await page.waitForFunction(()=>document.getElementById('result')?.textContent.includes('verified: yes'));
+   await click('cancel');await page.waitForFunction(()=>document.getElementById('result').textContent.includes('provider confirmed'));
+   console.log('PASS: bounded delivery polling fails closed and explicit retry does not resend agreement');
+  }
   deny=true;await page.goto(origin+'/trial-sandbox-qa.html');await page.waitForFunction(()=>document.getElementById('status').textContent.includes('not authorised'));assert.equal(await visible('qa'),false);
   assert.deepEqual(errors,[]);await context.close();console.log('PASS: '+width+'px automatic quote, one consent CTA, automatic email lookup, single sandbox POST, reference recovery, automatic confirmation, explicit cancellation and no overflow');
  }
