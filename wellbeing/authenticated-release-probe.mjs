@@ -1,15 +1,17 @@
 import {validSessionId,categoryOf} from './catalogue-policy.mjs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {finalDrafts} from './final-draft-register.mjs';
-export async function verify({base,allowedOrigin,id,plusCookie,freeCookie,expectedSha256},fetcher=fetch){
+export async function verify({base,allowedOrigin,id,plusCookie,freeCookie,expectedSha256,expectedBytes,expectedTitle,expectedDuration},fetcher=fetch){
  const origin=new URL(base);
  if(origin.protocol!=='https:'||origin.origin!==allowedOrigin||origin.username||origin.password||!validSessionId(id)||!plusCookie||!freeCookie||plusCookie===freeCookie)throw Error('Invalid verification configuration');
  if(expectedSha256!==undefined&&!/^[a-f0-9]{64}$/.test(expectedSha256))throw Error('Invalid expected digest');
+ if(expectedBytes!==undefined&&(!Number.isSafeInteger(expectedBytes)||expectedBytes<1||expectedBytes>64*1024*1024||expectedSha256===undefined))throw Error('Invalid exact master length');
  const paths=['/api/wellbeing/access','/api/wellbeing/catalogue?category='+categoryOf(id),'/api/wellbeing/session?id='+id,'/api/wellbeing/audio?id='+id];
  async function request(path,cookie,range){
   const headers={'User-Agent':'KINDELORA-QA/1.0 (+https://kindelora.pages.dev)'};if(cookie)headers.Cookie=cookie;if(range)headers.Range=range;
-  const response=await fetcher(new URL(path,origin),{headers,redirect:'error',cache:'no-store'});
+  const response=await fetcher(new URL(path,origin),{headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(60000)});
   if(!/no-store/i.test(response.headers.get('cache-control')||''))throw Error('Missing no-store: '+path);
   return response;
  }
@@ -25,9 +27,12 @@ export async function verify({base,allowedOrigin,id,plusCookie,freeCookie,expect
  const catalogue=await request(paths[1],plusCookie);
  const listing=await catalogue.json();
  if(catalogue.status!==200||listing.ok!==true||!listing.sessions?.some(s=>s.id===id))throw Error('Catalogue missing session');
+ const listed=listing.sessions.find(s=>s.id===id);
+ if(expectedTitle!==undefined&&listed.title!==expectedTitle||expectedDuration!==undefined&&listed.duration!==expectedDuration)throw Error('Published catalogue metadata mismatch');
  const session=await request(paths[2],plusCookie);
  const detail=await session.json();
  if(session.status!==200||detail.ok!==true||detail.session?.id!==id)throw Error('Session unavailable');
+ if(expectedTitle!==undefined&&detail.session.title!==expectedTitle||expectedDuration!==undefined&&detail.session.duration!==expectedDuration)throw Error('Published session metadata mismatch');
  const audio=await request(paths[3],plusCookie,'bytes=0-1023');
  const match=/^bytes 0-(\d+)\/(\d+)$/.exec(audio.headers.get('content-range')||'');
  if(audio.status!==206||audio.headers.get('content-type')!=='audio/mpeg'||!match||Number(match[1])!==Math.min(1023,Number(match[2])-1))throw Error('Audio range failed');
@@ -36,9 +41,11 @@ export async function verify({base,allowedOrigin,id,plusCookie,freeCookie,expect
  let exactMasterVerified=false;
  if(expectedSha256!==undefined){
   const total=Number(match[2]);
-  if(!Number.isSafeInteger(total)||total<1||total>8_000_000)throw Error('Unexpected master size');
+  if(!Number.isSafeInteger(total)||total<1||(expectedBytes===undefined?total>8_000_000:total!==expectedBytes))throw Error('Unexpected master size');
   const full=await request(paths[3],plusCookie);
   if(full.status!==200||full.headers.get('content-type')!=='audio/mpeg')throw Error('Full master unavailable');
+  const declared=full.headers.get('content-length');
+  if(declared!==null&&Number(declared)!==total)throw Error('Full master length mismatch');
   const reader=full.body?.getReader();
   if(!reader)throw Error('Missing audio body');
   const hash=createHash('sha256');let size=0;
@@ -54,6 +61,29 @@ export async function verifyCombined(config,fetcher=fetch){
  const results=[];
  for(const p of finalDrafts){
   const r=await verify({...config,id:p.id,expectedSha256:p.sha256},fetcher);
+  if(!r.exactMasterVerified)throw Error('Missing exact master proof');
+  results.push({id:p.id,...r});
+ }
+ return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
+}
+
+export async function firstExpansionPins(){
+ const review=JSON.parse(await readFile(new URL('./first-expansion-source-review.json',import.meta.url),'utf8'));
+ const evidence=JSON.parse(await readFile(new URL('./nps-batch-02-technical-evidence.json',import.meta.url),'utf8'));
+ const expectedIds=['soundscapes-02','soundscapes-03','soundscapes-04'];
+ if(review.browserRun!==47573666499||review.acquisitionRun!==47571506003||!Array.isArray(review.selected)||review.selected.length!==3||!Array.isArray(evidence.recordings))throw Error('Unexpected first expansion evidence');
+ const added=review.selected.map((r,i)=>{
+  const p=evidence.recordings.find(e=>e.candidate===r.candidate);
+  if(r.id!==expectedIds[i]||!p||p.fullDecodeVerified!==true||p.durationEligible!==true||p.codec!=='mp3'||!Number.isSafeInteger(p.sourceBytes)||p.sourceBytes<1||p.sourceBytes>64*1024*1024||!(/^[a-f0-9]{64}$/).test(p.sourceSha256)||!Number.isFinite(p.duration)||p.duration<1||p.duration>3600||typeof r.title!=='string'||!r.title.trim())throw Error('Invalid first expansion pin');
+  return {id:r.id,title:r.title,duration:Math.round(p.duration),sha256:p.sourceSha256,expectedBytes:p.sourceBytes};
+ });
+ if(added.reduce((total,p)=>total+p.expectedBytes,0)>75_000_000)throw Error('Expansion exceeds approved reserve');
+ return [...finalDrafts,...added];
+}
+export async function verifyFirstExpansion(config,fetcher=fetch){
+ const results=[];
+ for(const p of await firstExpansionPins()){
+  const r=await verify({...config,id:p.id,expectedSha256:p.sha256,expectedBytes:p.expectedBytes,expectedTitle:p.title,expectedDuration:p.duration},fetcher);
   if(!r.exactMasterVerified)throw Error('Missing exact master proof');
   results.push({id:p.id,...r});
  }
