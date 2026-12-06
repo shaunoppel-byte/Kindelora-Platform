@@ -223,7 +223,7 @@ def main():
         for key in ("PAGES_TOKEN","RESOURCE_TOKEN","CF_ACCOUNT","CF_ACCOUNT_VAR"):
             child.pop(key,None)
         subprocess.run(["node","--experimental-default-type=module","wellbeing/live-approved-browser.mjs"],env=child,check=True,timeout=420)
-        subprocess.run(["xvfb-run","-a","dbus-run-session","--","node","--experimental-default-type=module","wellbeing/installed-pwa-acceptance.mjs"],env=child,check=True,timeout=420)
+        subprocess.run(["xvfb-run","-a","dbus-run-session","--","node","--experimental-default-type=module","wellbeing/installed-first-expansion-pwa.mjs"],env=child,check=True,timeout=420)
     except BaseException as exc:
         original_error=type(exc).__name__+(": "+str(exc) if isinstance(exc,Stop) else "")
         print("BLOCKED: initial Preview test failure:",original_error,flush=True)
