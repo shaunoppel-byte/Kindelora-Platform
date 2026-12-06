@@ -58,3 +58,28 @@ body:has(>main>.kc-plus-player:not([hidden])){align-items:start}
 .kc-member-benefits nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
 .kc-member-benefits a{min-height:48px;display:flex;justify-content:center;align-items:center;padding:10px;border:1px solid #ddbc8377;border-radius:999px;color:#f8dfb4;background:#21122a;text-decoration:none;font-weight:650;font-size:.9rem}
 .kc-member-benefits a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+/* Final member-only visual continuity; keep public navigation and checkout unchanged. */
+.kc-plus-identity .kc-plus-crown{filter:drop-shadow(0 1px 0 #805328) drop-shadow(0 2px 6px #edbd6c55)}
+.kc-plus-identity .kc-plus-medallion{background:radial-gradient(circle at 30% 20%,#ae7c495c,transparent 58%),linear-gradient(145deg,#69442f,#2f192e 55%,#211129);box-shadow:inset 0 0 0 3px #24152b,inset 0 0 0 4px #d5b77a88,inset 0 2px 9px #f7d49e29,0 0 15px #eac17830}
+.kc-plus-identity .kc-plus-crown .kc-gold-fill{fill:url(#kc-plus-crown-metal);stroke:#f9dea5;stroke-width:1.15}
+#member-plus-benefits-link[data-verified-member="true"]{gap:6px;align-items:center;justify-content:center}
+#member-plus-benefits-link .kc-benefit-icon{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#member-plus-benefits-link .kc-benefit-arrow{width:.8em;height:.8em}
+body.kc-home.kc-plus-visible>header{background:linear-gradient(115deg,#23112c,#36203e 65%,#28132f);color:#fff3dd;border-bottom:1px solid #d5b77a77;box-shadow:0 6px 18px #210e2933}
+body.kc-home.kc-plus-visible>header nav{padding-block:7px;gap:12px}
+body.kc-home.kc-plus-visible>header .brand{color:#f5dba4}
+body.kc-home.kc-plus-visible>header .mobile-nav>summary{color:#f9e3b8;background:#3c2443;border:1px solid #ccac7477;box-shadow:none}
+body.kc-home.kc-plus-visible>header .navlinks>a:not(.account-nav-join):not(.account-nav-signin),body.kc-home.kc-plus-visible>header .nav-more>summary{color:#f8e6c6}
+body.kc-home.kc-plus-visible>header .mobile-nav-panel,body.kc-home.kc-plus-visible>header .nav-more-panel{color:#4b3548;max-height:max(120px,calc(100dvh - var(--kc-plus-height,84px) - 74px - env(safe-area-inset-bottom,0px)));overflow-y:auto;overscroll-behavior:contain}
+body.kc-home.kc-plus-visible>header a:focus-visible,body.kc-home.kc-plus-visible>header summary:focus-visible{outline:2px solid #e8c68b;outline-offset:3px}
+#wellbeing-showcase .wb-actions>[hidden]{display:none!important}
+#wellbeing-showcase[data-verified-wellbeing="true"] .wb-actions #wb-art-cta{flex:1 1 100%;min-height:48px}
+@media(max-width:760px){
+ body.kc-home.kc-plus-visible>header nav{padding:5px 12px;gap:8px}
+ body.kc-home.kc-plus-visible>header .brand-logo{width:35px;height:35px}
+ body.kc-home.kc-plus-visible>header .mobile-nav>summary{min-height:44px;padding:7px 13px}
+ body.kc-home.kc-plus-visible>header .mobile-nav-panel{top:calc(100% + 6px);max-height:max(120px,calc(100dvh - var(--kc-plus-height,84px) - 64px - 84px - env(safe-area-inset-bottom,0px)))}
+}
+@media(max-width:360px){#member-plus-benefits-link[data-verified-member="true"]{gap:3px;font-size:.62rem}.kc-benefit-icon{max-width:12px}}
+@media(forced-colors:active){.kc-plus-identity .kc-plus-crown .kc-gold-fill{fill:Canvas;stroke:CanvasText}body.kc-home.kc-plus-visible>header{border-bottom:1px solid CanvasText}}
