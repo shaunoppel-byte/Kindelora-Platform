@@ -68,35 +68,35 @@ def validate_info(row, payload, check_url=True):
     if check_url:
         require(is_original(url,title), "Not exact original file")
     require(info.get("mime") in {"audio/ogg", "application/ogg"} and 0 < info["size"] <= LIMIT, "Unexpected original format or size")
-    require(re.fullmatch(r"[a-z0-9]{31,40}", info.get("sha1", "")), "Missing source checksum")
+    require(re.fullmatch(r"(?:[a-f0-9]{40}|[a-z0-9]{31})", info.get("sha1", "")), "Missing source checksum")
     return info
 def is_original(url,title):
     u=urllib.parse.urlsplit(url)
     return (trusted(url) and u.hostname=="upload.wikimedia.org" and not u.query
             and re.fullmatch(r"/wikipedia/commons/[0-9a-f]/[0-9a-f]{2}/[^/]+",u.path)
             and urllib.parse.unquote(u.path.rsplit("/",1)[-1]).replace("_"," ")==title)
-def primary_original(row, html):
-    cid,title,_,_,_=row
-    expected=ORIGINALS[cid]
-    require(is_original(expected,title),"Invalid pinned original")
-    soup=BeautifulSoup(html,"html.parser")
-    links=set()
-    for a in soup.select(".fullMedia a[href], a.internal[href]"):
-        url=urllib.parse.urljoin("https://commons.wikimedia.org",a["href"])
-        if is_original(url,title):
-            links.add(url)
-    require(links=={expected},"Primary page original link missing or changed")
-    return expected
+def canonical_original(title):
+    filename=title.replace(" ","_")
+    digest=hashlib.md5(filename.encode("utf-8")).hexdigest()
+    return "https://upload.wikimedia.org/wikipedia/commons/"+digest[0]+"/"+digest[:2]+"/"+urllib.parse.quote(filename,safe="")
 def choose_original(row, info):
     expected=ORIGINALS[row[0]]
-    if info["url"]==expected and is_original(expected,row[1]):
-        return expected,"api-original"
-    # Never fetch the unexpected API URL. Require the exact primary file page
-    # to corroborate the independently recorded publisher link.
-    page="https://commons.wikimedia.org/wiki/File:"+urllib.parse.quote(row[1].replace(" ","_"))
-    html,ctype=fetch(page,4*1024*1024)
-    require(ctype.split(";",1)[0].strip().lower()=="text/html","Primary page is not HTML")
-    return primary_original(row,html),"primary-page-original"
+    require(expected==canonical_original(row[1]) and is_original(expected,row[1]),"Invalid pinned canonical original")
+    # The pinned URL is the publisher's documented public original.
+    # Do not request an unexpected API URL. All bytes still must match
+    # the exact file's API size and SHA-1 before decoding.
+    return expected,("api-original" if info["url"]==expected else "pinned-canonical-original")
+def verify_original_bytes(raw, info):
+    require(len(raw)==info["size"],"Original file size mismatch")
+    published=info["sha1"]
+    actual=hashlib.sha1(raw).hexdigest()
+    if re.fullmatch(r"[a-f0-9]{40}",published):
+        match=actual==published
+    elif re.fullmatch(r"[a-z0-9]{31}",published):
+        match=int(actual,16)==int(published,36)
+    else:
+        match=False
+    require(match,"Original checksum mismatch")
 def inspect(row, directory):
     cid, title, creator, license_name, expected_duration = row
     query = urllib.parse.urlencode({"action":"query","titles":"File:"+title,"prop":"imageinfo","iiprop":"url|mime|size|sha1|extmetadata","format":"json","formatversion":"2"})
@@ -106,10 +106,7 @@ def inspect(row, directory):
     original,method=choose_original(row,info)
     raw, ctype = fetch(original, LIMIT)
     require(ctype.split(";")[0] in {"audio/ogg","application/ogg","application/octet-stream"}, "Non-audio response")
-    require(len(raw) == info["size"], "Original file size mismatch")
-    sha = hashlib.sha1(raw).hexdigest()
-    published = info["sha1"]
-    require(sha == published or int(sha, 16) == int(published, 36), "Original checksum mismatch")
+    verify_original_bytes(raw, info)
     path = directory / (cid + ".ogg")
     path.write_bytes(raw)
     probe = json.loads(qa.run(["ffprobe","-v","error","-show_entries","format=duration,bit_rate:stream=codec_name,codec_type,sample_rate,channels","-of","json",str(path)]).stdout)
@@ -155,25 +152,38 @@ class SourceTests(unittest.TestCase):
             p["query"]["pages"][0]["imageinfo"][0]["url"]=url
             with self.assertRaises(ValueError):
                 validate_info(ROWS[0],p)
-    def test_primary_original_exact(self):
-        expected=ORIGINALS[ROWS[0][0]]
-        html=f'<div class="fullMedia"><a href="{expected}">Original file</a></div>'
-        self.assertEqual(primary_original(ROWS[0],html),expected)
-    def test_primary_original_wrong_or_ambiguous(self):
-        expected=ORIGINALS[ROWS[0][0]]
-        other=expected.replace("/9/9e/","/a/ab/")
-        for html in (f'<div class="fullMedia"><a href="{other}">Original file</a></div>',
-                     f'<div class="fullMedia"><a href="{expected}">Original</a><a href="{other}">Other</a></div>',
-                     f'<a href="{expected}">Unscoped</a>'):
-            with self.assertRaises(ValueError):
-                primary_original(ROWS[0],html)
-    def test_fallback_does_not_fetch_unexpected_api_url(self):
+    def test_all_pinned_originals_match_canonical_paths(self):
+        for row in ROWS:
+            expected=ORIGINALS[row[0]]
+            self.assertEqual(canonical_original(row[1]),expected)
+            self.assertEqual(choose_original(row,{"url":expected}),(expected,"api-original"))
+    def test_unexpected_api_url_never_requested(self):
         from unittest.mock import patch
-        expected=ORIGINALS[ROWS[0][0]]
-        html=f'<div class="fullMedia"><a href="{expected}">Original</a></div>'
-        with patch(__name__+".fetch",return_value=(html,"text/html")) as fetch_mock:
-            self.assertEqual(choose_original(ROWS[0],{"url":"https://example.org/preview.ogg"}),(expected,"primary-page-original"))
-            self.assertTrue(fetch_mock.call_args.args[0].startswith("https://commons.wikimedia.org/wiki/File:"))
+        row=ROWS[0]
+        with patch(__name__+".fetch") as fetch_mock:
+            self.assertEqual(choose_original(row,{"url":"https://example.org/preview.ogg"}),(ORIGINALS[row[0]],"pinned-canonical-original"))
+            fetch_mock.assert_not_called()
+    def test_invalid_pin_rejected(self):
+        from unittest.mock import patch
+        with patch.dict(ORIGINALS,{ROWS[0][0]:"https://upload.wikimedia.org/wikipedia/commons/a/ab/Forest_lawn_creek.ogg"}):
+            with self.assertRaisesRegex(ValueError,"Invalid pinned canonical"):
+                choose_original(ROWS[0],{"url":""})
+    def test_original_bytes_integrity(self):
+        raw=b"example original"
+        info={"size":len(raw),"sha1":hashlib.sha1(raw).hexdigest()}
+        verify_original_bytes(raw,info)
+        with self.assertRaisesRegex(ValueError,"size mismatch"):
+            verify_original_bytes(raw+b"x",info)
+        with self.assertRaisesRegex(ValueError,"checksum mismatch"):
+            verify_original_bytes(b"X"+raw[1:],info)
+    def test_base36_checksum(self):
+        raw=b"example original"
+        n=int(hashlib.sha1(raw).hexdigest(),16)
+        digits=""
+        while n:
+            n,r=divmod(n,36)
+            digits="0123456789abcdefghijklmnopqrstuvwxyz"[r]+digits
+        verify_original_bytes(raw,{"size":len(raw),"sha1":digits.zfill(31)})
     def test_wrong_page(self):
         p=self.fixture()
         p["query"]["pages"][0]["title"]="File:Other.ogg"
