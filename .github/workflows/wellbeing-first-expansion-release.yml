@@ -46,6 +46,7 @@ jobs:
           command -v xvfb-run
           python -m py_compile wellbeing/live-first-expansion-preview.py wellbeing/retire-first-expansion-preview.py wellbeing/publish-first-expansion-production.py
           node --check wellbeing/installed-first-expansion-pwa.mjs
+          node --test wellbeing/native-preview-pwa.test.mjs
           node --test wellbeing/authenticated-release-probe.test.mjs
           python -m unittest discover -s wellbeing -p test_first_expansion_production.py
       - name: Reproduce and audit the three exact publisher masters

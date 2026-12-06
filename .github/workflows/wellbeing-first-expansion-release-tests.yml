@@ -5,6 +5,8 @@ on:
       - 'wellbeing/live-first-expansion-preview.py'
       - 'wellbeing/retire-first-expansion-preview.py'
       - 'wellbeing/installed-first-expansion-pwa.mjs'
+      - 'wellbeing/native-preview-pwa.mjs'
+      - 'wellbeing/native-preview-pwa.test.mjs'
       - 'wellbeing/publish-first-expansion-production.py'
       - 'wellbeing/test_first_expansion_production.py'
       - '.github/workflows/wellbeing-first-expansion-release.yml'
@@ -25,4 +27,5 @@ jobs:
           python3 -m unittest discover -s wellbeing -p test_first_expansion_production.py
           python3 -m unittest discover -s wellbeing -p test_additive_catalogue_transport.py
           node --check wellbeing/installed-first-expansion-pwa.mjs
+          node --test wellbeing/native-preview-pwa.test.mjs
           node --test wellbeing/authenticated-release-probe.test.mjs
