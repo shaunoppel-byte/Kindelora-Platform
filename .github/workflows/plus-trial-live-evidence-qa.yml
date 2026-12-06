@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'functions/_lib/plus-trial-live-*.mjs'
+      - 'functions/_lib/plus-trial-member-access.mjs'
+      - 'functions/api/member/entitlement.js'
+      - 'functions/api/plus/entitlement.js'
+      - 'functions/api/plus/subscription.js'
+      - 'functions/api/wellbeing/access.js'
       - 'functions/api/payfast/trial-live-itn.js'
       - 'functions/api/member/trial-live-cancel.js'
       - 'functions/api/member/trial-live-checkout.js'
