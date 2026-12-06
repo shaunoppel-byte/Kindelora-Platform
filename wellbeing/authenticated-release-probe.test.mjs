@@ -63,3 +63,12 @@ test('second expansion preserves the previous nine exact master pins and appends
  assert.equal(pins[9].expectedBytes,6857952);
  assert.equal(pins[9].sha256,'8fd2ad1bbffd4656af6d3083016b0d7122046a1577e596179d01ba5407f62bb9');
 });
+
+test('third expansion preserves ten prior pins and appends exactly two source-reviewed nature masters',async()=>{
+ const {thirdExpansionPins,secondExpansionPins}=await import('./authenticated-release-probe.mjs');
+ const pins=await thirdExpansionPins();
+ assert.equal(pins.length,12);
+ assert.deepEqual(pins.slice(0,10),await secondExpansionPins());
+ assert.deepEqual(pins.slice(10).map(p=>p.id),['soundscapes-06','soundscapes-07']);
+ assert.deepEqual(pins.slice(10).map(p=>p.expectedBytes),[9682592,8602680]);
+});

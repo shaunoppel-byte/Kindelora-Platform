@@ -106,6 +106,28 @@ export async function verifySecondExpansion(config,fetcher=fetch){
  }
  return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
 }
+export async function thirdExpansionPins(){
+ const base=await secondExpansionPins();
+ const review=JSON.parse(await readFile(new URL('./third-expansion-source-review.json',import.meta.url),'utf8'));
+ const pins=JSON.parse(await readFile(new URL('./batch-03-technical-evidence.json',import.meta.url),'utf8')).recordings;
+ const expected=[['soundscapes-06','medicine-bow-tundra','75fa655fe2ef7e3f8e0fa8b49477a819c46056af928f58cd25e70120c152093c',9682592],['soundscapes-07','gem-lake-wind','aa4bd8042d04eb6b956bc1721fe6856145526bda5ff89edd8bc78559cd38451c',8602680]];
+ if(review.baseline?.releaseRun!==47622973371||review.browserRun!==47624977955||review.selected?.length!==2)throw Error('Unexpected third expansion review');
+ const added=review.selected.map((r,i)=>{
+  const [id,candidate,digest,size]=expected[i],p=pins.find(x=>x.candidate===candidate);
+  if(r.id!==id||r.candidate!==candidate||p?.sourceSha256!==digest||p.sourceBytes!==size||p.fullDecodeVerified!==true||!Number.isFinite(p.duration)||p.duration<120||p.duration>3600)throw Error('Unexpected third expansion pin');
+  return {id,title:r.title,duration:Math.round(p.duration),sha256:digest,expectedBytes:size};
+ });
+ return [...base,...added];
+}
+export async function verifyThirdExpansion(config,fetcher=fetch){
+ const results=[];
+ for(const p of await thirdExpansionPins()){
+  const r=await verify({...config,id:p.id,expectedSha256:p.sha256,expectedBytes:p.expectedBytes,expectedTitle:p.title,expectedDuration:p.duration},fetcher);
+  if(!r.exactMasterVerified)throw Error('Missing exact master proof');
+  results.push({id:p.id,...r});
+ }
+ return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await verify({base:process.env.WELLBEING_PROBE_BASE,allowedOrigin:process.env.WELLBEING_PROBE_ALLOWED_ORIGIN,id:process.env.WELLBEING_PROBE_SESSION,plusCookie:process.env.WELLBEING_PROBE_PLUS_COOKIE,freeCookie:process.env.WELLBEING_PROBE_FREE_COOKIE}),null,2));}
  catch{console.error('Authenticated release verification failed; inspect configuration and deployment privately.');process.exitCode=1;}

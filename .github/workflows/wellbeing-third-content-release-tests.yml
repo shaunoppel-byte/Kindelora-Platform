@@ -1,0 +1,38 @@
+name: Wellbeing third content release safety
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/*third-expansion*.py'
+      - 'wellbeing/third_expansion_plan.py'
+      - 'wellbeing/third-expansion-source-review.json'
+      - 'wellbeing/test_third_expansion_plan.py'
+      - 'wellbeing/authenticated-release-probe*.mjs'
+      - 'wellbeing/live-approved-browser.mjs'
+      - '.github/workflows/wellbeing-third-content-release*.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python3 -m py_compile wellbeing/third_expansion_plan.py wellbeing/transfer-third-expansion-preview.py wellbeing/live-third-expansion-preview.py wellbeing/publish-third-expansion-production.py
+          python3 -m unittest discover -s wellbeing -p test_third_expansion_plan.py
+          python3 -m unittest discover -s wellbeing -p test_additive_catalogue_transport.py
+          node --test wellbeing/authenticated-release-probe.test.mjs
+          node --check wellbeing/live-approved-browser.mjs
+          python wellbeing/build-third-expansion-package.py "$RUNNER_TEMP/third-expansion"
+          rm -rf "$RUNNER_TEMP/third-expansion"
