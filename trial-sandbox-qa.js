@@ -17,7 +17,7 @@
  };
  const run=async(fn,onError)=>{if(busy)return;busy=true;update();qa.setAttribute('aria-busy','true');try{await fn();}catch{if(onError)onError();else status.textContent='Unable to confirm this operation. No live charge or membership change. Recover the existing test before retrying.';}finally{busy=false;qa.removeAttribute('aria-busy');update();}};
  const syncSummary=()=>{by('summary-plan').textContent=plan.value==='monthly'?'Monthly':'Annual';by('summary-price').textContent=plan.value==='monthly'?'$8.99 USD':'$89.99 USD';by('summary-recurring').textContent='Awaiting quote';by('summary-date').textContent='Awaiting quote';};
- const clear=()=>{clearTimeout(expiryTimer);offer=null;noticeAccepted=false;noticeDelivered=false;handedOff=false;flowBlocked=false;by('notice-status').textContent='';consent.checked=false;by('consent-panel').hidden=true;handoff.replaceChildren();by('payment-panel').hidden=true;quote.hidden=true;syncSummary();progress('plan');update();};
+ const clear=()=>{clearTimeout(expiryTimer);offer=null;noticeAccepted=false;noticeDelivered=false;handedOff=false;flowBlocked=false;by('notice-status').textContent='';by('new-test').hidden=true;consent.checked=false;by('consent-panel').hidden=true;handoff.replaceChildren();by('payment-panel').hidden=true;quote.hidden=true;syncSummary();progress('plan');update();};
  function showOffer(o){
   if(!o||!['monthly','annual'].includes(o.plan)||!validRef(o.quoteRef)||!validRef(o.reference)||o.currency!=='ZAR'||o.initialMinor!==0||!Number.isSafeInteger(o.recurringMinor)||o.recurringMinor<500||o.trialDays!==7||typeof o.termsVersion!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.billingDate)||!Number.isSafeInteger(o.expiresAtMs)||o.expiresAtMs<=Date.now()||o.expiresAtMs-Date.now()>600000)throw Error('invalid_quote');
   plan.value=o.plan;choices.forEach(input=>input.checked=input.value===o.plan);syncSummary();
@@ -33,7 +33,7 @@
  quote.addEventListener('click',()=>run(generate,quoteError));consent.addEventListener('change',update);
  by('recovery-toggle').addEventListener('click',()=>{if(by('verification-panel').hidden)showVerification();else{by('verification-panel').hidden=true;by('recovery-toggle').setAttribute('aria-expanded','false');}});
  function renderStatus(d){
-  progress('verify');result.textContent='Provider callback observed: '+(d.providerObserved?'yes':'pending')+'. Billing schedule verified: '+(d.scheduleVerified?'yes':'not verified')+'. Cancellation: '+(d.cancelled?'provider confirmed':d.cancellationPending?'pending provider confirmation':'not confirmed')+'. No production access or revenue.';
+  progress('verify');by('new-test').hidden=!d.cancelled;result.textContent='Provider callback observed: '+(d.providerObserved?'yes':'pending')+'. Billing schedule verified: '+(d.scheduleVerified?'yes':'not verified')+'. Cancellation: '+(d.cancelled?'provider confirmed':d.cancellationPending?'pending provider confirmation':'not confirmed')+'. No production access or revenue.';
   status.textContent=d.cancelled?'Sandbox cancellation confirmed by provider.':d.scheduleVerified?'Test billing schedule verified. Cancel the test subscription when finished.':'Awaiting verified provider evidence. No successful setup is assumed.';
  }
  async function inspect(action,ref=reference.value.trim()){
