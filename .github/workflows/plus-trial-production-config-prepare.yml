@@ -1,0 +1,59 @@
+name: PLUS trial production guard and vault preparation
+on:
+  pull_request:
+    paths:
+      - 'ops/plus_trial_production_config_prepare.py'
+      - 'ops/test_plus_trial_production_config_prepare.py'
+      - '.github/workflows/plus-trial-production-config-prepare.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/plus_trial_production_config_prepare.py'
+      - 'ops/test_plus_trial_production_config_prepare.py'
+      - '.github/workflows/plus-trial-production-config-prepare.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm final guard and vault preparation only; no customer billing activation
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s ops -p test_plus_trial_production_config_prepare.py
+  audit:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: tests
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      D1_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_production_config_prepare.py audit
+  prepare:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_LIVE_TRIAL_GUARD_AND_VAULT_ONLY'
+    needs: tests
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      D1_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_production_config_prepare.py prepare
