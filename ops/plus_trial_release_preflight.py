@@ -96,6 +96,14 @@ def main():
         report=inspect_project(p)
         print(json.dumps(report,indent=2))
         return
+    if mode=="schema-pages-readonly":
+        account=os.environ.get("CF_ACCOUNT");token=os.environ.get("CF_TOKEN")
+        project=api(account,token,"/pages/projects/"+PROJECT)
+        report=inspect_project(project)
+        require(report["sandbox_binding_matches_reviewed_staging"],"reviewed sandbox binding mismatch")
+        # No fallback to a different database, no write or provisioning authority.
+        print(json.dumps(staging_audit(account,token),indent=2))
+        return
     account=os.environ.get("STAGING_ACCOUNT");token=os.environ.get("STAGING_TOKEN")
     if mode=="schema":
         print(json.dumps(staging_audit(account,token),indent=2))
