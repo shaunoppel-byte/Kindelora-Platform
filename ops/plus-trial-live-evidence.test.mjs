@@ -4,6 +4,9 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
+import {executeLiveTrialCheckout,liveTrialCheckoutReady} from '../functions/_lib/plus-trial-live-checkout.mjs';
+import {onRequestGet as liveStatusGet} from '../functions/api/member/trial-live-status.js';
+import {onRequestGet as liveCheckoutGet,onRequestPost as liveCheckoutPost} from '../functions/api/member/trial-live-checkout.js';
 import {verifyFirstTrialPayment,parsePayfastHistory} from '../functions/_lib/plus-trial-live-first-receipt.mjs';
 import {commitVerifiedFirstTrialConversion} from '../functions/_lib/plus-trial-live-conversion.mjs';
 import {reconcileLiveTrial} from '../functions/_lib/plus-trial-live-reconciliation.mjs';
@@ -13,8 +16,8 @@ import {activateVerifiedLiveTrial} from '../functions/_lib/plus-trial-live-activ
 import {readVerifiedLiveTrialAccess} from '../functions/_lib/plus-trial-live-access.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-live-itn.js';
 const now=Date.parse('2026-12-06T10:00:00Z'),end=now+604800000,bill=Date.parse('2026-12-13T22:00:00Z'),date='2026-12-14',reference='kin_live_trial_test123',memberId='verified_test_member',merchant='12345678',token='01234567-abcd-1234-abcd-0123456789ab',pass='fixture-passphrase';
-function fixture(t,{plan='monthly',amount=15722}={}){
- const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,disabled_at TEXT,email_verified_at TEXT);');
+function fixture(t,{plan='monthly',amount=15722,fresh=false}={}){
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,disabled_at TEXT,email_verified_at TEXT,email_normalized TEXT);');
  // Representative commercial ledger fixture using the established production
  // column contracts. Native isolated Cloudflare schema/atomicity QA remains separate.
  sql.exec(`
@@ -24,12 +27,15 @@ function fixture(t,{plan='monthly',amount=15722}={}){
  CREATE TABLE plus_payment_events(id TEXT PRIMARY KEY,order_id TEXT NOT NULL REFERENCES plus_orders(id),provider TEXT NOT NULL,provider_event_reference TEXT NOT NULL UNIQUE,event_type TEXT NOT NULL,verified_at TEXT NOT NULL);
  CREATE TABLE plus_subscriptions(id TEXT PRIMARY KEY,customer_id TEXT NOT NULL REFERENCES plus_customers(id),brand TEXT NOT NULL,status TEXT NOT NULL,current_period_end TEXT NOT NULL,updated_at TEXT,UNIQUE(customer_id,brand));
  CREATE TABLE plus_payfast_recurring_links(initial_order_id TEXT PRIMARY KEY REFERENCES plus_orders(id),subscription_id TEXT NOT NULL UNIQUE REFERENCES plus_subscriptions(id),customer_id TEXT NOT NULL,plan_id TEXT NOT NULL,expected_zar_minor INTEGER NOT NULL,provider_subscription_token TEXT NOT NULL UNIQUE);
+ CREATE TABLE plus_payfast_renewal_events(provider_transaction_id TEXT PRIMARY KEY,initial_order_id TEXT,subscription_id TEXT,paid_zar_minor INTEGER,previous_period_end TEXT,new_period_end TEXT);
+ CREATE TABLE plus_payfast_renewal_atomic_guard(singleton INTEGER PRIMARY KEY,expected_changes INTEGER NOT NULL);
+ CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
  CREATE TABLE plus_payment_reconciliations(order_id TEXT NOT NULL PRIMARY KEY REFERENCES plus_orders(id),payment_reference TEXT NOT NULL UNIQUE,verified_at TEXT NOT NULL,verification_method TEXT NOT NULL,amount_minor INTEGER NOT NULL,currency TEXT NOT NULL);
  `);
  for(const path of ['plus-trial-schema.sql','plus-trial-live-provider-schema.sql','plus-trial-finance-schema.sql','plus-trial-live-cancellation-schema.sql','plus-trial-live-first-receipt-schema.sql','plus-trial-live-conversion-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
- sql.prepare('INSERT INTO members VALUES (?,NULL,?)').run(memberId,'2026-12-01');
- sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,?,'ZAR',?,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',plan,amount,now-2000,now-1000,date,bill);
- const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};},async batch(statements){sql.exec('BEGIN');try{const out=[];for(const stmt of statements)out.push(await stmt.run());sql.exec('COMMIT');return out;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+ sql.prepare('INSERT INTO members VALUES (?,NULL,?,?)').run(memberId,'2026-12-01','fixture@example.invalid');
+ if(!fresh)sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,?,'ZAR',?,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',plan,amount,now-2000,now-1000,date,bill);
+ const db={prepare(text){const q=sql.prepare(text);return {async all(){return {success:true,results:q.all()};},bind(...args){return {async first(){return q.get(...args)??null;},async all(){return {success:true,results:q.all(...args)};},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};},async batch(statements){sql.exec('BEGIN');try{const out=[];for(const stmt of statements)out.push(await stmt.run());sql.exec('COMMIT');return out;}catch(e){sql.exec('ROLLBACK');throw e;}}};
  const env={DB:db,PAYFAST_SANDBOX_DB:{},PAYFAST_TRIAL_LIVE_ITN_ENABLED:'true',PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_LIVE_ITN_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:merchant,PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:pass,PAYFAST_LIVE_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_LIVE_VAULT_KEY:'ab'.repeat(32),PAYFAST_TRIAL_SANDBOX_VAULT_KEY:'cd'.repeat(32),KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'true'};
  let providerCalls=0;
  const raw=(fields={})=>{const body=new URLSearchParams({m_payment_id:reference,pf_payment_id:'receipt-1',payment_status:'COMPLETE',amount_gross:'0.00',merchant_id:merchant,token,billing_date:date,...fields}).toString();return body+'&signature='+createHash('md5').update(body+'&passphrase='+pass).digest('hex');};
@@ -270,4 +276,86 @@ test('existing immediate pending checkout is not modified or duplicated by conve
  f.x.sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',15722,'ZAR','pending')").run('ordinary_paid_order',customer);
  assert.equal((await f.commit()).committed,false);
  assert.equal(f.x.sql.prepare('SELECT id FROM plus_orders').get().id,'ordinary_paid_order');assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_trial_verified_conversions').get().n,0);
+});
+
+function checkoutFixture(t,{lookupAllowed=true}={}){
+ const x=fixture(t,{fresh:true});x.sql.exec(readFileSync(new URL('./plus-trial-live-checkout-schema.sql',import.meta.url),'utf8'));
+ const env={...x.env,PAYFAST_TRIAL_LIVE_RECONCILIATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_PAYMENT_HISTORY_ENABLED:'true',PAYFAST_TRIAL_LIVE_HISTORY_TIMEZONE_VERIFIED:'Africa/Johannesburg',PAYFAST_TRIAL_LIVE_CONVERSION_ENABLED:'true',KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true',PAYFAST_TRIAL_LIVE_NATIVE_D1_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PROVIDER_E2E_VERIFIED:'true',PAYFAST_TRIAL_LIVE_RENEWAL_ROUTING_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PRICE_APPROVED:'true',PAYFAST_TRIAL_LIVE_FREE_CAPACITY_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PERIODIC_RECONCILIATION_VERIFIED:'true',PAYFAST_TRIAL_LIVE_CUSTOMER_MANAGEMENT_VERIFIED:'true',PAYFAST_TRIAL_LIVE_IMMEDIATE_CHECKOUT_GUARD_VERIFIED:'true',MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'fixture-auth-pepper-'.repeat(3),PAYFAST_LIVE_MERCHANT_KEY:'fixture-key-123',RESEND_API_KEY:'re_fixture',REGISTRATION_FROM_EMAIL:'KINDELORA <hello@example.invalid>',PAYFAST_TRIAL_LIVE_NOTICE_DAILY_LIMIT:'10'};
+ const user={id:memberId,email_normalized:'fixture@example.invalid'},mailId='01234567-abcd-1234-abcd-0123456789ab';
+ let at=now,mailCalls=0,receipt=null;
+ const fetchImpl=async(url,opt)=>{
+  assert.equal(opt.redirect,'manual');
+  if(url==='https://api.frankfurter.dev/v1/latest?base=USD&symbols=ZAR')return new Response(JSON.stringify({amount:1,base:'USD',date:'2026-12-04',rates:{ZAR:17.49}}),{headers:{'content-type':'application/json'}});
+  if(url==='https://api.resend.com/emails'){
+   assert.equal(opt.method,'POST');mailCalls++;receipt=JSON.parse(opt.body);assert.deepEqual(receipt.to,[user.email_normalized]);return new Response(JSON.stringify({id:mailId}));
+  }
+  assert.equal(url,'https://api.resend.com/emails/'+mailId);assert.equal(opt.method,'GET');
+  if(!lookupAllowed)return new Response('unavailable',{status:403});
+  return new Response(JSON.stringify({id:mailId,subject:receipt.subject,to:receipt.to,last_event:'delivered'}));
+ };
+ const call=(action,args={},extra={})=>executeLiveTrialCheckout({env,user,action,clock:()=>at,fetchImpl,...args,...extra});
+ return {x,env,user,call,mailCalls:()=>mailCalls,receipt:()=>receipt,advance:n=>at+=n};
+}
+for(const plan of ['monthly','annual']){
+ test('gated live customer checkout persists exact offer, consent, notice and one signed handoff: '+plan,async t=>{
+  const f=checkoutFixture(t);assert.equal(liveTrialCheckoutReady(f.env),true);
+  assert.equal((await f.call('quote',{plan},{env:{...f.env,PAYFAST_TRIAL_LIVE_PROVIDER_E2E_VERIFIED:'false'}})).ok,false);
+  const q=await f.call('quote',{plan});assert.equal(q.ok,true,JSON.stringify(q));const o=q.offer,terms={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+  assert.equal(o.initialMinor,0);assert.equal(o.usdMinor,plan==='monthly'?899:8999);assert.equal(o.earliestChargeMs>=o.expiresAtMs+604800000,true);
+  assert.equal((await f.call('start',terms)).ok,false);assert.equal((await f.call('notice',{...terms,explicit:false})).ok,false);
+  assert.equal((await f.call('notice',terms)).noticeAccepted,true);
+  assert.equal((await f.call('notice',terms)).noticeAccepted,true);assert.equal(f.mailCalls(),1);
+  assert.equal((await f.call('start',terms)).ok,false);
+  f.advance(1000);assert.equal((await f.call('verify-notice',terms)).noticeDelivered,true);
+  const r=await f.call('start',terms);assert.equal(r.ok,true,JSON.stringify(r));assert.equal(r.redirect.action,'https://www.payfast.co.za/eng/process');
+  assert.equal(r.redirect.fields.amount,'0.00');assert.equal(r.redirect.fields.recurring_amount,(o.recurringMinor/100).toFixed(2));assert.equal(r.redirect.fields.billing_date,o.billingDate);assert.equal(r.redirect.fields.frequency,plan==='monthly'?'3':'6');assert.equal(r.redirect.fields.m_payment_id,o.reference);assert.match(r.redirect.fields.signature,/^[a-f0-9]{32}$/);
+  assert.equal(r.grantEntitlement,false);assert.equal((await f.call('start',terms)).ok,false);
+  const sql=f.x.sql;assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_reservations').get().n,1);
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_live_order_bindings').get().n,1);
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_live_handoffs').get().n,1);
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_orders').get().n,0);
+  const c=sql.prepare('SELECT id FROM plus_customers WHERE identity_subject=?').get(memberId);
+  assert.throws(()=>sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',15722,'ZAR','pending')").run('other_paid_order',c.id));
+  const resumed=await f.call('resume',{reference:o.reference});assert.equal(resumed.stage,'management');assert.equal(resumed.reservationStatus,'reserved');assert.equal(resumed.redirect,undefined);
+ });
+}
+test('signed email fallback is exact owner, quote and time bound; no new mail after repeated consent',async t=>{
+ const f=checkoutFixture(t,{lookupAllowed:false}),q=await f.call('quote',{plan:'monthly'});assert.equal(q.ok,true,JSON.stringify(q));
+ const o=q.offer,terms={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+ assert.equal((await f.call('notice',terms)).noticeAccepted,true);
+ assert.equal((await f.call('verify-notice',terms)).reason,'notice_lookup_unavailable');
+ assert.equal((await f.call('confirm-receipt',{...terms,proof:'0'.repeat(64)})).ok,false);
+ const proof=f.receipt().text.match(/#receipt=([a-f0-9]{64})/)[1];
+ assert.equal((await f.call('confirm-receipt',{...terms,proof})).noticeDelivered,true);
+ assert.equal(f.mailCalls(),1);
+ f.advance(600001);assert.equal((await f.call('start',terms)).ok,false);
+ assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_trial_live_handoffs').get().n,0);
+});
+test('existing immediate checkout and missing critical trigger fail closed without trial reservation',async t=>{
+ const f=checkoutFixture(t),sql=f.x.sql;
+ sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run('customer_existing',memberId);
+ sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',15722,'ZAR','pending')").run('existing_order','customer_existing');
+ assert.equal((await f.call('quote',{plan:'monthly'})).reason,'trial_not_eligible');
+ sql.exec("DROP TRIGGER plus_trial_live_handoff_exact");
+ assert.equal((await f.call('quote',{plan:'monthly'})).reason,'trial_schema_unavailable');
+ assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_reservations').get().n,0);
+ const get=await liveCheckoutGet({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout'),env:{}});
+ assert.equal((await get.json()).trialAvailable,false);
+ assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,503);
+});
+
+test('authenticated trial status remains available independently of checkout release',async t=>{
+ const f=checkoutFixture(t),sql=f.x.sql,session='a'.repeat(64),digest=createHash('sha256').update(session+f.env.MEMBER_AUTH_PEPPER).digest('hex');
+ sql.exec('CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT NOT NULL,expires_at TEXT NOT NULL)');
+ sql.prepare('INSERT INTO member_sessions VALUES (?,?,?)').run(digest,memberId,'2099-01-01T00:00:00.000Z');
+ const read=(suffix='',cookie=session,env={...f.env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'false'})=>liveStatusGet({env,request:new Request('https://kindelora.pages.dev/api/member/trial-live-status'+suffix,{headers:{cookie:'kindelora_session='+cookie}})});
+ assert.equal((await read('','b'.repeat(64))).status,401);
+ assert.equal((await (await read()).json()).found,false);
+ const q=await f.call('quote',{plan:'monthly'});assert.equal(q.ok,true,JSON.stringify(q));const o=q.offer,args={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+ assert.equal((await f.call('notice',args)).noticeAccepted,true);
+ assert.equal((await f.call('verify-notice',args)).noticeDelivered,true);
+ assert.equal((await f.call('start',args)).ok,true);
+ const status=await (await read('?reference='+o.reference)).json();
+ assert.equal(status.found,true);assert.equal(status.state,'awaiting_setup');assert.equal(status.trialActive,false);assert.equal(status.canCancel,true);assert.equal(status.paidAccess,false);
+ assert.equal((await (await read('?reference=kin_live_trial_'+'f'.repeat(48))).json()).found,false);
 });

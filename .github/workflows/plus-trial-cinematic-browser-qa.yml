@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'trial-sandbox-qa.html'
+      - 'trial-checkout.html'
+      - 'trial-checkout.js'
+      - 'trial-checkout-entry.js'
+      - 'ops/trial-live-checkout-browser-qa.mjs'
       - 'trial-sandbox-qa.css'
       - 'trial-sandbox-qa.js'
       - 'ops/trial-cinematic-browser-qa.mjs'
@@ -23,4 +27,5 @@ jobs:
           "$RUNNER_TEMP/trial-browser/node_modules/.bin/playwright" install --with-deps chromium
           ln -s "$RUNNER_TEMP/trial-browser/node_modules" ops/node_modules
           node ops/trial-cinematic-browser-qa.mjs
+          node ops/trial-live-checkout-browser-qa.mjs
       - run: node --experimental-default-type=module --test ops/plus-trial-hosted-sandbox.test.mjs ops/trial-sandbox-readiness.test.mjs
