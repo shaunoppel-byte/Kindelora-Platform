@@ -1,0 +1,56 @@
+{
+  "workflowRun": 47620873945,
+  "sourceCommit": "95efd473decbc5043e83793249439af5acc9db74",
+  "recordings": [
+    {
+      "candidate": "moraine-wetland-dawn",
+      "download": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-MoraineWetlandAmbientROMO51816Final1.mp3",
+      "sourceSha256": "a11fce483695007dc6c97e69b07b988a46d2a6b2e8a1557eb91520b72e6fe53a",
+      "sourceBytes": 15249056,
+      "duration": 635.376,
+      "silenceEvents": 5,
+      "meanVolumeDb": -40.8,
+      "maxVolumeDb": -5.8,
+      "codec": "mp3",
+      "fullDecodeVerified": true,
+      "durationEligible": true,
+      "approved": false,
+      "deploymentVerified": false
+    },
+    {
+      "candidate": "medicine-bow-tundra",
+      "download": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-TundraAmbientROMO6916MedicineBowTrailFinal1.mp3",
+      "sourceSha256": "75fa655fe2ef7e3f8e0fa8b49477a819c46056af928f58cd25e70120c152093c",
+      "sourceBytes": 9682592,
+      "duration": 403.44,
+      "silenceEvents": 0,
+      "meanVolumeDb": -25.7,
+      "maxVolumeDb": -3,
+      "codec": "mp3",
+      "fullDecodeVerified": true,
+      "durationEligible": true,
+      "approved": false,
+      "deploymentVerified": false
+    },
+    {
+      "candidate": "gem-lake-wind",
+      "download": "https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/romo-WindAmbientGemLakeROMO52516Final1.mp3",
+      "sourceSha256": "aa4bd8042d04eb6b956bc1721fe6856145526bda5ff89edd8bc78559cd38451c",
+      "sourceBytes": 8602680,
+      "duration": 271.488,
+      "silenceEvents": 0,
+      "meanVolumeDb": -28,
+      "maxVolumeDb": -1,
+      "codec": "mp3",
+      "fullDecodeVerified": true,
+      "durationEligible": true,
+      "approved": false,
+      "deploymentVerified": false
+    }
+  ],
+  "guided": {
+    "downloaded": 0,
+    "attempted": 6,
+    "reason": "Public publisher feed identity or acquisition failed; no exact audio or rights approval."
+  }
+}
