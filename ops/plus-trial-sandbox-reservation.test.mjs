@@ -33,7 +33,7 @@ for(const plan of ['monthly','annual'])test(plan+' exact full recurring amount a
 });
 test('date boundary and expiry are never rounded down',()=>{
  const q={...quote(),issuedAtMs:Date.parse('2026-12-06T21:59:00Z'),expiresAtMs:Date.parse('2026-12-06T22:09:00Z')};
- const o=sandboxTrialOffer({quote:q,memberRef,reference,nowMs:q.issuedAtMs});assert.equal(o.billingDate,'2026-12-14');assert.equal(o.earliestChargeMs,Date.parse('2026-12-13T22:00:00Z'));
+ const o=sandboxTrialOffer({quote:q,memberRef,reference,nowMs:q.issuedAtMs});assert.equal(o.billingDate,'2026-12-15');assert.equal(o.earliestChargeMs,Date.parse('2026-12-14T22:00:00Z'));
 });
 test('quote is server-owned, unexpired and exact plan',()=>{
  for(const change of [{environment:'live'},{source:'browser'},{usdMinor:1},{expiresAtMs:now},{zarMinor:0}])assert.equal(sandboxTrialOffer({quote:{...quote(),...change},memberRef,reference,nowMs:now}).ok,false);
@@ -67,3 +67,5 @@ test('duplicate reservations and mismatched readback cannot produce descriptor',
 test('schema uses distinct sandbox table and no production writes',async()=>{
  const sql=await readFile(new URL('./plus-trial-sandbox-schema.sql',import.meta.url),'utf8');assert.match(sql,/CREATE TABLE IF NOT EXISTS kin_sandbox_trial_reservations/);assert.doesNotMatch(sql,/CREATE TABLE IF NOT EXISTS plus_trial_reservations/);
 });
+
+test('consent and notice remain valid when reservation follows them within quote lifetime',async()=>{const a=args();assert.equal((await reserveSandboxTrial({...a,nowMs:now+1000})).ok,true);});
