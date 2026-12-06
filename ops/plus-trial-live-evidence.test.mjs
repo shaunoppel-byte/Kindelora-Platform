@@ -4,13 +4,15 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
+import {cancelLiveTrial} from '../functions/_lib/plus-trial-live-cancellation.mjs';
+import {onRequestPost as cancelRoute} from '../functions/api/member/trial-live-cancel.js';
 import {activateVerifiedLiveTrial} from '../functions/_lib/plus-trial-live-activation.mjs';
 import {readVerifiedLiveTrialAccess} from '../functions/_lib/plus-trial-live-access.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-live-itn.js';
 const now=Date.parse('2026-12-06T10:00:00Z'),end=now+604800000,bill=Date.parse('2026-12-13T22:00:00Z'),date='2026-12-14',reference='kin_live_trial_test123',memberId='verified_test_member',merchant='12345678',token='01234567-abcd-1234-abcd-0123456789ab',pass='fixture-passphrase';
 function fixture(t){
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,disabled_at TEXT,email_verified_at TEXT);');
- for(const path of ['plus-trial-schema.sql','plus-trial-live-provider-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
+ for(const path of ['plus-trial-schema.sql','plus-trial-live-provider-schema.sql','plus-trial-finance-schema.sql','plus-trial-live-cancellation-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
  sql.prepare('INSERT INTO members VALUES (?,NULL,?)').run(memberId,'2026-12-01');
  sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,'monthly','ZAR',15722,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',now-2000,now-1000,date,bill);
  const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
@@ -104,4 +106,52 @@ test('cancellation winning during independent schedule fetch blocks all activati
  }});
  assert.equal(r.activated,false);assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_verified_activation').get().n,0);
  assert.equal((await x.access()).entitled,false);
+});
+
+test('live cancellation persists intent before contacting provider and independently verifies cancellation',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_ITN_ENABLED:'false',KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'};
+ assert.equal((await x.capture()).ok,true);
+ const calls=[];let cancelled=false,allow=false;
+ const run=(extra={})=>cancelLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async(url,opt)=>{
+  assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancel_pending');
+  calls.push(opt.method);assert.match(url,new RegExp('^https://api.payfast.co.za/subscriptions/'+token+'/(fetch|cancel)$'));assert.equal(opt.redirect,'manual');
+  if(opt.method==='PUT'){if(allow)cancelled=true;return new Response(JSON.stringify({code:200,status:'success',data:{response:true}}));}
+  return new Response(JSON.stringify({code:200,status:'success',data:{response:{token,status:cancelled?3:1,status_text:cancelled?'CANCELLED':'ACTIVE'}}}));
+ },...extra});
+ assert.equal((await run({verifiedMemberId:'different_member'})).ok,false);
+ assert.equal((await run({env:x.env})).ok,false);
+ assert.equal(calls.length,0);
+ assert.equal((await run()).confirmed,false);
+ assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancel_pending');
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_cancel_confirmations').get().n,0);
+ allow=true;assert.equal((await run()).confirmed,true);
+ assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancelled');
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_cancel_confirmations').get().n,1);
+ assert.deepEqual(calls,['GET','PUT','GET','GET','PUT','GET']);
+ assert.equal((await run()).confirmed,true);assert.equal(calls.length,6);
+ assert.equal((await cancelRoute({request:x.request,env:{}})).status,503);
+});
+test('unknown and late distinct mandates remain pending until independently confirmed',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true'};
+ let calls=0,providerToken=token,denyFetch=false;
+ const run=()=>cancelLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async(url,opt)=>{
+  calls++;assert.equal(opt.method,'GET');assert.equal(url,'https://api.payfast.co.za/subscriptions/'+providerToken+'/fetch');
+  if(denyFetch)return new Response('unavailable',{status:503});
+  return new Response(JSON.stringify({code:200,status:'success',data:{response:{token:providerToken,status_text:'CANCELLED'}}}));
+ }});
+ assert.equal((await run()).confirmed,false);assert.equal(calls,0);
+ assert.equal((await x.capture()).ok,true);
+ assert.equal((await run()).confirmed,true);
+ providerToken='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+ assert.equal((await x.capture({pf_payment_id:'late-other',token:providerToken})).ok,true);
+ denyFetch=true;assert.equal((await run()).confirmed,false);
+ denyFetch=false;assert.equal((await run()).confirmed,true);
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_cancel_confirmations').get().n,2);
+});
+test('expired trial remains cancellable; local state alone cannot claim provider cancellation',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true'};
+ x.sql.exec("UPDATE plus_trial_reservations SET status='expired'");
+ assert.throws(()=>x.sql.prepare("UPDATE plus_trial_reservations SET status='cancelled',cancel_requested_ms=?,provider_cancelled_ms=?").run(now,now));
+ const r=await cancelLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async()=>{throw Error('must not fetch unknown token');}});
+ assert.equal(r.confirmed,false);assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancel_pending');
 });
