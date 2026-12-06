@@ -7,6 +7,8 @@ on:
       - 'functions/api/member/trial-live-cancel.js'
       - 'ops/plus-trial-live-provider-schema.sql'
       - 'ops/plus-trial-live-cancellation-schema.sql'
+      - 'ops/plus-trial-live-first-receipt-schema.sql'
+      - 'ops/plus-trial-live-conversion-schema.sql'
       - 'ops/plus-trial-finance-schema.sql'
       - 'ops/plus-trial-schema.sql'
       - 'ops/plus-trial-live-evidence.test.mjs'
