@@ -19,3 +19,35 @@ html.kc-plus-visible{scroll-padding-top:var(--kc-plus-height,44px)}
 /* An active membership must be visible immediately, even in a short player.
    Preserve the original centered player for guests or unverified access. */
 body:has(>main>.kc-plus-player:not([hidden])){align-items:start}
+
+/* Refined champagne medallion. Quiet, compact, and recognisable at a glance. */
+.kc-plus-identity{background:#210e29;border-bottom:1px solid #d5b77a66;box-shadow:0 6px 24px #10051c33;padding:5px 12px}
+.kc-plus-identity a{position:relative;isolation:isolate;overflow:hidden;min-height:72px;width:min(100%,560px);padding:8px 14px;gap:14px;justify-content:flex-start;border:1px solid #d0a964;border-radius:15px;background:radial-gradient(ellipse at 9% 45%,#96684448,transparent 33%),radial-gradient(ellipse at 78% 0%,#b4768b26,transparent 52%),linear-gradient(112deg,#27122e,#44243e 54%,#28132e);box-shadow:inset 0 0 0 2px #e6c68b10,0 6px 20px #16091c55;text-align:left}
+.kc-plus-identity a::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(110deg,transparent 28%,#f8dba016 44%,#ffe8ba28 50%,transparent 66%);transform:translateX(-110%)}
+.kc-plus-identity .kc-plus-medallion{position:relative;display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;border:1px solid #e8c98c;background:radial-gradient(circle at 30% 23%,#745036,#341b32 56%,#24112a);box-shadow:inset 0 0 0 3px #24152b,inset 0 0 0 4px #c79f6655,0 0 17px #eac17830}
+.kc-plus-identity .kc-plus-crown{width:29px;height:29px;stroke:#ffe2a3;filter:drop-shadow(0 1px 5px #f7cc8170)}
+.kc-plus-identity .kc-plus-copy{display:grid;gap:2px;min-width:0;flex:1}
+.kc-plus-identity .kc-plus-wordmark{display:flex;flex-direction:column;align-items:flex-start;line-height:1.04;gap:3px;letter-spacing:normal}
+.kc-plus-identity .kc-plus-brand{font:750 .60rem/1.1 system-ui,sans-serif;letter-spacing:.24em;color:#e8c893}
+.kc-plus-identity .kc-plus-tier{font:600 clamp(1.05rem,3.8vw,1.35rem)/1.08 Georgia,serif;letter-spacing:.065em;color:#ffe4ad;text-shadow:0 1px 10px #e8bc6744}
+.kc-plus-identity .kc-plus-state{font-size:.64rem;letter-spacing:.09em;text-transform:uppercase;gap:6px;color:#f8e9d1}
+.kc-plus-identity .kc-plus-arrow{flex:none;font-size:1.25rem}
+.kc-plus-identity.kc-plus-player{padding:0;border:0;background:transparent}
+.kc-plus-identity.kc-plus-player a{min-height:62px;padding:6px 10px;gap:9px}
+.kc-plus-identity.kc-plus-player .kc-plus-medallion{width:43px;height:43px}
+.kc-plus-identity.kc-plus-player .kc-plus-tier{font-size:1rem}
+@media(max-width:360px){.kc-plus-identity{padding-inline:8px}.kc-plus-identity a{gap:9px;padding-inline:10px;min-height:66px}.kc-plus-identity .kc-plus-medallion{width:44px;height:44px}.kc-plus-identity .kc-plus-crown{width:25px;height:25px}.kc-plus-identity .kc-plus-tier{font-size:1.02rem;letter-spacing:.025em}}
+@media(prefers-reduced-motion:no-preference){.kc-plus-identity:not(.kc-plus-player) a::before{animation:kc-plus-light 18s ease-in-out infinite}@keyframes kc-plus-light{0%,55%{transform:translateX(-110%)}80%,100%{transform:translateX(110%)}}}
+@media(forced-colors:active){.kc-plus-identity a,.kc-plus-identity .kc-plus-medallion{border:1px solid CanvasText}.kc-plus-identity a::before{display:none}.kc-plus-identity .kc-plus-brand,.kc-plus-identity .kc-plus-tier,.kc-plus-identity .kc-plus-state{color:CanvasText;text-shadow:none}}
+/* The approved mobile artwork contains baked-in button lettering. Cover only
+   its second button with a readable live label for a verified member. */
+@media(max-width:1023px){
+ .welcome-choices #member-plus-benefits-link[data-verified-member="true"]{position:absolute;top:54%;left:0;width:100%;height:43%;min-height:0;opacity:1;font:650 clamp(.65rem,2.7vw,1rem)/1.15 system-ui,sans-serif;white-space:nowrap;letter-spacing:0;padding:0 4px;background:linear-gradient(115deg,#29132f,#432239);color:#ffe7b5;border:1.5px solid #e7bf77;box-shadow:0 0 12px #dca35c33;z-index:2}
+}
+.kc-member-benefits[hidden]{display:none!important}
+.kc-member-benefits{width:min(100%,720px);margin:16px auto 0;padding:clamp(16px,4vw,25px);border:1px solid #dbb87888;border-radius:20px;background:linear-gradient(135deg,#40203e,#24122d);box-shadow:0 12px 30px #13071944;color:#fff4e5;scroll-margin-top:100px;text-align:center}
+.kc-member-benefits h2{margin:0 0 7px;font:normal 1.65rem Georgia,serif;color:#f4d59b}
+.kc-member-benefits p{margin:0 0 16px;font-size:.95rem;color:#ead9e7}
+.kc-member-benefits nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.kc-member-benefits a{min-height:48px;display:flex;justify-content:center;align-items:center;padding:10px;border:1px solid #ddbc8377;border-radius:999px;color:#f8dfb4;background:#21122a;text-decoration:none;font-weight:650;font-size:.9rem}
+.kc-member-benefits a:focus-visible{outline:2px solid #fff;outline-offset:3px}
