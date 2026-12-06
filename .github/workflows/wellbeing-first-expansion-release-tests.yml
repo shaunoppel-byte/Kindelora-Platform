@@ -1,0 +1,28 @@
+name: Wellbeing first expansion release safety tests
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/live-first-expansion-preview.py'
+      - 'wellbeing/retire-first-expansion-preview.py'
+      - 'wellbeing/installed-first-expansion-pwa.mjs'
+      - 'wellbeing/publish-first-expansion-production.py'
+      - 'wellbeing/test_first_expansion_production.py'
+      - '.github/workflows/wellbeing-first-expansion-release.yml'
+      - '.github/workflows/wellbeing-first-expansion-release-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python3 -m py_compile wellbeing/live-first-expansion-preview.py wellbeing/retire-first-expansion-preview.py wellbeing/publish-first-expansion-production.py
+          python3 -m unittest discover -s wellbeing -p test_first_expansion_production.py
+          python3 -m unittest discover -s wellbeing -p test_additive_catalogue_transport.py
+          node --check wellbeing/installed-first-expansion-pwa.mjs
+          node --test wellbeing/authenticated-release-probe.test.mjs
