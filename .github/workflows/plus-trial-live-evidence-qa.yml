@@ -4,7 +4,10 @@ on:
     paths:
       - 'functions/_lib/plus-trial-live-*.mjs'
       - 'functions/api/payfast/trial-live-itn.js'
+      - 'functions/api/member/trial-live-cancel.js'
       - 'ops/plus-trial-live-provider-schema.sql'
+      - 'ops/plus-trial-live-cancellation-schema.sql'
+      - 'ops/plus-trial-finance-schema.sql'
       - 'ops/plus-trial-schema.sql'
       - 'ops/plus-trial-live-evidence.test.mjs'
       - '.github/workflows/plus-trial-live-evidence-qa.yml'
