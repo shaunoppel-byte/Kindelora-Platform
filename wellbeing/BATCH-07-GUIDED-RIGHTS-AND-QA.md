@@ -1,0 +1,16 @@
+# Batch 07 – six exact guided masters
+
+Production remains the twelve-session catalogue verified in run 47628028489. Acquisition evidence: run 47630659163, six original public publisher downloads fully decoded. Pins in guided-acquisition-technical-evidence.json. All are candidates, not approved releases.
+
+## Rights evidence and remaining decisions
+
+- Defense Health Agency official series https://www.dvidshub.net/podcast/530/military-meditation-coach identifies the presenters and content: Tegan Michl (Managing Anxious Thoughts), Ada Dee (A Quick Body Scan, Six Minutes of Meditation, Morning Gratitude) and Fawn Walter (Guided Mindfulness Meditation). The series was intended for military members and families; confirm general-audience suitability of the exact recordings, including introductions and any third-party audio.
+- DVIDS FAQ https://www.dvidshub.net/about/faq states that content is generally public domain, subject to exceptions. Its privacy statement https://www.dvidshub.net/about/privacy permits copying/distribution of public information not marked as copyright protected. The copyright notice https://www.dvidshub.net/about/copyright discusses commercial use of visual information, endorsement disclaimers and third-party rights; do not silently extrapolate that provision to worldwide paid audio distribution.
+- Individual public-domain declarations on the four DVIDS episode pages support the provenance. The RSS audio versions have verified titles, publisher and durations, but have not been compared byte-for-byte to DVIDS masters. Morning Gratitude is confirmed only at series level in the acquisition register.
+- Request precise written confirmation through https://www.dvidshub.net/mediarequest of royalty-free, worldwide unmodified audio streaming within a paid subscription website/PWA, including original voice and any embedded music; ask about required disclaimers and whether these exact syndicated editions are covered. No message submitted, no payment or contract authorized.
+- Steve Diamond's Metta original from https://morethanmindful.com/?full-site=true passed complete decode. The linked CC BY-ND 3.0 declaration (https://morethanmindful.com/guided-meditations/) permits commercial redistribution of unchanged material subject to its conditions. Confirm the exact original is covered and PLUS protected delivery and terms do not impose additional restrictions on licensed rights; seek separate permission if needed.
+- Two further Breathe leads on the official DVIDS catalogue are Breath Awareness Meditation by Dr. Weits (https://www.dvidshub.net/audio/69533/military-meditation-coach-breath-awareness-meditation-dr-weits) and the official Mindful Breath Practice episode. Existing two blocked candidates must not be resolved by fuzzy title selection. New leads are not acquired or approved.
+
+## Technical gate
+
+Reproduce the exact six pins and verify real private player playback, seeking and transport recovery on isolated loopback desktop and mobile viewport Chromium with synthetic entitlements. CI has not yet run at PR creation. No hosted production or installed-App verification in this build. No creator contact is implied by these notes. No listening score or worldwide rights certification is inferred from successful decoding.
