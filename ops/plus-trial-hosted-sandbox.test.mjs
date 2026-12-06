@@ -16,15 +16,15 @@ function fixture(t){
  for(const path of ['plus-trial-sandbox-schema.sql','plus-trial-sandbox-provider-evidence.sql','plus-trial-sandbox-hosted-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
  const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
  const env={DB:{},FINANCE_OWNER_MEMBER_ID:ownerId,MEMBER_AUTH_PEPPER:'p'.repeat(40),PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_RESERVATION_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_ITN_ENABLED:'true',PAYFAST_SANDBOX_ISOLATED_DB_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_DB_IDENTITY_VERIFIED:'true',PAYFAST_SANDBOX_DB:db,PAYFAST_SANDBOX_MERCHANT_ID:merchant,PAYFAST_SANDBOX_MERCHANT_KEY:'fixture-not-real',PAYFAST_SANDBOX_PASSPHRASE:pass,PAYFAST_SANDBOX_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_SANDBOX_VAULT_KEY:secret,RESEND_API_KEY:'re_fixture',REGISTRATION_FROM_EMAIL:'test@example.invalid'};
- let message=null,mailCalls=0,mailStatus='delivered';const mailId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
- const call=(args)=>executeHostedSandboxTrial({env,ownerId,ownerEmail:'owner@example.invalid',nowMs:now,clock:()=>now,fetchImpl:async(url,opt)=>{if(url==='https://api.resend.com/emails'){mailCalls++;message=JSON.parse(opt.body);assert.match(message.html,/SANDBOX TEST ONLY/);assert.match(message.html,/Resume or manage your test/);assert.match(message.text,/Resume your test or check cancellation status/);assert.match(message.html,/ZAR 0\.00/);assert.equal(opt.method,'POST');assert.match(opt.headers['Idempotency-Key'],/^kin-trial-qa\//);return new Response(JSON.stringify({id:mailId}));}if(url==='https://api.resend.com/emails/'+mailId)return new Response(JSON.stringify({id:mailId,subject:message.subject,to:message.to,last_event:mailStatus}));return fx();},...args});
+ let message=null,mailCalls=0,mailStatus='delivered',lookupStatus=200;const mailId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+ const call=(args)=>executeHostedSandboxTrial({env,ownerId,ownerEmail:'owner@example.invalid',nowMs:now,clock:()=>now,fetchImpl:async(url,opt)=>{if(url==='https://api.resend.com/emails'){mailCalls++;message=JSON.parse(opt.body);assert.match(message.html,/SANDBOX TEST ONLY/);assert.match(message.html,/Resume or manage your test/);assert.match(message.text,/Resume your test or check cancellation status/);assert.match(message.html,/ZAR 0\.00/);assert.equal(opt.method,'POST');assert.match(opt.headers['Idempotency-Key'],/^kin-trial-qa\//);return new Response(JSON.stringify({id:mailId}));}if(url==='https://api.resend.com/emails/'+mailId)return new Response(JSON.stringify({id:mailId,subject:message.subject,to:message.to,last_event:mailStatus}),{status:lookupStatus});return fx();},...args});
  const begin=async(plan='monthly')=>{const q=await call({action:'quote',plan});assert.equal(q.ok,true,JSON.stringify(q));const args={quoteRef:q.offer.quoteRef,explicit:true,termsVersion:q.offer.termsVersion};assert.equal((await call({action:'notice',...args})).noticeAccepted,true);assert.equal((await call({action:'verify-notice',...args})).noticeDelivered,true);const r=await call({action:'start',...args});assert.equal(r.ok,true,JSON.stringify(r));return {q,r};};
  const callback=async(reference,billingDate,extra={})=>{
   const body=new URLSearchParams({m_payment_id:reference,pf_payment_id:'12345',payment_status:'COMPLETE',amount_gross:'0.00',merchant_id:merchant,token,billing_date:billingDate,...extra}).toString();
   const raw=body+'&signature='+createHash('md5').update(body+'&passphrase='+pass).digest('hex');
   return captureTrialSandboxItn({db,productionDb:env.DB,env,request:new Request('https://kindelora.pages.dev/api/payfast/trial-sandbox-itn',{headers:{'cf-connecting-ip':'192.0.2.1'}}),raw,fetchImpl:async()=>new Response('VALID'),nowMs:now+1000});
  };
- return {sql,env,call,begin,callback,mailCalls:()=>mailCalls,mailStatus:s=>mailStatus=s};
+ return {sql,env,call,begin,callback,mailCalls:()=>mailCalls,mailStatus:s=>mailStatus=s,lookupStatus:s=>lookupStatus=s,message:()=>message};
 }
 const provider=(offer,status='ACTIVE',extra={})=>new Response(JSON.stringify({code:200,status:'success',data:{response:{token,status_text:status,status:1,amount:offer.recurringMinor,frequency:offer.plan==='monthly'?3:6,cycles:0,cycles_complete:0,run_date:offer.billingDate+'T00:00:00+02:00',...extra}}}));
 for(const plan of ['monthly','annual'])test(plan+' exact quote, owner consent, real sandbox-only handoff, authenticated ITN and schedule check',async t=>{
@@ -107,6 +107,25 @@ test('agreement link resumes only the exact owner offer; expired and reserved re
  assert.equal((await x.call({action:'start',...args})).ok,true);
  const recovered=await x.call({action:'resume',reference:o.reference});
  assert.equal(recovered.stage,'verification');assert.equal(recovered.reference,o.reference);assert.equal(recovered.redirect,undefined);assert.equal(recovered.offer,undefined);
+ assert.equal((await x.call({action:'start',...args})).ok,false);
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM kin_sandbox_trial_hosted_handoffs').get().n,1);
+});
+
+test('actual signed owner email receipt recovers from sending-only provider key without changing the exact trial terms',async t=>{
+ const x=fixture(t),{offer:o}=await x.call({action:'quote',plan:'monthly'}),args={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+ assert.equal((await x.call({action:'notice',...args})).noticeAccepted,true);
+ const proof=x.message().text.match(/#receipt=([a-f0-9]{64})/)[1];
+ assert.equal(x.message().html.includes('#receipt='+proof),true);
+ x.lookupStatus(403);
+ assert.equal((await x.call({action:'verify-notice',...args})).reason,'notice_lookup_permission_denied');
+ assert.equal((await x.call({action:'start',...args})).ok,false);
+ for(const extra of [{proof:'0'.repeat(64)},{proof,explicit:false},{proof,ownerId:'another_owner'},{proof,ownerEmail:'different@example.invalid'},{proof,nowMs:o.expiresAtMs}]){
+  assert.equal((await x.call({action:'confirm-receipt',...args,...extra})).ok,false);
+ }
+ const recovered=await x.call({action:'confirm-receipt',...args,proof});
+ assert.equal(recovered.noticeDelivered,true);assert.equal(x.mailCalls(),1);
+ assert.equal(x.sql.prepare('SELECT delivered_ms FROM kin_sandbox_trial_notices').get().delivered_ms,now);
+ assert.equal((await x.call({action:'start',...args})).ok,true);
  assert.equal((await x.call({action:'start',...args})).ok,false);
  assert.equal(x.sql.prepare('SELECT count(*) n FROM kin_sandbox_trial_hosted_handoffs').get().n,1);
 });

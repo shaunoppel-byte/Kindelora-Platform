@@ -17,7 +17,7 @@ export function sandboxHostedReady(env){
 const quoteFrom=r=>({source:'server_verified',environment:'sandbox',plan:r.plan,usdMinor:r.usd_minor,zarMinor:r.zar_minor,settlementCurrency:'ZAR',fxReference:r.quote_ref,issuedAtMs:r.issued_ms,expiresAtMs:r.expires_ms});
 const publicOffer=o=>({quoteRef:o.quoteRef,reference:o.reference,plan:o.plan,initialMinor:0,recurringMinor:o.recurringMinor,currency:'ZAR',trialDays:7,billingDate:o.billingDate,earliestChargeMs:o.earliestChargeMs,expiresAtMs:o.latestActivationMs,termsVersion:o.termsVersion});
 const ownerKey=(id,env)=>digest('KIN-sandbox-owner-v1:'+id+':'+env.MEMBER_AUTH_PEPPER);
-export async function executeHostedSandboxTrial({env,ownerId,ownerEmail,action,plan,quoteRef,reference,explicit,termsVersion,nowMs=Date.now(),clock=()=>Date.now(),fetchImpl=fetch}={}){
+export async function executeHostedSandboxTrial({env,ownerId,ownerEmail,action,plan,quoteRef,reference,explicit,termsVersion,proof,nowMs=Date.now(),clock=()=>Date.now(),fetchImpl=fetch}={}){
  if(!sandboxHostedReady(env)||!ref(ownerId)||ownerId!==env.FINANCE_OWNER_MEMBER_ID||!int(nowMs))return deny('sandbox_unavailable',503);
  const db=env.PAYFAST_SANDBOX_DB;
  try{
@@ -44,13 +44,13 @@ export async function executeHostedSandboxTrial({env,ownerId,ownerEmail,action,p
    if(result?.success!==true||result.meta?.changes!==1)return deny('quote_persistence_failed',503);
    return {ok:true,environment:'sandbox',offer:publicOffer(o),grantEntitlement:false};
   }
-  if(['notice','verify-notice','start'].includes(action)){
+  if(['notice','verify-notice','confirm-receipt','start'].includes(action)){
    if(!ref(quoteRef)||explicit!==true||typeof termsVersion!=='string')return deny('explicit_consent_required',400);
    const r=await db.prepare("SELECT * FROM kin_sandbox_trial_offers WHERE quote_ref=? AND owner_subject=?").bind(quoteRef,owner).first();
    if(!r)return deny('quote_not_found',404);
    const quote=quoteFrom(r),o=sandboxTrialOffer({quote,memberRef:r.member_ref,reference:r.trial_reference,nowMs});
    if(!o.ok||termsVersion!==o.termsVersion)return deny('quote_expired_or_changed');
-   const mail=await sandboxTrialNotice({db,env,owner,ownerEmail,offer:o,action:action==='notice'?'send':action==='verify-notice'?'verify':'read',explicit,nowMs,clock,fetchImpl});
+   const mail=await sandboxTrialNotice({db,env,owner,ownerEmail,offer:o,action:action==='notice'?'send':action==='verify-notice'?'verify':action==='confirm-receipt'?'confirm-receipt':'read',explicit,proof,nowMs,clock,fetchImpl});
    if(!mail.ok)return deny(mail.reason);
    if(action!=='start')return {ok:true,environment:'sandbox',noticeAccepted:mail.noticeAccepted,noticeDelivered:mail.noticeDelivered,grantEntitlement:false};
    if(!mail.noticeDelivered)return deny('verified_notice_required');
