@@ -17,6 +17,9 @@ const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,
 test('only signed exact repository main scheduler identity is accepted',async()=>{
  assert.equal(await verifyReconciliationRunner(token(),opts),true);
  assert.equal(await verifyReconciliationRunner(token({event_name:'workflow_dispatch'}),opts),true);
+ assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),opts),false);
+ assert.equal(await verifyReconciliationRunner(token({event_name:'push'}),{...opts,allowPush:true}),true);
+ assert.equal(await verifyReconciliationRunner(token({event_name:'pull_request'}),{...opts,allowPush:true}),false);
  for(const change of [{repository_id:'1'},{repository:'other/repo'},{workflow_ref:repo+'/.github/workflows/other.yml@refs/heads/main'},{event_name:'pull_request'},{ref:'refs/heads/preview'},{aud:'other'},{iss:'https://example.invalid'},{exp:sec},{iat:sec-601},{nbf:sec+20},{runner_environment:'self-hosted'},{repository_visibility:'public'},{sub:'other'}]){
   const before=fetches;assert.equal(await verifyReconciliationRunner(token(change),opts),false);assert.equal(fetches,before);
  }

@@ -3,12 +3,12 @@
 const issuer='https://token.actions.githubusercontent.com',repo='shaunoppel-byte/Kindelora-Platform',aud='kin-trial-reconciliation-v1',workflow=repo+'/.github/workflows/plus-trial-periodic-reconciliation.yml@refs/heads/main';
 const bytes=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
 const decode=s=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes(s)));
-export async function verifyReconciliationRunner(header,{clock=()=>Date.now(),fetchImpl=fetch}={}){
+export async function verifyReconciliationRunner(header,{clock=()=>Date.now(),fetchImpl=fetch,allowPush=false}={}){
  try{
   if(typeof header!=='string'||header.length>12000||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(header))return false;
   const [h,p,s]=header.slice(7).split('.'),head=decode(h),c=decode(p),now=Math.floor(clock()/1000);
   if(head.alg!=='RS256'||typeof head.kid!=='string'||head.kid.length>128||head.jku||head.jwk||head.x5u||head.crit)return false;
-  if(c.iss!==issuer||c.aud!==aud||c.repository!==repo||c.repository_id!=='1445369496'||c.workflow_ref!==workflow||c.ref!=='refs/heads/main'||c.ref_type!=='branch'||!['schedule','workflow_dispatch'].includes(c.event_name)||c.sub!=='repo:'+repo+':ref:refs/heads/main'||c.runner_environment!=='github-hosted'||c.repository_visibility!=='private')return false;
+  if(c.iss!==issuer||c.aud!==aud||c.repository!==repo||c.repository_id!=='1445369496'||c.workflow_ref!==workflow||c.ref!=='refs/heads/main'||c.ref_type!=='branch'||!['schedule','workflow_dispatch',...(allowPush?['push']:[])].includes(c.event_name)||c.sub!=='repo:'+repo+':ref:refs/heads/main'||c.runner_environment!=='github-hosted'||c.repository_visibility!=='private')return false;
   if(![c.exp,c.iat,c.nbf,now].every(Number.isSafeInteger)||c.exp<=now||c.nbf>now+10||c.iat>now+10||now-c.iat>300||c.exp-c.iat>600||c.exp<=c.iat)return false;
   const r=await fetchImpl(issuer+'/.well-known/jwks',{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
   if(r.status!==200||!r.ok)return false;

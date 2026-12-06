@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {executeHostedSandboxTrial,sandboxHostedReady} from '../functions/_lib/plus-trial-hosted-sandbox.mjs';
+import {finishExistingSandboxQA} from '../functions/_lib/plus-trial-release-sandbox-qa.mjs';
 import {captureTrialSandboxItn} from '../functions/_lib/plus-trial-payfast-sandbox-intake.mjs';
 import {sealSandboxToken,openSandboxToken} from '../functions/_lib/plus-trial-sandbox-token-vault.mjs';
 import {sandboxSubscriptionRequest,matchSandboxSchedule} from '../functions/_lib/plus-trial-sandbox-provider-api.mjs';
@@ -14,7 +15,7 @@ function fixture(t){
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
  sql.exec('PRAGMA foreign_keys=ON');
  for(const path of ['plus-trial-sandbox-schema.sql','plus-trial-sandbox-provider-evidence.sql','plus-trial-sandbox-hosted-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
- const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
+ const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async all(){return {success:true,results:q.all(...args)};},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
  const env={DB:{},FINANCE_OWNER_MEMBER_ID:ownerId,MEMBER_AUTH_PEPPER:'p'.repeat(40),PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_RESERVATION_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_ITN_ENABLED:'true',PAYFAST_SANDBOX_ISOLATED_DB_ENABLED:'true',PAYFAST_TRIAL_SANDBOX_DB_IDENTITY_VERIFIED:'true',PAYFAST_SANDBOX_DB:db,PAYFAST_SANDBOX_MERCHANT_ID:merchant,PAYFAST_SANDBOX_MERCHANT_KEY:'fixture-not-real',PAYFAST_SANDBOX_PASSPHRASE:pass,PAYFAST_SANDBOX_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_SANDBOX_VAULT_KEY:secret,RESEND_API_KEY:'re_fixture',REGISTRATION_FROM_EMAIL:'test@example.invalid'};
  let message=null,mailCalls=0,mailStatus='delivered',lookupStatus=200;const mailId='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
  const call=(args)=>executeHostedSandboxTrial({env,ownerId,ownerEmail:'owner@example.invalid',nowMs:now,clock:()=>now,fetchImpl:async(url,opt)=>{if(url==='https://api.resend.com/emails'){mailCalls++;message=JSON.parse(opt.body);assert.match(message.html,/SANDBOX TEST ONLY/);assert.match(message.html,/Resume or manage your test/);assert.match(message.text,/Resume your test or check cancellation status/);assert.match(message.html,/ZAR 0\.00/);assert.equal(opt.method,'POST');assert.match(opt.headers['Idempotency-Key'],/^kin-trial-qa\//);return new Response(JSON.stringify({id:mailId}));}if(url==='https://api.resend.com/emails/'+mailId)return new Response(JSON.stringify({id:mailId,subject:message.subject,to:message.to,last_event:mailStatus}),{status:lookupStatus});return fx();},...args});
@@ -128,4 +129,26 @@ test('actual signed owner email receipt recovers from sending-only provider key 
  assert.equal((await x.call({action:'start',...args})).ok,true);
  assert.equal((await x.call({action:'start',...args})).ok,false);
  assert.equal(x.sql.prepare('SELECT count(*) n FROM kin_sandbox_trial_hosted_handoffs').get().n,1);
+});
+
+test('release cleanup is scoped to the existing owner sandbox reference, confirms independently and persists',async t=>{
+ const x=fixture(t),reference='kin_trial_ae85dfa8df8b57407aabf35ca01ef'.padEnd(58,'0'),member='trial-qa-release-fixture',quote='fixture-release-quote',owner=createHash('sha256').update('KIN-sandbox-owner-v1:'+ownerId+':'+x.env.MEMBER_AUTH_PEPPER).digest('hex'),bill=Date.parse('2026-12-13T22:00:00Z'),offer={reference,plan:'monthly',recurringMinor:16182,billingDate:'2026-12-14'};
+ const sql=x.sql;
+ sql.prepare('INSERT INTO kin_sandbox_trial_offers VALUES (?,?,?,?,?,?,?,?,?)').run(quote,reference,member,owner,'monthly',899,16182,now-3000,now+300000);
+ sql.prepare('INSERT INTO kin_sandbox_trial_reservations VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(member,reference,quote,'monthly',16182,'oppel-trial-v1-2026-12-06',now-2000,now-1000,'fixture-mail-ref',now+300000,bill,offer.billingDate);
+ sql.prepare('INSERT INTO kin_sandbox_trial_hosted_handoffs VALUES (?,?)').run(reference,now-500);
+ assert.equal((await finishExistingSandboxQA({env:x.env,clock:()=>now,fetchImpl:async()=>{throw Error('must not fetch without evidence')}})).ok,false);
+ assert.equal((await x.callback(reference,offer.billingDate)).ok,true);
+ const calls=[];let cancelled=false;
+ const fetchImpl=async(url,opt)=>{
+  assert.match(url,/\?testing=true$/);
+  const a=url.includes('/cancel?')?'cancel':'fetch';calls.push(a);
+  if(a==='cancel'){assert.equal(opt.method,'PUT');cancelled=true;return new Response(JSON.stringify({code:200,status:'success',data:{response:true}}));}
+  assert.equal(opt.method,'GET');return provider(offer,cancelled?'CANCELLED':'ACTIVE');
+ };
+ const result=await finishExistingSandboxQA({env:x.env,clock:()=>now+2000,fetchImpl});
+ assert.equal(result.providerCancellationConfirmed,true,JSON.stringify(result));assert.deepEqual(calls,['fetch','fetch','cancel','fetch']);
+ assert.equal(sql.prepare('SELECT confirmed_ms FROM kin_sandbox_trial_cancel_requests WHERE trial_reference=?').get(reference).confirmed_ms,now+2000);
+ assert.equal((await finishExistingSandboxQA({env:{...x.env,DB:x.env.PAYFAST_SANDBOX_DB},fetchImpl})).ok,false);
+ assert.equal((await finishExistingSandboxQA({env:{...x.env,FINANCE_OWNER_MEMBER_ID:'different_owner'},fetchImpl})).ok,false);
 });

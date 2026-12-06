@@ -12,9 +12,19 @@ async function call(body){
  const d=await r.json();if(d.ok!==true)throw Error('Recovery endpoint unavailable');return d;
 }
 try{
- const probe=await call({probe:true});
+ let probe;
+ // Pages deployment can complete shortly after the merge event. Only the
+ // read-only probe is retried, never an ambiguous cancellation request.
+ for(let i=0;i<8;i++){
+  try{probe=await call({probe:true});break;}catch(e){if(i===7)throw e;await new Promise(r=>setTimeout(r,15000));}
+ }
  if(probe.authenticated!==true)throw Error('Authentication proof unavailable');
  console.log('PASS production scheduler authentication; runner enabled='+String(probe.runnerEnabled===true));
+ if(process.env.FINISH_EXISTING_SANDBOX==='true'){
+  const result=await call({sandboxCleanup:true});
+  if(result.sandboxOnly!==true||result.providerCancellationConfirmed!==true)throw Error('Sandbox cleanup not verified');
+  console.log('PASS existing sandbox mandate independently cancelled and persisted');
+ }
  if(process.env.RUN_RECOVERY==='true'){
   if(probe.runnerEnabled!==true)throw Error('Recovery not enabled');
   let cursor=null,complete=0,pending=0;
