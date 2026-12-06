@@ -1,0 +1,83 @@
+{
+  "baseline": {
+    "count": 12,
+    "releaseRun": 47628028489
+  },
+  "previousAcquisitionRun": 47635336563,
+  "directory": "https://podcasts.apple.com/us/podcast/military-meditation-coach/id1630223112",
+  "collectionId": 1630223112,
+  "series": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+  "feedCandidate": "https://www.dvidshub.net/rss/podcast/530",
+  "recordings": [
+    {
+      "candidate": "weits-breath-awareness",
+      "category": "breathe",
+      "title": "Breath Awareness Meditation by Dr. Weits",
+      "source": "https://www.dvidshub.net/audio/69533/military-meditation-coach-breath-awareness-meditation-dr-weits",
+      "expectedDuration": 555,
+      "filename": "DOD_109059224.mp3",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "mindful-breath-practice",
+      "category": "breathe",
+      "title": "Mindful Breath Practice",
+      "source": "https://www.dvidshub.net/audio/69609/military-meditation-coach-mindful-breath-practice",
+      "expectedDuration": 966,
+      "filename": "DOD_109062373.mp3",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "basic-breathing",
+      "category": "breathe",
+      "title": "Basic Breathing Meditation by Dr. Zlotnik",
+      "source": "https://www.dvidshub.net/audio/69524/military-meditation-coach-basic-breathing-meditation-dr-zlotnik",
+      "expectedDuration": 1121,
+      "filename": "DOD_109059109.mp3",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "mountain-cabin",
+      "category": "sleep",
+      "title": "Mountain Cabin Guided Relaxation",
+      "source": "https://www.dvidshub.net/audio/69602/military-meditation-coach-mountain-cabin-guided-relaxation",
+      "expectedDuration": 489,
+      "filename": "DOD_109062321.mp3",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "questions-for-relaxation",
+      "category": "reset",
+      "title": "Questions For Relaxation",
+      "source": "https://www.dvidshub.net/audio/69604/military-meditation-coach-questions-relaxation",
+      "expectedDuration": 767,
+      "filename": "DOD_109062357.mp3",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "guided-breathing",
+      "category": "breathe",
+      "title": "Guided Meditation with Focus on Breathing",
+      "source": "https://www.dvidshub.net/audio/69603/military-meditation-coach-guided-meditation-with-focus-breathing",
+      "expectedDuration": 1226,
+      "filename": null,
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "muscle-relaxation",
+      "category": "sleep",
+      "title": "Progressive Muscle Relaxation",
+      "source": "https://www.dvidshub.net/audio/69600/military-meditation-coach-progressive-muscle-relaxation",
+      "expectedDuration": 766,
+      "filename": null,
+      "approved": false,
+      "commercialRightsVerified": false
+    }
+  ]
+}
