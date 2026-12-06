@@ -17,7 +17,7 @@
  };
  const run=async(fn,onError)=>{if(busy)return;busy=true;update();qa.setAttribute('aria-busy','true');try{await fn();}catch{if(onError)onError();else status.textContent='Unable to confirm this operation. No live charge or membership change. Recover the existing test before retrying.';}finally{busy=false;qa.removeAttribute('aria-busy');update();}};
  const syncSummary=()=>{by('summary-plan').textContent=plan.value==='monthly'?'Monthly':'Annual';by('summary-price').textContent=plan.value==='monthly'?'$8.99 USD':'$89.99 USD';by('summary-recurring').textContent='Awaiting quote';by('summary-date').textContent='Awaiting quote';};
- const clear=()=>{clearTimeout(expiryTimer);offer=null;noticeAccepted=false;noticeDelivered=false;handedOff=false;flowBlocked=false;by('notice-status').textContent='';by('new-test').hidden=true;consent.checked=false;by('consent-panel').hidden=true;handoff.replaceChildren();by('payment-panel').hidden=true;quote.hidden=true;syncSummary();progress('plan');update();};
+ const clear=()=>{clearTimeout(expiryTimer);offer=null;noticeAccepted=false;noticeDelivered=false;handedOff=false;flowBlocked=false;by('notice-status').textContent='';by('new-test').hidden=true;result.textContent='';by('verification-panel').hidden=true;by('recovery-toggle').setAttribute('aria-expanded','false');consent.checked=false;by('consent-panel').hidden=true;handoff.replaceChildren();by('payment-panel').hidden=true;quote.hidden=true;syncSummary();progress('plan');update();};
  function showOffer(o){
   if(!o||!['monthly','annual'].includes(o.plan)||!validRef(o.quoteRef)||!validRef(o.reference)||o.currency!=='ZAR'||o.initialMinor!==0||!Number.isSafeInteger(o.recurringMinor)||o.recurringMinor<500||o.trialDays!==7||typeof o.termsVersion!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(o.billingDate)||!Number.isSafeInteger(o.expiresAtMs)||o.expiresAtMs<=Date.now()||o.expiresAtMs-Date.now()>600000)throw Error('invalid_quote');
   plan.value=o.plan;choices.forEach(input=>input.checked=input.value===o.plan);syncSummary();
@@ -27,7 +27,7 @@
   status.textContent='Review your exact terms and continue to PayFast.';
   clearTimeout(expiryTimer);expiryTimer=setTimeout(()=>{if(offer!==o||handedOff)return;consent.checked=false;by('quote-status').textContent='Your quote has expired. Refresh to review a new quote.';quote.hidden=false;update();},Math.max(0,o.expiresAtMs-Date.now()));
  }
- async function generate(){clear();by('quote-status').textContent='Preparing your secure quote…';const selected=plan.value,d=await call({action:'quote',plan:selected});if(d.offer?.plan!==selected)throw Error('plan_mismatch');showOffer(d.offer);}
+ async function generate(){clear();reference.value='';by('quote-status').textContent='Preparing your secure quote…';const selected=plan.value,d=await call({action:'quote',plan:selected});if(d.offer?.plan!==selected)throw Error('plan_mismatch');showOffer(d.offer);}
  const quoteError=()=>{by('quote-status').textContent='Your quote could not be prepared. Please refresh the secure quote.';quote.hidden=false;status.textContent='No payment has been initiated.';};
  choices.forEach(input=>input.addEventListener('change',()=>{if(!input.checked||busy||handedOff||flowBlocked)return;plan.value=input.value;run(generate,quoteError);}));
  quote.addEventListener('click',()=>run(generate,quoteError));consent.addEventListener('change',update);
@@ -49,7 +49,7 @@
  }
  by('inspect').addEventListener('click',()=>run(()=>inspect('status')));by('cancel').addEventListener('click',()=>run(()=>inspect('cancel')));
  async function resume(ref){
-  clear();const d=await call({action:'resume',reference:ref});
+  clear();reference.value=ref;const d=await call({action:'resume',reference:ref});
   if(d.stage==='review'&&d.offer?.reference===ref){showOffer(d.offer);status.textContent='Your existing quote has been restored. Confirm the terms to continue securely.';return;}
   if(d.reference!==ref)throw Error('reference_mismatch');
   if(d.stage==='verification'){handedOff=true;reference.value=ref;by('quote-status').textContent='Existing test found. Verify or cancel before starting another test.';await autoInspect(ref);return;}
