@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/plus-trial-periodic-reconciliation.yml'
       - 'functions/_lib/plus-trial-release-sandbox-qa.mjs'
+      - 'functions/_lib/plus-trial-live-runner-auth.mjs'
+      - 'ops/plus-trial-periodic-runner.mjs'
       - 'functions/api/payfast/trial-periodic-reconciliation.js'
   schedule:
     - cron: '23 * * * *'
