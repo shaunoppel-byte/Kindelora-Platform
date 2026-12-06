@@ -38,6 +38,20 @@ async function eligible(db,user,clock){
  const conflict=await db.prepare("SELECT (EXISTS(SELECT 1 FROM plus_trial_reservations WHERE member_id=? AND brand='KIN') OR EXISTS(SELECT 1 FROM plus_customers c JOIN plus_subscriptions s ON s.customer_id=c.id WHERE c.identity_subject=? AND s.brand='KIN') OR EXISTS(SELECT 1 FROM plus_customers c JOIN plus_orders p ON p.customer_id=c.id WHERE c.identity_subject=? AND p.brand='KIN' AND p.status='pending')) AS blocked").bind(user.id,user.id,user.id).first();
  return conflict?.blocked===0;
 }
+async function verifyTrialCheckoutSchema(db){
+  const schema=await verifyLivePlusD1Schema({db,requireRecurring:true});
+  if(!schema.ready)return false;
+  // Explicit provisioning flag is not a substitute for checking the bound
+  // database. In particular do not issue a form if the parallel-order guard
+  // or atomic activation/conversion constraints are missing.
+  const required=['plus_trial_live_handoff_exact','plus_trial_prevent_parallel_immediate_order','plus_trial_live_notice_immutable','plus_trial_live_order_binding_exact','plus_trial_live_activation_commit','plus_trial_live_cancelled_requires_confirmation','plus_trial_live_first_receipt_exact','plus_trial_live_conversion_commercial_guard'];
+  const installed=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ("+required.map(()=>'?').join(',')+")").bind(...required).all();
+  return installed?.success===true&&Array.isArray(installed.results)&&required.every(n=>installed.results.some(x=>x.name===n));
+}
+export async function canOfferLiveTrial({env,user,clock=()=>Date.now()}={}){
+ if(!liveTrialCheckoutReady(env)||!ref(user?.id)||/^(trial-qa-|wellbeing-prod-qa-)/.test(user.id)||!mail(user.email_normalized))return false;
+ try{return await verifyTrialCheckoutSchema(env.DB)&&await eligible(env.DB,user,clock);}catch{return false;}
+}
 async function notice({db,env,o,user,action,explicit,proof,clock,fetchImpl}){
  const now=clock(),email=user.email_normalized,recipient=await recipientFor(email,env);
  if(explicit!==true||!int(now)||now<o.issued_ms||now>=o.expires_ms)return deny('quote_expired_or_consent_missing');
@@ -87,14 +101,7 @@ export async function executeLiveTrialCheckout({env,user,action,plan,quoteRef,re
  if(!liveTrialCheckoutReady(env)||!ref(user?.id)||/^(trial-qa-|wellbeing-prod-qa-)/.test(user.id)||!mail(user.email_normalized)||user.email_normalized!==user.email_normalized.trim().toLowerCase())return deny('trial_checkout_unavailable',503);
  const db=env.DB;
  try{
-  const schema=await verifyLivePlusD1Schema({db,requireRecurring:true});
-  if(!schema.ready)return deny('trial_schema_unavailable',503);
-  // Explicit provisioning flag is not a substitute for checking the bound
-  // database. In particular do not issue a form if the parallel-order guard
-  // or atomic activation/conversion constraints are missing.
-  const required=['plus_trial_live_handoff_exact','plus_trial_prevent_parallel_immediate_order','plus_trial_live_notice_immutable','plus_trial_live_order_binding_exact','plus_trial_live_activation_commit','plus_trial_live_cancelled_requires_confirmation','plus_trial_live_first_receipt_exact','plus_trial_live_conversion_commercial_guard'];
-  const installed=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ("+required.map(()=>'?').join(',')+")").bind(...required).all();
-  if(installed?.success!==true||!Array.isArray(installed.results)||required.some(n=>!installed.results.some(x=>x.name===n)))return deny('trial_schema_unavailable',503);
+  if(!await verifyTrialCheckoutSchema(db))return deny('trial_schema_unavailable',503);
   if(action==='resume'){
    if(!trialRef(reference))return deny('invalid_request',400);
    const o=await db.prepare("SELECT o.*,t.status AS reservation_status FROM plus_trial_live_offers o LEFT JOIN plus_trial_reservations t ON t.reference=o.trial_reference WHERE o.trial_reference=? AND o.member_id=?").bind(reference,user.id).first();
