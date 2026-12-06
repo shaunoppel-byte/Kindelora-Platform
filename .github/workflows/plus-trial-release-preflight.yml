@@ -1,0 +1,68 @@
+name: PLUS trial actual Cloudflare release preflight
+on:
+  pull_request:
+    paths:
+      - 'ops/plus_trial_release_preflight.py'
+      - 'ops/test_plus_trial_release_preflight.py'
+      - '.github/workflows/plus-trial-release-preflight.yml'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Read-only audit or provision only the reviewed isolated staging schema
+        type: choice
+        options: [audit, provision]
+        default: audit
+      confirmation:
+        description: Required only for provision; confirm backup and actual free-tier capacity
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: plus-trial-sandbox-schema
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s ops -p test_plus_trial_release_preflight.py
+  pages:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'commercial/trial-sandbox-release-preflight')
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_release_preflight.py pages
+  schema:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'commercial/trial-sandbox-release-preflight')
+    needs: tests
+    environment: payfast-d1-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      STAGING_ACCOUNT: ${{ secrets.KINDELORA_D1_STAGING_ACCOUNT_ID }}
+      STAGING_TOKEN: ${{ secrets.KINDELORA_D1_STAGING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_release_preflight.py schema
+  provision:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'provision' && inputs.confirmation == 'APPROVED_ISOLATED_TRIAL_SCHEMA_BACKUP_AND_FREE_CAPACITY_VERIFIED'
+    needs: [tests, pages, schema]
+    environment: payfast-d1-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      STAGING_ACCOUNT: ${{ secrets.KINDELORA_D1_STAGING_ACCOUNT_ID }}
+      STAGING_TOKEN: ${{ secrets.KINDELORA_D1_STAGING_API_TOKEN }}
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_release_preflight.py provision
