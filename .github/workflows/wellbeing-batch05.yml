@@ -1,0 +1,44 @@
+name: Wellbeing sleep chapter and guided source QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/qa-batch05.py'
+      - 'wellbeing/test_batch05.py'
+      - 'wellbeing/sleep-chapter-browser-qa.mjs'
+      - '.github/workflows/wellbeing-batch05.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing free QA tools
+        run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Validate source identity tests
+        run: python -m unittest discover -s wellbeing -p test_batch05.py
+      - name: Reproduce exact bedtime originals and acquire guided candidate
+        run: python wellbeing/qa-batch05.py "$RUNNER_TEMP/batch05"
+      - name: Exercise actual private player and long-recording seek and recovery
+        run: |
+          export WELLBEING_SLEEP_QA_ROOT="$RUNNER_TEMP/batch05"
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          node --experimental-default-type=module wellbeing/sleep-chapter-browser-qa.mjs
+      - name: Remove all temporary audio
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/batch05"
