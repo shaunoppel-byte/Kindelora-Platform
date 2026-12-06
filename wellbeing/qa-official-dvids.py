@@ -57,7 +57,21 @@ def feed_url(data):
     url=rows[0].get("feedUrl","")
     require(feed_identity(url),"Unexpected official feed URL")
     return url
-def choose(feed,row,*,verified_feed_url=FEED):
+def publisher_filename(words,row):
+    # Independent filename evidence comes from the actual individual episode
+    # page, never from the enclosure being evaluated.
+    names=set(re.findall(r"(?<![A-Za-z0-9_])DOD_[0-9]+\.mp3(?![A-Za-z0-9_])",words,re.I))
+    pinned=row.get("filename")
+    if pinned:
+        require(pinned in names,"Pinned filename not present on individual publisher page")
+        return pinned
+    require(len(names)==1,"Individual publisher filename missing or ambiguous")
+    return next(iter(names))
+def metadata_link_ok(url):
+    if not url: return True
+    u=urllib.parse.urlsplit(url)
+    return u.scheme in ("http","https") and u.hostname in ("www.dvidshub.net","dvidshub.net") and not u.username and not u.password and u.port in (None,80,443)
+def choose(feed,row,*,verified_feed_url=FEED,verified_filename=None):
     require(feed_identity(verified_feed_url),"Official feed identity mismatch")
     require(b"<!DOCTYPE" not in feed.upper() and b"<!ENTITY" not in feed.upper(),"Unsafe XML declaration")
     channel=ET.fromstring(feed).find("channel")
@@ -72,27 +86,42 @@ def choose(feed,row,*,verified_feed_url=FEED):
     require(expected is not None,"Invalid pinned episode identity")
     items=channel.findall("item")
     matches=[i for i in items if title_key(i.findtext("title",""))==title_key(row["title"])]
-    # Require the exact numeric DVIDS episode ID even when the title is unique.
-    matches=[i for i in matches if episode_identity(i.findtext("link",""))==expected]
-    if len(matches)!=1:
-        # Diagnostic titles are public catalogue metadata, not media URLs.
-        nearby=[{"title":i.findtext("title","")[:160],"episodeId":episode_identity(i.findtext("link",""))} for i in items if episode_identity(i.findtext("link",""))==expected or title_key(i.findtext("title",""))==title_key(row["title"])]
-        print(json.dumps({"candidate":row["candidate"],"matchingMetadata":nearby[:8]}),flush=True)
-    require(len(matches)==1,"Exact episode identity/title missing or ambiguous")
-    item=matches[0]
+    exact=[i for i in matches if episode_identity(i.findtext("link",""))==expected]
+    if exact:
+        require(len(exact)==1,"Ambiguous exact episode identity")
+        item=exact[0]
+    else:
+        # Official feeds may omit individual episode IDs. Use a unique exact
+        # title and independently verified source filename, never a conflicting
+        # numeric ID or a link outside the publisher.
+        require(verified_filename is not None and re.fullmatch(r"DOD_[0-9]+\.mp3",verified_filename,re.I),"Independent filename evidence required")
+        require(len(matches)==1,"Exact title missing or ambiguous")
+        item=matches[0]
+        link=item.findtext("link","")
+        require(metadata_link_ok(link) and episode_identity(link) is None,"Conflicting episode identity or untrusted link")
+        # A malformed individual audio link is not evidence of an omitted ID.
+        require(not urllib.parse.urlsplit(link).path.startswith("/audio/"),"Unrecognized individual audio link")
+    print(json.dumps({"candidate":row["candidate"],"episodeIdentityMethod":"numeric-id" if exact else "unique-title-and-publisher-filename"}),flush=True)
     enc=item.findall("enclosure")
     require(len(enc)==1,"Missing or ambiguous enclosure")
     url=enc[0].get("url","")
     require(trusted(url) and urllib.parse.urlsplit(url).hostname!="itunes.apple.com" and enc[0].get("type")=="audio/mpeg","Unsupported enclosure")
     filename=pathlib.PurePosixPath(urllib.parse.urlsplit(url).path).name
-    if row["filename"]: require(filename==row["filename"],"Published filename mismatch")
+    expected_filename=verified_filename or row.get("filename")
+    if expected_filename: require(filename==expected_filename,"Published filename mismatch")
     return url
 def acquire(row,feed,root,verified_feed_url):
     require(row["approved"] is False and row["commercialRightsVerified"] is False and re.fullmatch(r"[a-z0-9-]+",row["candidate"]),"Unexpected candidate state")
     page,_=fetch(row["source"],4*1024*1024)
     words=" ".join(BeautifulSoup(page,"html.parser").stripped_strings)
     require("public domain" in words.lower() and "defense health agency" in words.lower() and norm(row["title"]) in norm(words),"Individual publisher declaration unavailable")
-    url=choose(feed,row,verified_feed_url=verified_feed_url)
+    # Verify a filename on the individual page if its text exposes one. A
+    # missing filename does not relax the numeric-ID path.
+    independent_filename=None
+    try: independent_filename=publisher_filename(words,row)
+    except ValueError as exc:
+        print(json.dumps({"candidate":row["candidate"],"filenameEvidence":str(exc)}),flush=True)
+    url=choose(feed,row,verified_feed_url=verified_feed_url,verified_filename=independent_filename)
     raw,ctype=fetch(url,LIMIT)
     require(ctype.startswith("audio/") or ctype.startswith("application/octet-stream"),"Not audio")
     path=root/(row["candidate"]+".mp3")
@@ -103,7 +132,7 @@ def acquire(row,feed,root,verified_feed_url):
     require(abs(d-row["expectedDuration"])<=3,"Published duration mismatch")
     qa.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"])
     stats=qa.run(["ffmpeg","-hide_banner","-nostats","-i",str(path),"-af","silencedetect=n=-50dB:d=3,volumedetect","-f","null","-"]).stderr
-    return {"candidate":row["candidate"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":d,"fullDecodeVerified":True,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"individualPublicDomainDeclarationVerified":True,"publisherFilenameMatched":bool(row["filename"]),"exactDvidsMasterMatchVerified":False,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
+    return {"candidate":row["candidate"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":d,"fullDecodeVerified":True,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"individualPublicDomainDeclarationVerified":True,"publisherFilenameMatched":bool(independent_filename or row["filename"]),"independentPublisherFilenameVerified":bool(independent_filename),"exactDvidsMasterMatchVerified":False,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
 def main(root):
     root.mkdir(exist_ok=False)
     reg=json.loads((ROOT/"official-dvids-candidates.json").read_text())
