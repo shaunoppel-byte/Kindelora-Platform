@@ -1,6 +1,6 @@
 """Protected additive live trial schema preparation; never enables billing."""
-import json, os, re, sys, urllib.request, urllib.error
-from plus_trial_release_preflight import api, binding, state, require, Blocked, PROJECT, ROOT, NoRedirect
+import json, os, re, sys
+from plus_trial_release_preflight import api, binding, state, require, Blocked, PROJECT, ROOT
 from plus_trial_production_readonly import FILES, FLAGS, compare
 
 def query(account,token,dbid,sql):
@@ -19,7 +19,8 @@ def main():
     require(p.get("production_branch")=="main" and meta.get("branch")=="main" and meta.get("commit_hash")==os.environ.get("GITHUB_SHA") and (dep.get("latest_stage") or {}).get("status")=="success","exact reviewed main deployment required")
     env=prod.get("env_vars") or {}
     require(all(state(env,k) in ("missing","disabled") for k in FLAGS),"live trial release must remain disabled before provisioning")
-    require(api(account,token,"/d1/database/"+dbid).get("uuid")==dbid,"physical production database identity mismatch")
+    dbmeta=api(account,token,"/d1/database/"+dbid)
+    require(dbmeta.get("uuid",dbmeta.get("id"))==dbid,"physical production database identity mismatch")
     # Verify existing ledger tables without reading customer data.
     for table,columns in {
         "members":"id,disabled_at,email_verified_at,email_normalized",
