@@ -10,7 +10,7 @@ async function call(body){
  if(typeof value!=='string')throw Error('OIDC unavailable');
  // Preflight the signed token using the exact same reviewed verifier.
  // Do not print the token or any decoded claims.
- const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true});
+ const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true||body.recoveryPreflight===true});
  if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
  const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v4';
@@ -33,6 +33,12 @@ try{
  }
  if(probe.authenticated!==true)throw Error('Authentication proof unavailable');
  console.log('PASS production scheduler authentication; runner enabled='+String(probe.runnerEnabled===true));
+ if(process.env.VERIFY_STAGED_RECOVERY==='true'){
+  if(probe.runnerEnabled!==true)throw Error('Recovery runner not configured');
+  const result=await call({recoveryPreflight:true});
+  if(result.emptyQueueVerified!==true||result.runnerEnabled!==true)throw Error('Staged recovery query unavailable');
+  console.log('PASS production recovery infrastructure and real empty D1 queue query; customer checkout remains disabled');
+ }
  if(process.env.FINISH_EXISTING_SANDBOX==='true'){
   const result=await call({sandboxCleanup:true});
   if(result.sandboxOnly!==true||result.providerCancellationConfirmed!==true)throw Error('Sandbox cleanup not verified');
