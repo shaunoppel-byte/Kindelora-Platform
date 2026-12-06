@@ -1,0 +1,27 @@
+name: PLUS trial production schema preparation
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm production D1 backup and verified free capacity; schema only, no billing activation
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && inputs.confirmation == 'APPROVED_LIVE_TRIAL_SCHEMA_ONLY_BACKUP_AND_FREE_CAPACITY_VERIFIED'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      D1_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_production_prepare.py

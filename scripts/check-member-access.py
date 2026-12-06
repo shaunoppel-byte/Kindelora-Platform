@@ -21,7 +21,10 @@ assert "PBKDF2" in Path("functions/api/member/login.js").read_text()
 assert "locked_until" in Path("functions/api/member/login.js").read_text()
 assert "DELETE FROM member_sessions" in Path("functions/api/member/logout.js").read_text()
 entitlement=Path("functions/api/member/entitlement.js").read_text()
-assert "verifyPlusEntitlement" in entitlement and "verifiedIdentitySubject:user.id" in entitlement
+assert "verifyMemberPlusAccess" in entitlement and "verifiedIdentitySubject:user.id" in entitlement
+composition=Path("functions/_lib/plus-trial-member-access.mjs").read_text()
+assert "verifyPlusEntitlement" in composition and "readVerifiedLiveTrialAccess" in composition
+assert "if(paid.entitled||paid.reason!==\'not_entitled\')return paid" in composition
 assert 'verified.reason==="unavailable"' in entitlement and "status" not in entitlement
 plus=Path("functions/_lib/plus-entitlement.js").read_text()
 assert "plus_subscriptions" in plus and "s.status IN ('active','cancelled')" in plus

@@ -375,7 +375,7 @@ test('verified trial access composes with existing paid entitlement but is never
  assert.equal((await read(end)).entitled,false);
  assert.equal((await read(now,{...x.env,KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'})).entitled,false);
  assert.equal((await verifyMemberPlusAccess({env:x.env,verifiedIdentitySubject:'different_member',now:new Date(now).toISOString()})).entitled,false);
- x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=?").run(now,reference);
+ x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=? WHERE reference=?").run(now,reference);
  assert.equal((await read()).entitled,false);
  x.sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run('paid_customer',memberId);
  x.sql.prepare("INSERT INTO plus_subscriptions (id,customer_id,brand,status,current_period_end) VALUES (?,?,'KIN','active',?)").run('paid_subscription','paid_customer',new Date(end+86400000).toISOString());
