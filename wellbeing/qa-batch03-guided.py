@@ -75,7 +75,10 @@ def guided_qa(row,feed,root,verified_profile=False):
     if row["approved"] is not False or not re.fullmatch(r"[a-z0-9-]+",row["candidate"]): raise ValueError("Unexpected identity or approval")
     page,_=fetch(row["source"],4*1024*1024)
     content=" ".join(BeautifulSoup(page,"html.parser").stripped_strings)
-    if "public domain" not in content.lower() or "defense health agency" not in content.lower() or normalize(row["title"]) not in normalize(content): raise ValueError("Publisher source declaration unavailable")
+    # A series-level entry is only an acquisition lead, not individual rights evidence.
+    series_only=row.get("seriesOnly") is True
+    if series_only and row["source"]!="https://www.dvidshub.net/podcast/530/military-meditation-coach": raise ValueError("Untrusted series identity")
+    if (not series_only and "public domain" not in content.lower()) or "defense health agency" not in content.lower() or normalize(row["title"]) not in normalize(content): raise ValueError("Publisher source declaration unavailable")
     url=choose_enclosure(feed,row["title"],verified_profile)
     raw,ctype=fetch(url,LIMIT)
     if not (ctype.startswith("audio/") or ctype.startswith("application/octet-stream")): raise ValueError("Not a public audio response")
@@ -88,7 +91,7 @@ def guided_qa(row,feed,root,verified_profile=False):
     if row["expectedDuration"] is not None and abs(duration-row["expectedDuration"])>3: raise ValueError("Published duration mismatch")
     qa.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"])
     stats=qa.run(["ffmpeg","-hide_banner","-nostats","-i",str(path),"-af","silencedetect=n=-50dB:d=3,volumedetect","-f","null","-"]).stderr
-    return {"candidate":row["candidate"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":duration,"fullDecodeVerified":True,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"exactDvidsMasterMatchVerified":False,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
+    return {"candidate":row["candidate"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":duration,"fullDecodeVerified":True,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"individualPublicDomainDeclarationVerified":not series_only,"exactDvidsMasterMatchVerified":False,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
 def main():
     reg=json.loads((ROOT/"expansion-batch-03.json").read_text())
     qa=importlib.import_module("qa-nps-candidates")
