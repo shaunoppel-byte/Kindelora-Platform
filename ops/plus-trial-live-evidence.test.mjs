@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
+import {readVerifiedLiveTrialAccess} from '../functions/_lib/plus-trial-live-access.mjs';
+import {onRequestPost} from '../functions/api/payfast/trial-live-itn.js';
+const now=Date.parse('2026-12-06T10:00:00Z'),end=now+604800000,bill=Date.parse('2026-12-13T22:00:00Z'),date='2026-12-14',reference='kin_live_trial_test123',memberId='verified_test_member',merchant='12345678',token='01234567-abcd-1234-abcd-0123456789ab',pass='fixture-passphrase';
+function fixture(t){
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,disabled_at TEXT,email_verified_at TEXT);');
+ for(const path of ['plus-trial-schema.sql','plus-trial-live-provider-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
+ sql.prepare('INSERT INTO members VALUES (?,NULL,?)').run(memberId,'2026-12-01');
+ sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,'monthly',15722,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',now-2000,now-1000,date,bill);
+ const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
+ const env={DB:db,PAYFAST_SANDBOX_DB:{},PAYFAST_TRIAL_LIVE_ITN_ENABLED:'true',PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_LIVE_ITN_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:merchant,PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:pass,PAYFAST_LIVE_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_LIVE_VAULT_KEY:'ab'.repeat(32),PAYFAST_TRIAL_SANDBOX_VAULT_KEY:'cd'.repeat(32),KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'true'};
+ let providerCalls=0;
+ const raw=(fields={})=>{const body=new URLSearchParams({m_payment_id:reference,pf_payment_id:'receipt-1',payment_status:'COMPLETE',amount_gross:'0.00',merchant_id:merchant,token,billing_date:date,...fields}).toString();return body+'&signature='+createHash('md5').update(body+'&passphrase='+pass).digest('hex');};
+ const request=new Request('https://kindelora.pages.dev/api/payfast/trial-live-itn',{headers:{'cf-connecting-ip':'192.0.2.1'}});
+ const capture=(fields={},extra={})=>captureLiveTrialEvidence({env,request,raw:raw(fields),nowMs:now,fetchImpl:async(url,opt)=>{providerCalls++;assert.equal(url,'https://www.payfast.co.za/eng/query/validate');assert.equal(opt.method,'POST');assert.equal(opt.redirect,'manual');return new Response('VALID');},...extra});
+ const access=(at=now,extra={})=>readVerifiedLiveTrialAccess({db,env,verifiedMemberId:memberId,nowMs:at,...extra});
+ return {sql,env,capture,access,providerCalls:()=>providerCalls,request};
+}
+test('real live intake is off by default, denies aliases, sandbox merchant and keys',async t=>{
+ const x=fixture(t);
+ for(const change of [{PAYFAST_TRIAL_LIVE_ITN_ENABLED:'false'},{PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'false'},{DB:x.env.PAYFAST_SANDBOX_DB},{PAYFAST_LIVE_MERCHANT_ID:'10000000'},{PAYFAST_TRIAL_LIVE_VAULT_KEY:x.env.PAYFAST_TRIAL_SANDBOX_VAULT_KEY}]){
+  const env={...x.env,...change};assert.equal(liveTrialEvidenceReady(env),false);assert.equal((await x.capture({}, {env})).ok,false);
+ }
+ assert.equal(x.providerCalls(),0);assert.equal((await onRequestPost({request:x.request,env:{}})).status,503);
+});
+test('authenticated zero fee is immutable encrypted evidence, not activation or income',async t=>{
+ const x=fixture(t),r=await x.capture();assert.equal(r.ok,true);assert.equal(r.grantEntitlement,false);assert.equal(x.providerCalls(),1);
+ const e=x.sql.prepare('SELECT * FROM plus_trial_live_provider_evidence').get();
+ assert.equal(e.amount_minor,0);assert.equal(e.classification,'zero_setup_observed');assert.equal(e.sealed_mandate.length,129);assert.equal(JSON.stringify(e).includes(token),false);
+ assert.equal((await x.access()).entitled,false);assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'reserved');
+ assert.equal((await x.capture()).ok,true);assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_provider_evidence').get().n,1);
+ assert.equal((await x.capture({amount_gross:'157.22'})).reason,'conflicting_payment_reference');
+ assert.throws(()=>x.sql.exec("UPDATE plus_trial_live_provider_evidence SET classification='positive_receipt_observed'"));
+});
+test('source signature merchant and reference rejection before provider validation',async t=>{
+ const x=fixture(t);
+ assert.equal((await x.capture({merchant_id:'10000000'})).ok,false);
+ assert.equal((await x.capture({m_payment_id:'kin_trial_sandbox_test'})).ok,false);
+ assert.equal((await x.capture({}, {raw:'bad'})).ok,false);
+ assert.equal((await x.capture({}, {request:new Request('https://kindelora.pages.dev',{headers:{'cf-connecting-ip':'192.0.2.2'}})})).ok,false);
+ assert.equal(x.providerCalls(),0);
+});
+test('activation guard requires independent schedule and access expires exactly after seven full days',async t=>{
+ const x=fixture(t);await x.capture();
+ const e=x.sql.prepare('SELECT * FROM plus_trial_live_provider_evidence').get();
+ const activate=()=>x.sql.prepare("UPDATE plus_trial_reservations SET status='trialing',provider_mandate_ref=?,trial_start_ms=?,trial_end_ms=? WHERE reference=?").run(e.mandate_digest,now,end,reference);
+ assert.throws(activate);
+ const evidence=x.sql.prepare("INSERT INTO plus_trial_live_verified_activation VALUES (?,?,?,?,?,?,'payfast_live_itn_and_independent_schedule')");
+ assert.throws(()=>evidence.run(reference,e.provider_payment_ref,e.mandate_digest,now,end,now));
+ // Test-only independently verified schedule fixture, not real provider proof.
+ evidence.run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now);activate();
+ assert.equal((await x.access(now)).entitled,true);assert.equal((await x.access(end-1)).entitled,true);assert.equal((await x.access(end)).entitled,false);
+ assert.equal((await x.access(now,{env:{...x.env,KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'}})).entitled,false);
+ x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=? WHERE reference=?").run(now+100,reference);
+ assert.equal((await x.access(now+100)).entitled,false);
+});
+test('late setup, early receipt and conflicting mandates retained but never allow activation',async t=>{
+ const x=fixture(t);
+ assert.equal((await x.capture({}, {nowMs:bill-1000})).ok,true);
+ assert.equal((await x.capture({pf_payment_id:'early-positive',amount_gross:'157.22'})).ok,true);
+ assert.equal((await x.capture({pf_payment_id:'another-mandate',token:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'})).ok,true);
+ const rows=x.sql.prepare('SELECT classification FROM plus_trial_live_provider_evidence ORDER BY provider_payment_ref').all();
+ assert.deepEqual(rows.map(x=>x.classification),['zero_setup_observed','early_receipt_observed','late_or_ineligible_setup']);
+ const e=x.sql.prepare("SELECT * FROM plus_trial_live_provider_evidence WHERE classification='zero_setup_observed'").get();
+ assert.throws(()=>x.sql.prepare("INSERT INTO plus_trial_live_verified_activation VALUES (?,?,?,?,?,?,'payfast_live_itn_and_independent_schedule')").run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now));
+ assert.equal((await x.access()).entitled,false);
+});
