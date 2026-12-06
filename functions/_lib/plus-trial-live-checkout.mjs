@@ -14,6 +14,7 @@ const digest=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',en
 const int=n=>Number.isSafeInteger(n)&&n>=0,ref=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(s);
 const trialRef=s=>typeof s==='string'&&/^kin_live_trial_[a-f0-9]{48}$/.test(s);
 const mail=s=>typeof s==='string'&&s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const sender=s=>typeof s==='string'&&s.length<=320&&!/[\r\n]/.test(s)&&(mail(s)||/^[^<>]+ <[^<>]+>$/.test(s)&&mail(s.slice(s.lastIndexOf('<')+1,-1)));
 const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
 const deny=(reason,status=409)=>({ok:false,reason,status,environment:'live',grantEntitlement:false});
 const ok=data=>({ok:true,environment:'live',grantEntitlement:false,...data});
@@ -22,7 +23,7 @@ const publicOffer=o=>({quoteRef:o.quote_ref,reference:o.trial_reference,plan:o.p
 const dailyLimit=env=>Number(env.PAYFAST_TRIAL_LIVE_NOTICE_DAILY_LIMIT);
 export function liveTrialCheckoutReady(env){
  return liveTrialReconciliationReady(env)&&typeof env.DB.batch==='function'&&
- ['KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED','KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED','PAYFAST_TRIAL_LIVE_CONVERSION_ENABLED','PAYFAST_TRIAL_LIVE_PAYMENT_HISTORY_ENABLED','PAYFAST_TRIAL_LIVE_NATIVE_D1_VERIFIED','PAYFAST_TRIAL_LIVE_PROVIDER_E2E_VERIFIED','PAYFAST_TRIAL_LIVE_RENEWAL_ROUTING_VERIFIED','PAYFAST_TRIAL_LIVE_PRICE_APPROVED','PAYFAST_TRIAL_LIVE_FREE_CAPACITY_VERIFIED','PAYFAST_TRIAL_LIVE_PERIODIC_RECONCILIATION_VERIFIED','PAYFAST_TRIAL_LIVE_CUSTOMER_MANAGEMENT_VERIFIED','PAYFAST_TRIAL_LIVE_IMMEDIATE_CHECKOUT_GUARD_VERIFIED'].every(k=>env[k]==='true')&&env.PAYFAST_TRIAL_LIVE_HISTORY_TIMEZONE_VERIFIED==='Africa/Johannesburg'&&env.MEMBER_AUTH_ENABLED==='true'&&typeof env.MEMBER_AUTH_PEPPER==='string'&&env.MEMBER_AUTH_PEPPER.length>=32&&/^\d{8}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||'')&&typeof env.PAYFAST_LIVE_MERCHANT_KEY==='string'&&env.PAYFAST_LIVE_MERCHANT_KEY.length>=8&&typeof env.RESEND_API_KEY==='string'&&env.RESEND_API_KEY.startsWith('re_')&&mail(env.REGISTRATION_FROM_EMAIL)&&int(dailyLimit(env))&&dailyLimit(env)>0&&dailyLimit(env)<=50;
+ ['KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED','KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED','PAYFAST_TRIAL_LIVE_CONVERSION_ENABLED','PAYFAST_TRIAL_LIVE_PAYMENT_HISTORY_ENABLED','PAYFAST_TRIAL_LIVE_NATIVE_D1_VERIFIED','PAYFAST_TRIAL_LIVE_PROVIDER_E2E_VERIFIED','PAYFAST_TRIAL_LIVE_RENEWAL_ROUTING_VERIFIED','PAYFAST_TRIAL_LIVE_PRICE_APPROVED','PAYFAST_TRIAL_LIVE_FREE_CAPACITY_VERIFIED','PAYFAST_TRIAL_LIVE_PERIODIC_RECONCILIATION_VERIFIED','PAYFAST_TRIAL_LIVE_CUSTOMER_MANAGEMENT_VERIFIED','PAYFAST_TRIAL_LIVE_IMMEDIATE_CHECKOUT_GUARD_VERIFIED'].every(k=>env[k]==='true')&&env.PAYFAST_TRIAL_LIVE_HISTORY_TIMEZONE_VERIFIED==='Africa/Johannesburg'&&env.MEMBER_AUTH_ENABLED==='true'&&typeof env.MEMBER_AUTH_PEPPER==='string'&&env.MEMBER_AUTH_PEPPER.length>=32&&/^\d{8}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||'')&&typeof env.PAYFAST_LIVE_MERCHANT_KEY==='string'&&env.PAYFAST_LIVE_MERCHANT_KEY.length>=8&&typeof env.RESEND_API_KEY==='string'&&env.RESEND_API_KEY.startsWith('re_')&&sender(env.REGISTRATION_FROM_EMAIL)&&int(dailyLimit(env))&&dailyLimit(env)>0&&dailyLimit(env)<=50;
 }
 const recipientFor=(email,env)=>digest('KIN-live-notice-v1:'+email+':'+env.MEMBER_AUTH_PEPPER);
 const proofPayload=(o,recipient)=>enc.encode(JSON.stringify(['KIN-live-email-receipt-v1',o.member_id,recipient,o.quote_ref,o.trial_reference,o.plan,o.usd_minor,o.zar_minor,o.billing_date,o.expires_ms,o.terms_version]));
@@ -88,11 +89,17 @@ export async function executeLiveTrialCheckout({env,user,action,plan,quoteRef,re
  try{
   const schema=await verifyLivePlusD1Schema({db,requireRecurring:true});
   if(!schema.ready)return deny('trial_schema_unavailable',503);
+  // Explicit provisioning flag is not a substitute for checking the bound
+  // database. In particular do not issue a form if the parallel-order guard
+  // or atomic activation/conversion constraints are missing.
+  const required=['plus_trial_live_handoff_exact','plus_trial_prevent_parallel_immediate_order','plus_trial_live_notice_immutable','plus_trial_live_order_binding_exact','plus_trial_live_activation_commit','plus_trial_live_cancelled_requires_confirmation','plus_trial_live_first_receipt_exact','plus_trial_live_conversion_commercial_guard'];
+  const installed=await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name IN ("+required.map(()=>'?').join(',')+")").bind(...required).all();
+  if(installed?.success!==true||!Array.isArray(installed.results)||required.some(n=>!installed.results.some(x=>x.name===n)))return deny('trial_schema_unavailable',503);
   if(action==='resume'){
    if(!trialRef(reference))return deny('invalid_request',400);
    const o=await db.prepare("SELECT o.*,t.status AS reservation_status FROM plus_trial_live_offers o LEFT JOIN plus_trial_reservations t ON t.reference=o.trial_reference WHERE o.trial_reference=? AND o.member_id=?").bind(reference,user.id).first();
    if(!o)return deny('trial_not_found',404);
-   if(o.reservation_status)return ok({stage:'management',reference,status:o.reservation_status});
+   if(o.reservation_status)return ok({stage:'management',reference,reservationStatus:o.reservation_status});
    if(clock()>=o.expires_ms)return ok({stage:'expired',reference});
    return ok({stage:'review',offer:publicOffer(o)});
   }
@@ -123,7 +130,7 @@ export async function executeLiveTrialCheckout({env,user,action,plan,quoteRef,re
   // Never recreate or reissue a form after an ambiguous response.
   try{
    const stored=await db.batch([
-    db.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,?,'ZAR',?,?,?,?,?,?)").bind(user.id,o.trial_reference,o.quote_ref,o.plan,o.zar_minor,o.terms_version,n.accepted_ms,n.delivered_ms,o.billing_date,o.earliest_charge_ms),
+    db.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) SELECT ?,?,?,?,'ZAR',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND email_normalized=? AND disabled_at IS NULL AND email_verified_at IS NOT NULL)").bind(user.id,o.trial_reference,o.quote_ref,o.plan,o.zar_minor,o.terms_version,n.accepted_ms,n.delivered_ms,o.billing_date,o.earliest_charge_ms,user.id,user.email_normalized),
     db.prepare("INSERT INTO plus_trial_live_order_bindings (trial_reference,customer_id,plan_id,display_usd_minor,settlement_zar_minor,fx_source,fx_rate_reference,quoted_at,expires_at,accepted_at) VALUES (?,?,?,?,?,'server_verified',?,?,?,?)").bind(o.trial_reference,mapping.customerId,o.plan,o.usd_minor,o.zar_minor,o.quote_ref,iso(o.issued_ms),iso(o.expires_ms),iso(n.accepted_ms)),
     db.prepare("INSERT INTO plus_trial_live_handoffs (trial_reference,issued_ms) VALUES (?,?)").bind(o.trial_reference,issued)
    ]);
