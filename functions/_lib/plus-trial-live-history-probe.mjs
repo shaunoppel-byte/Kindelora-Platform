@@ -1,9 +1,29 @@
 // Pre-release read-only capability probe. No customer references, charge, cancellation,
-// persistence or automatic attestation. One bounded current-day history request.
+// persistence or automatic attestation. One bounded history request and optional signed ping.
 import {md5} from './payfast-md5.js';
 import {parsePayfastHistory} from './plus-trial-live-first-receipt.mjs';
 const encode=s=>encodeURIComponent(s).replace(/%20/g,'+').replace(/[!'()*~]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
 const deny=state=>({ok:false,state});
+
+// Only on history HTTP 403: distinguish a rejected signed ping from a
+// successful ping. Neither result proves merchant permissions or IP settings.
+async function isolate403({env,clock,fetchImpl}){
+ try{
+  const at=clock();if(!Number.isSafeInteger(at)||at<0)return deny('history_403_ping_unverified');
+  const h={'merchant-id':env.PAYFAST_LIVE_MERCHANT_ID,version:'v1',timestamp:new Date(at).toISOString().slice(0,19)+'+00:00'};
+  const v={...h,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
+  h.signature=md5(Object.keys(v).sort().map(k=>k+'='+encode(v[k])).join('&'));
+  const r=await fetchImpl('https://api.payfast.co.za/ping',{method:'GET',headers:{...h,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
+  if(r.status===401||r.status===403)return deny('history_403_ping_denied');
+  if(!r.ok||r.status!==200)return deny('history_403_ping_unverified');
+  const reader=r.body?.getReader();if(!reader)return deny('history_403_ping_unverified');
+  let n=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>256){await reader.cancel();return deny('history_403_ping_unverified');}chunks.push(value);}
+  const bytes=new Uint8Array(n);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.byteLength;}
+  const body=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim();
+  return deny(body==='Payfast API'||body==='"Payfast API"'?'history_403_ping_ok':'history_403_ping_unverified');
+ }catch{return deny('history_403_ping_unverified');}
+}
+
 export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch}={}){
  if(env?.KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED==='true'||env?.KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED==='true')return deny('customer_release_enabled');
  if(env?.PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED!=='true'||env?.PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED!=='true'||!/^\d{8}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||'')||env.PAYFAST_LIVE_MERCHANT_ID===env.PAYFAST_SANDBOX_MERCHANT_ID||typeof env.PAYFAST_LIVE_PASSPHRASE!=='string'||!env.PAYFAST_LIVE_PASSPHRASE.trim())return deny('history_probe_unavailable');
@@ -15,6 +35,7 @@ export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch
   const values={...headers,...query,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
   headers.signature=md5(Object.keys(values).sort().map(k=>k+'='+encode(values[k])).join('&'));
   const r=await fetchImpl('https://api.payfast.co.za/transactions/history?'+new URLSearchParams(query),{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
+  if(r.status===403)return isolate403({env,clock,fetchImpl});
   if(r.status!==200||!r.ok)return deny([400,401,403,404,429,500,502,503,504].includes(r.status)?'history_provider_http_'+r.status:'history_provider_unavailable');
   const reader=r.body?.getReader();if(!reader)return deny('history_contract_unverified');
   let n=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>32768){await reader.cancel();return deny('history_contract_unverified');}chunks.push(value);}
