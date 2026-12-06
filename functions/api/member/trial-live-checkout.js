@@ -1,13 +1,13 @@
 // Separate live trial endpoint. Immediate paid checkout is unchanged.
 import {reply,ready,member,originOK} from './_auth.js';
-import {liveTrialCheckoutReady,executeLiveTrialCheckout} from '../../_lib/plus-trial-live-checkout.mjs';
+import {liveTrialCheckoutReady,executeLiveTrialCheckout,canOfferLiveTrial} from '../../_lib/plus-trial-live-checkout.mjs';
 const origin='https://kindelora.pages.dev';
 const fail=(status,reason)=>reply({ok:false,reason,environment:'live',grantEntitlement:false},status);
 export async function onRequestGet({request,env}={}){
  try{
   if(!request||!ready(env)||new URL(request.url).origin!==origin||!liveTrialCheckoutReady(env))return reply({ok:true,trialAvailable:false,immediateOptionUnchanged:true});
   const u=await member(request,env);
-  return reply({ok:true,trialAvailable:!!u,immediateOptionUnchanged:true});
+  return reply({ok:true,trialAvailable:await canOfferLiveTrial({env,user:u}),immediateOptionUnchanged:true});
  }catch{return reply({ok:true,trialAvailable:false,immediateOptionUnchanged:true});}
 }
 export async function onRequestPost({request,env}={}){
