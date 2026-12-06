@@ -1,5 +1,5 @@
 // Called only by reviewed main workflow. No secrets or customer references logged.
-import {verifyReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
+import {inspectReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
 const endpoint='https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',aud='kin-trial-reconciliation-v1';
 async function call(body){
  const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -10,7 +10,8 @@ async function call(body){
  if(typeof value!=='string')throw Error('OIDC unavailable');
  // Preflight the signed token using the exact same reviewed verifier.
  // Do not print the token or any decoded claims.
- if(!await verifyReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true}))throw Error('OIDC local identity verification failed');
+ const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true});
+ if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
  if(!r.ok)throw Error('Recovery endpoint HTTP '+r.status);
  const d=await r.json();if(d.ok!==true)throw Error('Recovery endpoint unavailable');return d;
@@ -41,4 +42,4 @@ try{
   // Do not silently claim queue drainage or imply sufficient capacity.
   throw Error('Recovery cycle limit reached; operator review required');
  }
-}catch(e){console.error('BLOCKED: '+(e.message.startsWith('Recovery endpoint HTTP ')||e.message==='OIDC local identity verification failed'?e.message:'scheduler verification/recovery incomplete'));process.exitCode=1;}
+}catch(e){console.error('BLOCKED: '+(e.message.startsWith('Recovery endpoint HTTP ')||/^OIDC local identity verification failed: [a-z_]+$/.test(e.message)?e.message:'scheduler verification/recovery incomplete'));process.exitCode=1;}
