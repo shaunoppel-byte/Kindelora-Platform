@@ -1,0 +1,98 @@
+{
+  "workflowRun": 47630659163,
+  "baseline": {
+    "count": 12,
+    "sha256": "4cc89e3bd9d02170e3169db2d97805e114a2c48f47bbed1aab06620f1002e1f5",
+    "releaseRun": 47628028489
+  },
+  "recordings": [
+    {
+      "candidate": "managing-anxious-thoughts",
+      "category": "reset",
+      "title": "Managing Anxious Thoughts",
+      "creator": "Defense Health Agency",
+      "sourceSha256": "d76950c1c99d532d3b2d403c40b36dd3b259162988e3cb4c56ec69070d643343",
+      "sourceBytes": 20254046,
+      "duration": 843.566417,
+      "silenceEvents": 1,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    },
+    {
+      "candidate": "quick-body-scan",
+      "category": "reset",
+      "title": "A Quick Body Scan",
+      "creator": "Defense Health Agency",
+      "sourceSha256": "a297bed0f72fba065539b3d7e86c4ba42b8910fed4b3816050be02e272934bce",
+      "sourceBytes": 3949876,
+      "duration": 164.226,
+      "silenceEvents": 0,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    },
+    {
+      "candidate": "guided-mindfulness",
+      "category": "meditate",
+      "title": "Guided Mindfulness Meditation",
+      "creator": "Defense Health Agency",
+      "sourceSha256": "ad3b8990211eeea985ea33ec9ef58fa3030337fef21de8ba126e6482e6f5b506",
+      "sourceBytes": 16812924,
+      "duration": 700.186333,
+      "silenceEvents": 0,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    },
+    {
+      "candidate": "six-minutes-meditation",
+      "category": "daily-calm",
+      "title": "Six Minutes of Meditation",
+      "creator": "Defense Health Agency",
+      "sourceSha256": "a8e99884137c0038be50fb254d4e1e19f3d364bd828d944649a3132707a1612f",
+      "sourceBytes": 10153536,
+      "duration": 422.711833,
+      "silenceEvents": 1,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    },
+    {
+      "candidate": "morning-gratitude",
+      "category": "daily-calm",
+      "title": "Morning Gratitude",
+      "creator": "Defense Health Agency",
+      "sourceSha256": "392b8a7b0d9b4e83fb1b08968d657237a45d3973b2b087fd5c66546e79ef4740",
+      "sourceBytes": 4949598,
+      "duration": 205.881083,
+      "silenceEvents": 2,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    },
+    {
+      "candidate": "metta",
+      "category": "meditate",
+      "title": "Lovingkindness (Metta) Meditation",
+      "creator": "Steve Diamond",
+      "sourceSha256": "4306ee5475f5d57e35dbb81859842ce775480146d8c195ecda140c62f73213c7",
+      "sourceBytes": 6810492,
+      "duration": 340.488,
+      "silenceEvents": 3,
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "browserPlaybackVerified": false
+    }
+  ],
+  "held": [
+    "guided-breathing",
+    "muscle-relaxation"
+  ]
+}
