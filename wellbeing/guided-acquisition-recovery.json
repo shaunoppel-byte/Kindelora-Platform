@@ -1,0 +1,33 @@
+{
+  "baseline": {
+    "count": 12,
+    "sha256": "4cc89e3bd9d02170e3169db2d97805e114a2c48f47bbed1aab06620f1002e1f5",
+    "releaseRun": 47628028489
+  },
+  "feed": "https://feeds.soundcloud.com/users/soundcloud:users:340020548/sounds.rss",
+  "publisherProfile": "https://soundcloud.com/militarymeditationcoach",
+  "sourceDirectory": "https://www.podengine.ai/podcasts/military-meditation-coach-podcast",
+  "officialSeries": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+  "additional": [
+    {
+      "candidate": "morning-gratitude",
+      "category": "daily-calm",
+      "title": "Morning Gratitude",
+      "source": "https://www.dvidshub.net/podcast/530/military-meditation-coach",
+      "publisher": "Defense Health Agency",
+      "expectedDuration": null,
+      "rightsEvidence": "https://www.dvidshub.net/about/copyright",
+      "seriesOnly": true,
+      "approved": false
+    }
+  ],
+  "durationPins": {
+    "guided-breathing": 1226,
+    "managing-anxious-thoughts": 844,
+    "quick-body-scan": 164,
+    "guided-mindfulness": 700,
+    "muscle-relaxation": 766,
+    "six-minutes-meditation": 423
+  },
+  "sourceEvidence": "Individual DVIDS pages publish the exact titles and listed durations. Public feed editions are not presumed byte-identical to DVIDS original masters."
+}
