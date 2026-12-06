@@ -22,6 +22,17 @@ export async function executeHostedSandboxTrial({env,ownerId,ownerEmail,action,p
  const db=env.PAYFAST_SANDBOX_DB;
  try{
   const owner=await ownerKey(ownerId,env);
+  if(action==='resume'){
+   if(!ref(reference))return deny('invalid_request',400);
+   const r=await db.prepare("SELECT o.*,r.reference AS reserved_reference FROM kin_sandbox_trial_offers o LEFT JOIN kin_sandbox_trial_reservations r ON r.reference=o.trial_reference WHERE o.trial_reference=? AND o.owner_subject=?").bind(reference,owner).first();
+   if(!r)return deny('reservation_not_found',404);
+   // A notice link is not a payment return. Resume only the owner's
+   // unexpired, unreserved quote. Never regenerate a signed handoff.
+   if(r.reserved_reference===reference)return {ok:true,environment:'sandbox',stage:'verification',reference,grantEntitlement:false};
+   const o=sandboxTrialOffer({quote:quoteFrom(r),memberRef:r.member_ref,reference:r.trial_reference,nowMs});
+   if(!o.ok)return {ok:true,environment:'sandbox',stage:'expired',reference,grantEntitlement:false};
+   return {ok:true,environment:'sandbox',stage:'review',offer:publicOffer(o),grantEntitlement:false};
+  }
   if(action==='quote'){
    if(!['monthly','annual'].includes(plan))return deny('invalid_plan',400);
    const id=random(),quoteId='trialfx_'+id,trialId='kin_trial_'+id,memberId='trial-qa-'+id;
