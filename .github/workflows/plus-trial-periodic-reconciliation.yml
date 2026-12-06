@@ -8,6 +8,8 @@ on:
       - 'functions/_lib/plus-trial-release-sandbox-qa.mjs'
       - 'functions/_lib/plus-trial-live-runner-auth.mjs'
       - 'ops/plus-trial-periodic-runner.mjs'
+      - 'ops/plus_trial_recovery_stage.py'
+      - 'functions/_lib/plus-trial-live-periodic.mjs'
       - 'functions/api/payfast/trial-periodic-reconciliation.js'
   schedule:
     - cron: '23 * * * *'
@@ -18,13 +20,29 @@ concurrency:
   group: kin-live-trial-periodic
   cancel-in-progress: false
 jobs:
+  stage-recovery:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      D1_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/plus_trial_recovery_stage.py
   reconcile:
-    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true')
+    needs: stage-recovery
+    if: always() && !cancelled() && (needs.stage-recovery.result == 'success' || needs.stage-recovery.result == 'skipped') && github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     env:
       RUN_RECOVERY: ${{ github.event_name != 'push' && vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true' }}
-      FINISH_EXISTING_SANDBOX: ${{ github.event_name == 'push' }}
+      FINISH_EXISTING_SANDBOX: 'false'
+      VERIFY_STAGED_RECOVERY: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - run: node ops/plus-trial-periodic-runner.mjs
