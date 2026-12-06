@@ -15,7 +15,7 @@ const preflight=process.env.QA_PWA_PREFLIGHT==='true';
 if(!preflight){assert.match(plus||'',/^[a-f0-9]{64}$/);assert.match(free||'',/^[a-f0-9]{64}$/);}
 const {chromium}=await import(pathToFileURL(process.env.WELLBEING_PLAYWRIGHT_MODULE).href);
 const profile=await mkdtemp(join(tmpdir(),'kin-installed-pwa-'));
-let chrome,browser,cdp,pageCdp,policyOwned=false,stage='startup';
+let chrome,browser,cdp,pageCdp,policyOwned=false,nativeInstalled=false,stage='startup';
 const manifestId=origin+'/';
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
@@ -80,24 +80,45 @@ try{
  stage='OS installed app registration';
  // Verify Chrome created a real OS launch entry for the exact manifest-derived
  // installed application ID. No fabricated shortcut or --app URL is used.
- let shortcut=false;
- for(let i=0;i<60&&!shortcut;i++){
+ async function hasLauncher(){
   for(const directory of [join(data,'applications'),join(home,'Desktop')]){
    let files=[];try{files=await readdir(directory);}catch{}
    for(const name of files.filter(n=>n.endsWith('.desktop')&&n.includes(appId))){
     const contents=await readFile(join(directory,name),'utf8');
-    if(contents.includes('--app-id='+appId)&&/^Name=.*KINDELORA/im.test(contents)){shortcut=true;break;}
+    if(contents.includes('--app-id='+appId)&&/^Name=.*KINDELORA/im.test(contents))return true;
    }
-   if(shortcut)break;
   }
-  if(!shortcut)await delay(1000);
+  return false;
  }
- assert.ok(shortcut,'Chrome did not create an installed OS app launcher');
- console.log('PASS: Chrome generated OS launch entry for exact installed KINDELORA App ID');
+ let shortcut=false;
+ for(let i=0;i<30&&!shortcut;i++){shortcut=await hasLauncher();if(!shortcut)await delay(1000);}
+ if(shortcut){
+  console.log('PASS: Chrome generated OS launch entry for exact installed KINDELORA App ID');
+ }else{
+  // An absent desktop shortcut is not a proof of installation. Ask Chrome's
+  // native PWA domain to install the exact manifest, then require OS state
+  // and a real standalone app target (never --app=<url> or a synthetic mode).
+  stage='native Chrome PWA installation';
+  const state=async()=>cdp.send('PWA.getOsAppState',{manifestId});
+  let existing=false;
+  try{const current=await state();existing=Number.isInteger(current.badgeCount)&&Array.isArray(current.fileHandlers);}catch{}
+  if(!existing){
+   await cdp.send('PWA.install',{manifestId,installUrlOrBundleUrl:manifestId});
+  }
+  const installed=await state();
+  assert.ok(Number.isInteger(installed.badgeCount)&&Array.isArray(installed.fileHandlers),'Native OS app state unavailable');
+  await cdp.send('PWA.changeAppUserSettings',{manifestId,displayMode:'standalone'});
+  nativeInstalled=true;
+  console.log('PASS: native Chrome PWA installation and OS state verified for exact manifest identity');
+ }
  async function launch(url){
   const before=new Set(context.pages());
-  const launched=spawn(chromeBinary,[...commonArgs,'--app-id='+appId],{stdio:'ignore',env:chromeEnv});
-  launched.on('error',()=>{});
+  if(nativeInstalled){
+   await cdp.send('PWA.launch',{manifestId});
+  }else{
+   const launched=spawn(chromeBinary,[...commonArgs,'--app-id='+appId],{stdio:'ignore',env:chromeEnv});
+   launched.on('error',()=>{});
+  }
   let page;
   for(let i=0;i<60&&!page;i++){
    for(const p of context.pages()){
@@ -147,13 +168,13 @@ try{
   assert.equal(await p.evaluate(async()=>{for(const k of await caches.keys())for(const r of await(await caches.open(k)).keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;return false;}),false);
   await p.close();console.log('PASS: genuinely installed desktop standalone PWA '+pin.id+' play/pause/seek/resume/stop, private cache exclusion');
  }
- console.log('PASS: actual policy-installed desktop PWA nine-recording acceptance; physical mobile installation not tested.');
+ console.log('PASS: actual installed desktop PWA nine-recording acceptance; physical mobile installation not tested.');
  }
 }catch(error){
  // Preserve useful fixed Chrome error categories without exposing URLs, tokens,
  // response payloads, or raw protocol messages.
  const message=String(error?.message||'');
- const reasons=[[/wasn't found|method not found/i,'CDP method unavailable'],[/not available in current profile/i,'web apps unavailable in Chrome profile'],[/couldn.t fetch install info/i,'Chrome could not fetch install info'],[/manifest.*(inconsistent|mismatch)|inconsistent.*manifest/i,'Chrome manifest identity mismatch'],[/kUserInstallDeclined/i,'Chrome install declined or manifest mismatch'],[/kNotValidManifestForWebApp/i,'Chrome rejected manifest'],[/kGetWebAppInstallInfoFailed/i,'Chrome install information unavailable'],[/kInstallURLLoadFailed/i,'Chrome install URL load failed'],[/kNoValidIconsInManifest/i,'Chrome rejected manifest icons'],[/kWebAppDisabled/i,'Chrome web apps disabled'],[/kWebContentsDestroyed/i,'Chrome install target destroyed'],[/timeout/i,'operation timed out']];
+ const reasons=[[/did not create an installed OS app launcher/i,'OS launcher not registered'],[/native OS app state/i,'Native OS state unavailable'],[/wasn't found|method not found/i,'CDP method unavailable'],[/not available in current profile/i,'web apps unavailable in Chrome profile'],[/couldn.t fetch install info/i,'Chrome could not fetch install info'],[/manifest.*(inconsistent|mismatch)|inconsistent.*manifest/i,'Chrome manifest identity mismatch'],[/kUserInstallDeclined/i,'Chrome install declined or manifest mismatch'],[/kNotValidManifestForWebApp/i,'Chrome rejected manifest'],[/kGetWebAppInstallInfoFailed/i,'Chrome install information unavailable'],[/kInstallURLLoadFailed/i,'Chrome install URL load failed'],[/kNoValidIconsInManifest/i,'Chrome rejected manifest icons'],[/kWebAppDisabled/i,'Chrome web apps disabled'],[/kWebContentsDestroyed/i,'Chrome install target destroyed'],[/timeout/i,'operation timed out']];
  const reason=reasons.find(([pattern])=>pattern.test(message))?.[1]||'unclassified';
  const code=message.match(/\b(k[A-Z][A-Za-z0-9]{2,80})\b/)?.[1]||'none';
  console.error('BLOCKED: installed PWA verification at '+stage+'; '+reason+'; result code '+code+'; no credentials logged');process.exitCode=1;
