@@ -62,7 +62,8 @@ def main():
     before=p["deployment_configs"];prod=before["production"];preview=before.get("preview",{});original=p["canonical_deployment"]
     db=binding(prod,"DB")
     require(bool(re.fullmatch(UUID,db or "")) and db!=binding(prod,"PAYFAST_SANDBOX_DB") and db!=binding(preview,"DB"),"production D1 isolation unavailable")
-    require(api(account,d1,"/d1/database/"+db).get("uuid")==db,"physical D1 identity mismatch")
+    meta=api(account,d1,"/d1/database/"+db)
+    require(meta.get("uuid",meta.get("id"))==db,"physical D1 identity mismatch")
     schema=compare(query(account,d1,db,"SELECT type,name,sql FROM sqlite_schema WHERE name LIKE 'plus_trial_%'")[0]["results"])
     require(not schema["missing"] and not schema["mismatched"],"trial schema mismatch")
     evidence=sandbox_evidence(account,d1,prod,preview)
