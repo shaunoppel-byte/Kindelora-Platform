@@ -13,7 +13,15 @@ async function call(body){
  const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true});
  if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
- if(!r.ok)throw Error('Recovery endpoint HTTP '+r.status);
+ const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v4';
+ if(!r.ok){
+  let category='unknown';
+  if(revision){
+   try{const d=await r.json();if(['token_format','token_header','issuer','audience','repository_identity','workflow_ref','branch','event','subject','runner_or_visibility','token_time','key_fetch','key_fetch_exception','key_body','key_size','key_set','key_match','key_import','signature','signature_exception','verification_exception','sandbox_unavailable','exact_test_unavailable','provider_lookup_unavailable','schedule_unverified','cancellation_unconfirmed','cancellation_not_persisted','sandbox_qa_unavailable'].includes(d.reason||d.state))category=d.reason||d.state;}catch{}
+  }
+  throw Error('Recovery endpoint HTTP '+r.status+'; revision='+ (revision?'current':'unconfirmed')+'; category='+category);
+ }
+ if(!revision)throw Error('Recovery endpoint revision unconfirmed');
  const d=await r.json();if(d.ok!==true)throw Error('Recovery endpoint unavailable');return d;
 }
 try{
