@@ -397,3 +397,15 @@ test('converted trial-origin renewal callback remains gated and cannot be miscla
  assert.equal(response.status,503);assert.equal((await response.json()).reason,'trial_renewal_unavailable');
  assert.equal(f.x.sql.prepare('SELECT count(*) n FROM plus_payment_events').get().n,1);
 });
+
+test('final parallel-order guard permits normal paid checkout for unrelated or nontrial members',t=>{
+ const x=fixture(t),sql=x.sql;
+ sql.exec(readFileSync(new URL('./plus-trial-live-checkout-schema.sql',import.meta.url),'utf8'));
+ sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run('trial_customer',memberId);
+ sql.prepare('INSERT INTO members VALUES (?,NULL,?,?)').run('unrelated_member','2026-12-01','unrelated@example.invalid');
+ sql.prepare('INSERT INTO plus_customers VALUES (?,?)').run('ordinary_customer','unrelated_member');
+ const order=sql.prepare("INSERT INTO plus_orders (id,customer_id,brand,amount_minor,currency,status) VALUES (?,?,'KIN',15722,'ZAR','pending')");
+ assert.throws(()=>order.run('parallel_trial_order','trial_customer'),/resolve existing trial/);
+ assert.equal(order.run('ordinary_paid_order','ordinary_customer').changes,1);
+ assert.equal(sql.prepare('SELECT count(*) n FROM plus_orders').get().n,1);
+});
