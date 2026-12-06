@@ -92,3 +92,21 @@ test('provider acceptance without delivery never permits handover; delivery evid
  assert.equal((await x.call({action:'start',...args})).ok,true);
  const r=x.sql.prepare('SELECT * FROM kin_sandbox_trial_notices').get();assert.ok(!JSON.stringify(r).includes('owner@example.invalid'));assert.equal(r.delivered_ms,now);
 });
+
+test('agreement link resumes only the exact owner offer; expired and reserved references do not issue another handover',async t=>{
+ const x=fixture(t),{offer:o}=await x.call({action:'quote',plan:'monthly'}),args={quoteRef:o.quoteRef,explicit:true,termsVersion:o.termsVersion};
+ assert.equal((await x.call({action:'resume',reference:o.reference})).stage,'review');
+ assert.deepEqual((await x.call({action:'resume',reference:o.reference})).offer,o);
+ assert.equal((await x.call({action:'resume',reference:'another_test_reference'})).ok,false);
+ assert.equal((await x.call({action:'resume',reference:o.reference,ownerId:'another_owner'})).ok,false);
+ assert.equal((await x.call({action:'resume',reference:o.reference,nowMs:o.expiresAtMs})).stage,'expired');
+ assert.equal((await x.call({action:'notice',...args})).noticeAccepted,true);
+ assert.equal((await x.call({action:'resume',reference:o.reference})).stage,'review');
+ assert.equal(x.mailCalls(),1);
+ assert.equal((await x.call({action:'verify-notice',...args})).noticeDelivered,true);
+ assert.equal((await x.call({action:'start',...args})).ok,true);
+ const recovered=await x.call({action:'resume',reference:o.reference});
+ assert.equal(recovered.stage,'verification');assert.equal(recovered.reference,o.reference);assert.equal(recovered.redirect,undefined);assert.equal(recovered.offer,undefined);
+ assert.equal((await x.call({action:'start',...args})).ok,false);
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM kin_sandbox_trial_hosted_handoffs').get().n,1);
+});
