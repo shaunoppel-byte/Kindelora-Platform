@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'functions/_lib/plus-trial-live-*.mjs'
+      - 'functions/_lib/plus-trial-release-sandbox-qa.mjs'
+      - 'ops/plus-trial-hosted-sandbox.test.mjs'
       - 'functions/_lib/plus-trial-member-access.mjs'
       - 'functions/api/member/entitlement.js'
       - 'functions/api/plus/entitlement.js'
