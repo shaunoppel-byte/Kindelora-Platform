@@ -15,3 +15,7 @@ html.kc-plus-visible{scroll-padding-top:var(--kc-plus-height,44px)}
 @media(forced-colors:active){.kc-plus-identity{border:1px solid CanvasText}.kc-plus-identity .kc-plus-crown{stroke:currentColor}.kc-plus-identity .kc-plus-dot{background:CanvasText}}
 /* Keep the session player's existing centered audio composition intact. */
 .kc-plus-identity.kc-plus-player{position:relative;border:1px solid #d5b77a;border-radius:14px;box-shadow:none;margin:0 0 12px}
+
+/* An active membership must be visible immediately, even in a short player.
+   Preserve the original centered player for guests or unverified access. */
+body:has(>main>.kc-plus-player:not([hidden])){align-items:start}
