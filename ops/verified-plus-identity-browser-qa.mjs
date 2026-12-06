@@ -46,7 +46,12 @@ try{
     assert.equal(await cta.isVisible(),true);assert.equal(await panel.isVisible(),true);
     assert.equal(await panel.locator('a[href="/affirmation-library.html"]').count(),1);
     assert.equal(await panel.locator('a[href="/motivational-monday.html"]').count(),1);
-    if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');}
+    if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
+     assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
+     assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;}),true);
+     const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
+     assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
+}
    }
    const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
    assert.equal(await page.evaluate(()=>document.querySelector('#kc-plus-identity').scrollWidth<=document.querySelector('#kc-plus-identity').clientWidth),true);
