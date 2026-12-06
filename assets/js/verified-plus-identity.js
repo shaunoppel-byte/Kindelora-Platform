@@ -22,9 +22,9 @@ if('ResizeObserver'in window)new ResizeObserver(measure).observe(strip);
 function invalidate(){generation++;controller?.abort();clearTimeout(refreshTimer);clear();}
 async function refresh(){
  if(stopped||document.hidden)return;
- const seq=++generation;controller?.abort();clearTimeout(refreshTimer);controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),8000);
+ const seq=++generation;controller?.abort();clearTimeout(refreshTimer);controller=new AbortController();const current=controller,timeout=setTimeout(()=>current.abort(),8000);
  try{
-  const r=await fetch('/api/plus/subscription',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:controller.signal});
+  const r=await fetch('/api/plus/subscription',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:current.signal});
   const data=r.ok&&r.status===200?await r.json():null;
   if(seq!==generation||document.hidden||stopped)return;
   if(data?.active!==true||!['active','verified_live_trial'].includes(data.reason)){clear();return;}
@@ -35,7 +35,7 @@ async function refresh(){
  finally{clearTimeout(timeout);if(seq===generation&&!document.hidden&&!stopped&&!strip.hidden)refreshTimer=setTimeout(refresh,120000);}
 }
 for(const id of ['signout','logout'])document.getElementById(id)?.addEventListener('click',()=>{stopped=true;invalidate();},{capture:true});
-window.addEventListener('pagehide',invalidate);window.addEventListener('pageshow',()=>{stopped=false;refresh();});
+window.addEventListener('pagehide',invalidate);window.addEventListener('pageshow',event=>{if(event.persisted){stopped=false;refresh();}});
 document.addEventListener('visibilitychange',()=>document.hidden?invalidate():refresh());
 window.addEventListener('offline',invalidate);window.addEventListener('online',refresh);
 refresh();
