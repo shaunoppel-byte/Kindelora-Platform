@@ -1,6 +1,6 @@
 import unittest
 from copy import deepcopy
-from plus_trial_sandbox_configure import plan_patch,check_config,unrelated_config,ON,OFF,VAULT,TRIAL_FLAGS,deployment_ok,Blocked
+from plus_trial_sandbox_configure import plan_patch,check_config,unrelated_config,ON,OFF,VAULT,TRIAL_FLAGS,deployment_ok,public_regression,Blocked
 
 class SandboxConfigTests(unittest.TestCase):
     def config(self):
@@ -45,4 +45,20 @@ class SandboxConfigTests(unittest.TestCase):
         self.assertFalse(deployment_ok(d,"b"*40))
         d["environment"]="preview"
         self.assertFalse(deployment_ok(d,sha))
+    def test_public_regression_uses_existing_routes_and_never_mutates(self):
+        calls=[]
+        bodies={"/api/member/registration-config":{"available":True},"/api/member/login-readiness":{"available":True},"/api/plus/status":{"checkoutAvailable":True},"/api/member/trial-sandbox":{"ok":False}}
+        def get(path,status):
+            calls.append((path,status))
+            return bodies[path]
+        self.assertEqual(public_regression(get),{"checkoutAvailable":True})
+        self.assertEqual(calls,[("/api/member/registration-config",200),("/api/member/login-readiness",200),("/api/plus/status",200),("/api/member/trial-sandbox",404)])
+        self.assertFalse(any("registration-readiness" in path for path,_ in calls))
+    def test_public_regression_still_blocks_registration_failure(self):
+        with self.assertRaisesRegex(Blocked,"registration configuration readiness regression"):
+            public_regression(lambda path,status:{"available":False})
+    def test_public_regression_rejects_anonymous_trial_access(self):
+        bodies={"/api/member/registration-config":{"available":True},"/api/member/login-readiness":{"available":True},"/api/plus/status":{"checkoutAvailable":True},"/api/member/trial-sandbox":{"ok":True}}
+        with self.assertRaisesRegex(Blocked,"anonymous sandbox access"):
+            public_regression(lambda path,status:bodies[path])
 if __name__=="__main__":unittest.main()
