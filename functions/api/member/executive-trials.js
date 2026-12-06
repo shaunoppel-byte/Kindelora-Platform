@@ -10,7 +10,7 @@ export async function onRequestGet({request,env}){
  if(!user)return reply({ok:false,error:'authentication_required'},401);
  if(user.id!==env.FINANCE_OWNER_MEMBER_ID)return reply({ok:false,error:'forbidden'},403);
  const url=new URL(request.url),brand=url.searchParams.get('brand');
- if(!['KIN','VEL','KND','SMV'].includes(brand))return reply({ok:false,error:'invalid_brand'},400);
+ if(!['KIN','VEL','KDR','SMV'].includes(brand))return reply({ok:false,error:'invalid_brand'},400);
  if(brand!=='KIN'||env.FINANCE_KIN_TRIAL_SOURCE_VERIFIED!=='true')return unavailable();
  const now=Date.now();
  // Future verified ITN handler must atomically record the first successful
