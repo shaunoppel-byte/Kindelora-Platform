@@ -37,6 +37,18 @@ def verify_item(data,row):
 def verify_publisher_page(page,row):
     words=" ".join(BeautifulSoup(page,"html.parser").stripped_strings)
     require(row["title"] in words and row["creator"] in words and "Uploaded by" in words and row["publisher"] in words and "CC0 1.0 Universal" in words,"Primary publisher or licence page mismatch")
+def validate_media(info):
+    streams=info.get("streams")
+    require(isinstance(streams,list) and 1<=len(streams)<=2,"Unexpected stream count")
+    audio=[s for s in streams if s.get("codec_type")=="audio"]
+    require(len(audio)==1 and audio[0].get("codec_name")=="mp3","Expected exactly one MP3 audio stream")
+    for stream in streams:
+        if stream is audio[0]: continue
+        require(stream.get("codec_type")=="video" and stream.get("codec_name") in ("mjpeg","png") and stream.get("disposition",{}).get("attached_pic")==1,"Unexpected non-audio stream; only attached still artwork permitted")
+    try: duration=float(info.get("format",{}).get("duration"))
+    except (ValueError,TypeError): raise ValueError("Invalid media duration")
+    require(math.isfinite(duration) and 120<=duration<=3600,"Duration outside accepted range")
+    return duration,len(streams)-1
 def acquire(row,root):
     require(row["approved"] is False,"Candidate must remain unapproved")
     page,_=archive.fetch(row["source"],4*1024*1024)
@@ -49,12 +61,13 @@ def acquire(row,root):
     require(len(raw)==size and hashlib.sha1(raw).hexdigest()==f["sha1"],"Archive bytes or checksum mismatch")
     path=root/(row["candidate"]+".mp3")
     path.write_bytes(raw)
-    info=json.loads(qa.run(["ffprobe","-v","error","-show_entries","format=duration:stream=codec_name,codec_type","-of","json",str(path)]).stdout)
-    d=float(info["format"]["duration"]); streams=info["streams"]
-    require(len(streams)==1 and streams[0]["codec_type"]=="audio" and streams[0]["codec_name"]=="mp3" and math.isfinite(d) and 120<=d<=3600,"Unsupported media")
-    qa.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"])
-    stats=qa.run(["ffmpeg","-hide_banner","-nostats","-i",str(path),"-af","silencedetect=n=-50dB:d=3,volumedetect","-f","null","-"]).stderr
-    return {"candidate":row["candidate"],"download":url,"archiveFileOrigin":f["source"],"archiveSha1":f["sha1"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":d,"codec":"mp3","fullDecodeVerified":True,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"primaryCC0DeclarationVerified":True,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
+    info=json.loads(qa.run(["ffprobe","-v","error","-show_entries","format=duration:stream=codec_name,codec_type:stream_disposition=attached_pic","-of","json",str(path)]).stdout)
+    print(json.dumps({"candidate":row["candidate"],"verifiedArchiveSha1":f["sha1"],"sourceBytes":len(raw),"probe":info},indent=2),flush=True)
+    d,cover_count=validate_media(info)
+    # Decode the entire audio stream explicitly; never edit the downloaded original.
+    qa.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-map","0:a:0","-vn","-f","null","-"])
+    stats=qa.run(["ffmpeg","-hide_banner","-nostats","-i",str(path),"-map","0:a:0","-vn","-af","silencedetect=n=-50dB:d=3,volumedetect","-f","null","-"]).stderr
+    return {"candidate":row["candidate"],"download":url,"archiveFileOrigin":f["source"],"archiveSha1":f["sha1"],"sourceSha256":hashlib.sha256(raw).hexdigest(),"sourceBytes":len(raw),"duration":d,"codec":"mp3","attachedCoverImages":cover_count,"fullDecodeVerified":True,"strictReleaseContainerEligible":cover_count==0,"silenceEvents":stats.count("silence_start:"),"volumeMetrics":[x.strip() for x in stats.splitlines() if "mean_volume:" in x or "max_volume:" in x],"primaryCC0DeclarationVerified":True,"commercialRightsVerified":False,"approved":False,"deploymentVerified":False}
 def main(root):
     root.mkdir(exist_ok=False)
     reg=json.loads((ROOT/"cc0-guided-candidates.json").read_text())
