@@ -61,4 +61,23 @@ class OfficialSourceTests(unittest.TestCase):
         xml=feed(item(link=""))
         with self.assertRaises(ValueError): qa.choose(xml,row)
         self.assertEqual(qa.choose(xml,row,verified_filename=ROW["filename"]),URL)
+    def test_exact_publisher_cdn_media_identity(self):
+        filename=ROW["filename"]
+        self.assertTrue(qa.trusted_media("https://d34w7g4gy10iej.cloudfront.net/media/"+filename,filename))
+        self.assertTrue(qa.trusted_media(URL,filename))
+        self.assertFalse(qa.trusted("https://d34w7g4gy10iej.cloudfront.net/media/"+filename))
+    def test_media_rejects_untrusted_hosts_and_filename_changes(self):
+        filename=ROW["filename"]
+        for url in ("https://other.cloudfront.net/"+filename,"https://d34w7g4gy10iej.cloudfront.net.example.org/"+filename,"http://d34w7g4gy10iej.cloudfront.net/"+filename,"https://d34w7g4gy10iej.cloudfront.net/other.mp3","https://user@d34w7g4gy10iej.cloudfront.net/"+filename,"https://d34w7g4gy10iej.cloudfront.net:8080/"+filename,"https://d34w7g4gy10iej.cloudfront.net/"+filename+"#other"):
+            self.assertFalse(qa.trusted_media(url,filename))
+    def test_media_filename_must_be_exact_publisher_pattern(self):
+        self.assertFalse(qa.trusted_media("https://media.dvidshub.net/other.mp3","other.mp3"))
+        self.assertFalse(qa.trusted_media(URL,None))
+    def test_redirect_handler_enforces_media_identity_before_follow(self):
+        from unittest.mock import patch
+        handler=qa.Redirect(ROW["filename"])
+        with patch.object(qa.urllib.request.HTTPRedirectHandler,"redirect_request",return_value="allowed") as follow:
+            self.assertEqual(handler.redirect_request(None,None,302,"",{},"https://d34w7g4gy10iej.cloudfront.net/"+ROW["filename"]),"allowed")
+            with self.assertRaises(ValueError): handler.redirect_request(None,None,302,"",{},"https://other.cloudfront.net/"+ROW["filename"])
+            self.assertEqual(follow.call_count,1)
 if __name__=="__main__": unittest.main()
