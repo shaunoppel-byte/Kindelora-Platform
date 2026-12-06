@@ -9,6 +9,7 @@ const schemaChecks=Object.freeze({
  offers:'SELECT quote_ref,trial_reference,member_ref,owner_subject,plan,usd_minor,zar_minor,issued_ms,expires_ms FROM kin_sandbox_trial_offers LIMIT 0',
  vault:'SELECT trial_reference,merchant_id,mandate_digest,sealed_token,observed_ms FROM kin_sandbox_trial_token_vault LIMIT 0',
  handoffs:'SELECT trial_reference,issued_ms FROM kin_sandbox_trial_hosted_handoffs LIMIT 0',
+ notices:'SELECT quote_ref,owner_subject,recipient_digest,accepted_ms,provider_id,delivered_ms FROM kin_sandbox_trial_notices LIMIT 0',
  cancellation:'SELECT trial_reference,requested_ms,confirmed_ms FROM kin_sandbox_trial_cancel_requests LIMIT 0'
 });
 const flags=['PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED','PAYFAST_TRIAL_SANDBOX_RESERVATION_ENABLED','PAYFAST_TRIAL_SANDBOX_ITN_ENABLED','PAYFAST_TRIAL_SANDBOX_DB_IDENTITY_VERIFIED'];

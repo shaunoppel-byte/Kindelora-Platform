@@ -1,0 +1,50 @@
+// Real owner-only transactional test mail, using the existing Resend account.
+// Acceptance is never delivery. No raw recipient or message body in the DB.
+const DAY=86400000;
+const id=s=>typeof s==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s);
+const int=n=>Number.isSafeInteger(n)&&n>=0;
+const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
+const deny=reason=>({ok:false,reason});
+const mail=s=>typeof s==='string'&&s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+export const sandboxNoticeConfigured=env=>typeof env?.RESEND_API_KEY==='string'&&env.RESEND_API_KEY.startsWith('re_')&&typeof env.REGISTRATION_FROM_EMAIL==='string'&&!!env.REGISTRATION_FROM_EMAIL.trim();
+const subject=o=>'KINDELORA trial QA — '+o.plan+' test agreement';
+const text=o=>'SANDBOX TEST ONLY — no actual charge or membership.\nInitial fee: ZAR 0.00. Test recurring amount: ZAR '+(o.recurringMinor/100).toFixed(2)+' per '+(o.plan==='monthly'?'month':'year')+'. Seven full days from verified test setup; proposed billing date '+o.billingDate+' (South African time). Terms version: '+o.termsVersion+'.\nTest cancellation and status: https://kindelora.pages.dev/trial-sandbox-qa.html?reference='+o.reference+'\nDo not enter real card details. This is a test of the advance billing notice, not an actual subscription.';
+export async function sandboxTrialNotice({db,env,owner,ownerEmail,offer,action,explicit,nowMs,clock=()=>Date.now(),fetchImpl=fetch}={}){
+ if(!sandboxNoticeConfigured(env)||!mail(ownerEmail)||!offer?.ok||offer.environment!=='sandbox'||!int(nowMs)||nowMs>=offer.latestActivationMs||!['send','verify','read'].includes(action))return deny('notice_unavailable');
+ const email=ownerEmail.trim().toLowerCase(),recipient=await digest('KIN-sandbox-notice-v1:'+email+':'+env.MEMBER_AUTH_PEPPER);
+ const read=()=>db.prepare("SELECT owner_subject,recipient_digest,accepted_ms,provider_id,delivered_ms FROM kin_sandbox_trial_notices WHERE quote_ref=?").bind(offer.quoteRef).first();
+ const matches=r=>r&&r.owner_subject===owner&&r.recipient_digest===recipient&&int(r.accepted_ms)&&r.accepted_ms>=offer.quotedAtMs&&r.accepted_ms<=nowMs;
+ const response=r=>({ok:true,noticeAccepted:id(r.provider_id),noticeDelivered:int(r.delivered_ms),acceptedAtMs:r.accepted_ms,deliveredAtMs:r.delivered_ms,evidenceRef:r.provider_id?'mail_'+r.provider_id:null});
+ try{
+  let r=await read();
+  if(action==='send'){
+   if(explicit!==true)return deny('explicit_consent_required');
+   if(r)return matches(r)?response(r):deny('notice_identity_mismatch');
+   // Atomic per-quote reservation and two actual attempts per owner per 24h.
+   const inserted=await db.prepare("INSERT INTO kin_sandbox_trial_notices (quote_ref,owner_subject,recipient_digest,accepted_ms) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM kin_sandbox_trial_notices WHERE owner_subject=? AND accepted_ms>?)<2 ON CONFLICT DO NOTHING").bind(offer.quoteRef,owner,recipient,nowMs,owner,nowMs-DAY).run();
+   if(inserted?.success!==true||inserted.meta?.changes!==1)return deny('notice_limit_or_already_reserved');
+   const sent=await fetchImpl('https://api.resend.com/emails',{method:'POST',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':'kin-trial-qa/'+offer.quoteRef},body:JSON.stringify({from:env.REGISTRATION_FROM_EMAIL,to:[email],subject:subject(offer),text:text(offer)})});
+   if(!sent.ok||sent.status!==200)return deny('notice_send_unconfirmed');
+   const d=await sent.json();if(!id(d.id))return deny('notice_send_unconfirmed');
+   await db.prepare("UPDATE kin_sandbox_trial_notices SET provider_id=? WHERE quote_ref=? AND provider_id IS NULL").bind(d.id,offer.quoteRef).run();
+   r=await read();
+   if(!matches(r)||r.provider_id!==d.id)return deny('notice_persistence_failed');
+   return response(r);
+  }
+  if(!matches(r)||!id(r.provider_id))return deny('notice_not_confirmed');
+  if(int(r.delivered_ms))return r.delivered_ms<=nowMs&&offer.earliestChargeMs-r.delivered_ms>=7*DAY?response(r):deny('notice_timing_invalid');
+  if(action==='read')return response(r);
+  const check=await fetchImpl('https://api.resend.com/emails/'+r.provider_id,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+env.RESEND_API_KEY,Accept:'application/json'}});
+  if(!check.ok||check.status!==200)return deny('notice_lookup_unavailable');
+  const d=await check.json();
+  if(d.id!==r.provider_id||d.subject!==subject(offer)||!Array.isArray(d.to)||d.to.length!==1||typeof d.to[0]!=='string'||d.to[0].toLowerCase()!==email)return deny('notice_receipt_mismatch');
+  // Do not infer delivered from queued/sent/opened/unknown provider status.
+  if(d.last_event!=='delivered')return response(r);
+  const observed=Math.max(nowMs,clock());
+  if(!int(observed)||observed>=offer.latestActivationMs||offer.earliestChargeMs-observed<7*DAY)return deny('notice_timing_invalid');
+  await db.prepare("UPDATE kin_sandbox_trial_notices SET delivered_ms=? WHERE quote_ref=? AND provider_id=? AND delivered_ms IS NULL").bind(observed,offer.quoteRef,r.provider_id).run();
+  r=await read();
+  if(!matches(r)||!int(r.delivered_ms)||r.delivered_ms>observed)return deny('notice_persistence_failed');
+  return response(r);
+ }catch{return deny('notice_unavailable');}
+}
