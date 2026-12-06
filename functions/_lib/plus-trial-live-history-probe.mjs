@@ -11,10 +11,11 @@ export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch
   const now=clock();if(!Number.isSafeInteger(now)||now<0)return deny('history_probe_unavailable');
   const day=new Date(now+7200000).toISOString().slice(0,10);
   const headers={'merchant-id':env.PAYFAST_LIVE_MERCHANT_ID,version:'v1',timestamp:new Date(now).toISOString().slice(0,19)+'+00:00'};
-  const values={...headers,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
+  const query={from:day,to:day,limit:'1',offset:'0'};
+  const values={...headers,...query,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
   headers.signature=md5(Object.keys(values).sort().map(k=>k+'='+encode(values[k])).join('&'));
-  const r=await fetchImpl('https://api.payfast.co.za/transactions/history?from='+day+'&to='+day+'&limit=1&offset=0',{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
-  if(r.status!==200||!r.ok)return deny('history_provider_unavailable');
+  const r=await fetchImpl('https://api.payfast.co.za/transactions/history?'+new URLSearchParams(query),{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
+  if(r.status!==200||!r.ok)return deny([400,401,403,404,429,500,502,503,504].includes(r.status)?'history_provider_http_'+r.status:'history_provider_unavailable');
   const reader=r.body?.getReader();if(!reader)return deny('history_contract_unverified');
   let n=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;n+=value.byteLength;if(n>32768){await reader.cancel();return deny('history_contract_unverified');}chunks.push(value);}
   const bytes=new Uint8Array(n);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.byteLength;}
