@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
+import {activateVerifiedLiveTrial} from '../functions/_lib/plus-trial-live-activation.mjs';
 import {readVerifiedLiveTrialAccess} from '../functions/_lib/plus-trial-live-access.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-live-itn.js';
 const now=Date.parse('2026-12-06T10:00:00Z'),end=now+604800000,bill=Date.parse('2026-12-13T22:00:00Z'),date='2026-12-14',reference='kin_live_trial_test123',memberId='verified_test_member',merchant='12345678',token='01234567-abcd-1234-abcd-0123456789ab',pass='fixture-passphrase';
@@ -11,7 +12,7 @@ function fixture(t){
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,disabled_at TEXT,email_verified_at TEXT);');
  for(const path of ['plus-trial-schema.sql','plus-trial-live-provider-schema.sql'])sql.exec(readFileSync(new URL('./'+path,import.meta.url),'utf8'));
  sql.prepare('INSERT INTO members VALUES (?,NULL,?)').run(memberId,'2026-12-01');
- sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,'monthly',15722,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',now-2000,now-1000,date,bill);
+ sql.prepare("INSERT INTO plus_trial_reservations (member_id,reference,quote_ref,plan,currency,recurring_minor,terms_version,accepted_ms,notice_ms,billing_date,earliest_charge_ms) VALUES (?,?,?,'monthly','ZAR',15722,'oppel-trial-v1-2026-12-06',?,?,?,?)").run(memberId,reference,'quote_fixture_1',now-2000,now-1000,date,bill);
  const db={prepare(text){const q=sql.prepare(text);return {bind(...args){return {async first(){return q.get(...args)??null;},async run(){return {success:true,meta:{changes:Number(q.run(...args).changes)}};}};}};}};
  const env={DB:db,PAYFAST_SANDBOX_DB:{},PAYFAST_TRIAL_LIVE_ITN_ENABLED:'true',PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_LIVE_ITN_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:merchant,PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:pass,PAYFAST_LIVE_ALLOWED_CIDRS:'192.0.2.1/32',PAYFAST_TRIAL_LIVE_VAULT_KEY:'ab'.repeat(32),PAYFAST_TRIAL_SANDBOX_VAULT_KEY:'cd'.repeat(32),KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'true'};
  let providerCalls=0;
@@ -53,7 +54,8 @@ test('activation guard requires independent schedule and access expires exactly 
  const evidence=x.sql.prepare("INSERT INTO plus_trial_live_verified_activation VALUES (?,?,?,?,?,?,'payfast_live_itn_and_independent_schedule')");
  assert.throws(()=>evidence.run(reference,e.provider_payment_ref,e.mandate_digest,now,end,now));
  // Test-only independently verified schedule fixture, not real provider proof.
- evidence.run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now);activate();
+ evidence.run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now);
+ assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'trialing');
  assert.equal((await x.access(now)).entitled,true);assert.equal((await x.access(end-1)).entitled,true);assert.equal((await x.access(end)).entitled,false);
  assert.equal((await x.access(now,{env:{...x.env,KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'false'}})).entitled,false);
  x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=? WHERE reference=?").run(now+100,reference);
@@ -68,5 +70,38 @@ test('late setup, early receipt and conflicting mandates retained but never allo
  assert.deepEqual(rows.map(x=>x.classification),['zero_setup_observed','early_receipt_observed','late_or_ineligible_setup']);
  const e=x.sql.prepare("SELECT * FROM plus_trial_live_provider_evidence WHERE classification='zero_setup_observed'").get();
  assert.throws(()=>x.sql.prepare("INSERT INTO plus_trial_live_verified_activation VALUES (?,?,?,?,?,?,'payfast_live_itn_and_independent_schedule')").run(reference,e.provider_payment_ref,e.mandate_digest,now,bill,now));
+ assert.equal((await x.access()).entitled,false);
+});
+
+test('independent live schedule adapter validates exact provider response and atomically activates once',async t=>{
+ const x=fixture(t);assert.equal((await x.capture()).ok,true);
+ const env={...x.env,PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true'};
+ let calls=0;
+ const provider={token,status:1,status_text:'ACTIVE',amount:15722,frequency:3,cycles:0,cycles_complete:0,run_date:'2026-12-14T00:00:00+02:00'};
+ const activation=(fields={},extra={})=>activateVerifiedLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async(url,opt)=>{
+  calls++;assert.equal(url,'https://api.payfast.co.za/subscriptions/'+token+'/fetch');assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(opt.headers['merchant-id'],merchant);assert.match(opt.headers.signature,/^[a-f0-9]{32}$/);
+  return new Response(JSON.stringify({code:200,status:'success',data:{response:{...provider,...fields}}}));
+ },...extra});
+ assert.equal((await activation({}, {env:x.env})).activated,false);
+ assert.equal((await activation({}, {verifiedMemberId:'different_member'})).activated,false);
+ assert.equal(calls,0);
+ for(const fields of [{amount:15723},{frequency:6},{cycles:1},{cycles_complete:1},{run_date:'2026-12-14'},{run_date:'2026-12-13T23:59:59+02:00'},{status_text:'CANCELLED'},{token:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'}]){
+  assert.equal((await activation(fields)).activated,false);
+ }
+ assert.equal((await x.access()).entitled,false);
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_verified_activation').get().n,0);
+ assert.equal((await activation()).activated,true);
+ assert.equal((await x.access()).entitled,true);
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_verified_activation').get().n,1);
+ const before=calls;assert.equal((await activation()).reason,'already_activated');assert.equal(calls,before);
+});
+test('cancellation winning during independent schedule fetch blocks all activation writes',async t=>{
+ const x=fixture(t);assert.equal((await x.capture()).ok,true);
+ const env={...x.env,PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true'};
+ const r=await activateVerifiedLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async()=>{
+  x.sql.prepare("UPDATE plus_trial_reservations SET status='cancel_pending',cancel_requested_ms=? WHERE reference=?").run(now,reference);
+  return new Response(JSON.stringify({code:200,status:'success',data:{response:{token,status:1,status_text:'ACTIVE',amount:15722,frequency:3,cycles:0,cycles_complete:0,run_date:'2026-12-14T00:00:00+02:00'}}}));
+ }});
+ assert.equal(r.activated,false);assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_live_verified_activation').get().n,0);
  assert.equal((await x.access()).entitled,false);
 });
