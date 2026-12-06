@@ -11,7 +11,7 @@ function fixture(id=owner,{missing='',alias=false}={}){
  return {env,checks:()=>checks};
 }
 test('owner sees all column readiness without trial flag or provider call',async()=>{
- const x=fixture();const r=await onRequestGet({request:req(),env:x.env});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');const d=await r.json();assert.equal(x.checks(),7);assert.equal(d.schemaColumnsReady,true);assert.equal(d.exactDdlVerified,false);assert.equal(d.physicalIsolationExternallyAttested,false);assert.equal(d.customerTrialLive,false);assert.equal(d.hostedQaConfigurationReady,false);assert.equal(d.mailDelivered,false);assert.equal(d.vaultKeyConfigured,true);assert.equal(d.mailConfigurationPresent,true);assert.doesNotMatch(JSON.stringify(d),/re_fixture|test@example|abababab/);
+ const x=fixture();const r=await onRequestGet({request:req(),env:x.env});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');const d=await r.json();assert.equal(x.checks(),8);assert.equal(d.schemaColumnsReady,true);assert.equal(d.exactDdlVerified,false);assert.equal(d.physicalIsolationExternallyAttested,false);assert.equal(d.customerTrialLive,false);assert.equal(d.hostedQaConfigurationReady,false);assert.equal(d.mailDelivered,false);assert.equal(d.vaultKeyConfigured,true);assert.equal(d.mailConfigurationPresent,true);assert.doesNotMatch(JSON.stringify(d),/re_fixture|test@example|abababab/);
 });
 test('partial schema explicitly fails readiness',async()=>{
  const x=fixture(owner,{missing:'kin_sandbox_trial_token_vault'});const d=await (await onRequestGet({request:req(),env:x.env})).json();assert.equal(d.schema.vault,false);assert.equal(d.schemaColumnsReady,false);assert.equal(d.hostedQaConfigurationReady,false);
