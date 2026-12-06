@@ -46,6 +46,6 @@ WHEN NOT EXISTS (
  AND r.amount_minor=f.amount_minor AND r.currency='ZAR' AND r.verification_method='payfast_itn_and_server_validation'
  AND e.provider='PayFast' AND e.event_type='COMPLETE' AND s.brand='KIN' AND s.status='active'
  AND l.customer_id=o.customer_id AND l.plan_id=t.plan AND l.expected_zar_minor=f.amount_minor
- AND NOT EXISTS (SELECT 1 FROM plus_trial_live_provider_evidence other WHERE other.trial_reference=t.reference AND (other.mandate_digest<>f.mandate_digest OR other.classification NOT IN ('zero_setup_observed','positive_receipt_observed')))
+ AND NOT EXISTS (SELECT 1 FROM plus_trial_live_provider_evidence other WHERE other.trial_reference=t.reference AND (other.mandate_digest<>f.mandate_digest OR other.classification NOT IN ('zero_setup_observed','positive_receipt_observed') OR (other.amount_minor>0 AND other.provider_payment_ref<>f.provider_payment_ref)))
 )
 BEGIN SELECT RAISE(ABORT,'verified commercial conversion required'); END;
