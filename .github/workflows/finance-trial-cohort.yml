@@ -1,0 +1,26 @@
+name: Finance trial cohort reporting QA
+on:
+  pull_request:
+    paths:
+      - 'functions/_lib/finance-trial-cohort.mjs'
+      - 'functions/api/member/executive-trials.js'
+      - 'ops/plus-trial-finance-schema.sql'
+      - 'ops/finance-trial-cohort.test.mjs'
+      - 'assets/js/finance-operational-shell.js'
+      - 'finance-design-preview.html'
+      - '.github/workflows/finance-trial-cohort.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test ops/finance-trial-cohort.test.mjs
+          node --check assets/js/finance-operational-shell.js
+          node --experimental-default-type=module --check functions/api/member/executive-trials.js
