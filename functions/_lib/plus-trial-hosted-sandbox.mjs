@@ -4,7 +4,7 @@ import {sandboxTrialOffer,reserveSandboxTrial} from './plus-trial-sandbox-reserv
 import {signPayfastForm} from './payfast-form-signature.mjs';
 import {openSandboxToken} from './plus-trial-sandbox-token-vault.mjs';
 import {sandboxSubscriptionRequest,matchSandboxSchedule} from './plus-trial-sandbox-provider-api.mjs';
-const DAY=86400000;
+import {sandboxTrialNotice,sandboxNoticeConfigured} from './plus-trial-sandbox-notice.mjs';
 const ref=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(s);
 const int=n=>Number.isSafeInteger(n)&&n>=0;
 const deny=(reason,status=409)=>({ok:false,reason,status,environment:'sandbox',grantEntitlement:false});
@@ -12,12 +12,12 @@ const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
 export function sandboxHostedReady(env){
  const db=env?.PAYFAST_SANDBOX_DB;
- return !!db&&!!env.DB&&db!==env.DB&&typeof db.prepare==='function'&&['PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED','PAYFAST_TRIAL_SANDBOX_RESERVATION_ENABLED','PAYFAST_TRIAL_SANDBOX_ITN_ENABLED','PAYFAST_SANDBOX_ISOLATED_DB_ENABLED','PAYFAST_TRIAL_SANDBOX_DB_IDENTITY_VERIFIED'].every(k=>env[k]==='true')&&/^[0-9]{8}$/.test(env.PAYFAST_SANDBOX_MERCHANT_ID||'')&&env.PAYFAST_SANDBOX_MERCHANT_ID!==env.PAYFAST_LIVE_MERCHANT_ID&&typeof env.PAYFAST_SANDBOX_MERCHANT_KEY==='string'&&env.PAYFAST_SANDBOX_MERCHANT_KEY.length>=8&&typeof env.PAYFAST_SANDBOX_PASSPHRASE==='string'&&!!env.PAYFAST_SANDBOX_PASSPHRASE.trim()&&typeof env.PAYFAST_SANDBOX_ALLOWED_CIDRS==='string'&&!!env.PAYFAST_SANDBOX_ALLOWED_CIDRS.trim()&&/^[a-fA-F0-9]{64}$/.test(env.PAYFAST_TRIAL_SANDBOX_VAULT_KEY||'');
+ return sandboxNoticeConfigured(env)&&!!db&&!!env.DB&&db!==env.DB&&typeof db.prepare==='function'&&['PAYFAST_TRIAL_SANDBOX_HOSTED_ENABLED','PAYFAST_TRIAL_SANDBOX_RESERVATION_ENABLED','PAYFAST_TRIAL_SANDBOX_ITN_ENABLED','PAYFAST_SANDBOX_ISOLATED_DB_ENABLED','PAYFAST_TRIAL_SANDBOX_DB_IDENTITY_VERIFIED'].every(k=>env[k]==='true')&&/^[0-9]{8}$/.test(env.PAYFAST_SANDBOX_MERCHANT_ID||'')&&env.PAYFAST_SANDBOX_MERCHANT_ID!==env.PAYFAST_LIVE_MERCHANT_ID&&typeof env.PAYFAST_SANDBOX_MERCHANT_KEY==='string'&&env.PAYFAST_SANDBOX_MERCHANT_KEY.length>=8&&typeof env.PAYFAST_SANDBOX_PASSPHRASE==='string'&&!!env.PAYFAST_SANDBOX_PASSPHRASE.trim()&&typeof env.PAYFAST_SANDBOX_ALLOWED_CIDRS==='string'&&!!env.PAYFAST_SANDBOX_ALLOWED_CIDRS.trim()&&/^[a-fA-F0-9]{64}$/.test(env.PAYFAST_TRIAL_SANDBOX_VAULT_KEY||'');
 }
 const quoteFrom=r=>({source:'server_verified',environment:'sandbox',plan:r.plan,usdMinor:r.usd_minor,zarMinor:r.zar_minor,settlementCurrency:'ZAR',fxReference:r.quote_ref,issuedAtMs:r.issued_ms,expiresAtMs:r.expires_ms});
 const publicOffer=o=>({quoteRef:o.quoteRef,reference:o.reference,plan:o.plan,initialMinor:0,recurringMinor:o.recurringMinor,currency:'ZAR',trialDays:7,billingDate:o.billingDate,earliestChargeMs:o.earliestChargeMs,expiresAtMs:o.latestActivationMs,termsVersion:o.termsVersion});
 const ownerKey=(id,env)=>digest('KIN-sandbox-owner-v1:'+id+':'+env.MEMBER_AUTH_PEPPER);
-export async function executeHostedSandboxTrial({env,ownerId,action,plan,quoteRef,reference,explicit,termsVersion,nowMs=Date.now(),fetchImpl=fetch}={}){
+export async function executeHostedSandboxTrial({env,ownerId,ownerEmail,action,plan,quoteRef,reference,explicit,termsVersion,nowMs=Date.now(),clock=()=>Date.now(),fetchImpl=fetch}={}){
  if(!sandboxHostedReady(env)||!ref(ownerId)||ownerId!==env.FINANCE_OWNER_MEMBER_ID||!int(nowMs))return deny('sandbox_unavailable',503);
  const db=env.PAYFAST_SANDBOX_DB;
  try{
@@ -33,16 +33,18 @@ export async function executeHostedSandboxTrial({env,ownerId,action,plan,quoteRe
    if(result?.success!==true||result.meta?.changes!==1)return deny('quote_persistence_failed',503);
    return {ok:true,environment:'sandbox',offer:publicOffer(o),grantEntitlement:false};
   }
-  if(action==='start'){
+  if(['notice','verify-notice','start'].includes(action)){
    if(!ref(quoteRef)||explicit!==true||typeof termsVersion!=='string')return deny('explicit_consent_required',400);
    const r=await db.prepare("SELECT * FROM kin_sandbox_trial_offers WHERE quote_ref=? AND owner_subject=?").bind(quoteRef,owner).first();
    if(!r)return deny('quote_not_found',404);
    const quote=quoteFrom(r),o=sandboxTrialOffer({quote,memberRef:r.member_ref,reference:r.trial_reference,nowMs});
    if(!o.ok||termsVersion!==o.termsVersion)return deny('quote_expired_or_changed');
-   const consent={...o,explicit:true,acceptedAtMs:nowMs};
-   // Deliberately test-only: no real email delivery claim. The owner explicitly
-   // accepts the synthetic notice; a production notice adapter is mandatory.
-   const notice={environment:'sandbox',verified:true,reference:o.reference,billingDate:o.billingDate,recurringMinor:o.recurringMinor,deliveredAtMs:nowMs,evidenceRef:'qa_notice_'+random()};
+   const mail=await sandboxTrialNotice({db,env,owner,ownerEmail,offer:o,action:action==='notice'?'send':action==='verify-notice'?'verify':'read',explicit,nowMs,clock,fetchImpl});
+   if(!mail.ok)return deny(mail.reason);
+   if(action!=='start')return {ok:true,environment:'sandbox',noticeAccepted:mail.noticeAccepted,noticeDelivered:mail.noticeDelivered,grantEntitlement:false};
+   if(!mail.noticeDelivered)return deny('verified_notice_required');
+   const consent={...o,explicit:true,acceptedAtMs:mail.acceptedAtMs};
+   const notice={environment:'sandbox',verified:true,reference:o.reference,billingDate:o.billingDate,recurringMinor:o.recurringMinor,deliveredAtMs:mail.deliveredAtMs,evidenceRef:mail.evidenceRef};
    const reserved=await reserveSandboxTrial({db,productionDb:env.DB,env,quote,memberRef:r.member_ref,reference:r.trial_reference,consent,notice,nowMs});
    if(!reserved.ok)return deny('reservation_unavailable');
    const issued=await db.prepare("INSERT INTO kin_sandbox_trial_hosted_handoffs (trial_reference,issued_ms) SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM kin_sandbox_trial_cancel_requests WHERE trial_reference=?) ON CONFLICT DO NOTHING").bind(o.reference,nowMs,o.reference).run();
