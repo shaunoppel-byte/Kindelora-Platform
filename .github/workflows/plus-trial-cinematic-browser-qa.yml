@@ -1,0 +1,26 @@
+name: PLUS trial cinematic browser QA
+on:
+  pull_request:
+    paths:
+      - 'trial-sandbox-qa.html'
+      - 'trial-sandbox-qa.css'
+      - 'trial-sandbox-qa.js'
+      - 'ops/trial-cinematic-browser-qa.mjs'
+      - '.github/workflows/plus-trial-cinematic-browser-qa.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/trial-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/trial-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ln -s "$RUNNER_TEMP/trial-browser/node_modules" ops/node_modules
+          node ops/trial-cinematic-browser-qa.mjs
+      - run: node --experimental-default-type=module --test ops/plus-trial-hosted-sandbox.test.mjs ops/trial-sandbox-readiness.test.mjs
