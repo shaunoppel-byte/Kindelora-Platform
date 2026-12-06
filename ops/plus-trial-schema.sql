@@ -20,9 +20,10 @@ CREATE TABLE IF NOT EXISTS plus_trial_reservations (
  cancel_requested_ms INTEGER,
  provider_cancelled_ms INTEGER,
  CHECK((trial_start_ms IS NULL AND trial_end_ms IS NULL AND provider_mandate_ref IS NULL) OR
-       (typeof(trial_start_ms)='integer' AND typeof(trial_end_ms)='integer' AND trial_start_ms>=notice_ms AND trial_end_ms=trial_start_ms+604800000 AND earliest_charge_ms>=trial_end_ms AND length(provider_mandate_ref) BETWEEN 1 AND 128)),
+       (provider_mandate_ref IS NOT NULL AND trial_start_ms IS NOT NULL AND trial_end_ms IS NOT NULL AND typeof(trial_start_ms)='integer' AND typeof(trial_end_ms)='integer' AND trial_start_ms>=notice_ms AND trial_end_ms=trial_start_ms+604800000 AND earliest_charge_ms>=trial_end_ms AND length(provider_mandate_ref) BETWEEN 1 AND 128)),
  CHECK(status!='trialing' OR (provider_mandate_ref IS NOT NULL AND trial_start_ms IS NOT NULL AND trial_end_ms IS NOT NULL)),
  CHECK(status!='reserved' OR provider_mandate_ref IS NULL),
+ CHECK(date(earliest_charge_ms/1000,'unixepoch','+2 hours') IS NOT NULL AND date(earliest_charge_ms/1000,'unixepoch','+2 hours')=billing_date),
  CHECK(status NOT IN ('cancel_pending','cancelled') OR (typeof(cancel_requested_ms)='integer' AND cancel_requested_ms>=accepted_ms)),
  CHECK(status!='cancelled' OR (typeof(provider_cancelled_ms)='integer' AND provider_cancelled_ms>=cancel_requested_ms)),
  CHECK(status='cancelled' OR provider_cancelled_ms IS NULL),
