@@ -1,0 +1,21 @@
+name: PLUS trial periodic reconciliation
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 * * * *'
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: kin-live-trial-periodic
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      RUN_RECOVERY: ${{ vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node ops/plus-trial-periodic-runner.mjs
