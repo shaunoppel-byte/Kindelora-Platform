@@ -224,6 +224,8 @@ async function receiptFixture(t,opts={}){
   calls++;assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.match(opt.headers.signature,/^[a-f0-9]{32}$/);
   if(url==='https://api.payfast.co.za/process/query/'+paymentId)return new Response(JSON.stringify({code:200,status:'success',data:{response:{pf_payment_id:Number(paymentId),m_payment_id:reference,status:'COMPLETE',amount,cc_status:'00',...query}}}));
   assert.equal(url,'https://api.payfast.co.za/transactions/history?from=2026-12-14&to=2026-12-14&limit=1000&offset=0');
+  const timestamp=encodeURIComponent(opt.headers.timestamp);
+  assert.equal(opt.headers.signature,createHash('md5').update('from=2026-12-14&limit=1000&merchant-id='+merchant+'&offset=0&passphrase='+pass+'&timestamp='+timestamp+'&to=2026-12-14&version=v1').digest('hex'));
   return new Response(JSON.stringify({response:historyHeader+'\r\n'+time+',FUNDS_RECEIVED,CREDIT,"Fixture, private",test,,ZAR,CC,'+gross+',-1.00,1.00,1.00,'+reference+','+paymentId+'\r\n'+historyExtra}));
  };
  return {x,env,provider,verify:(opts={})=>verifyFirstTrialPayment({env,reference,clock:()=>at,fetchImpl:provider(opts)}),commit:()=>commitVerifiedFirstTrialConversion({env,reference,clock:()=>at}),calls:()=>calls};
