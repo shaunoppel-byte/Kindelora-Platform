@@ -8,13 +8,17 @@ try{
  for(const [width,height] of [[320,720],[393,852],[1440,900]]){
   const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],actions=[];
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('requestfailed',r=>{if(r.isNavigationRequest())console.log('Navigation request failed:',new URL(r.url()).origin,r.failure()?.errorText);});
   let deny=false,offer=null,reserved=false,posted=0,lookups=0,noticeSent=false;
   await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
    if(u.href==='https://sandbox.payfast.co.za/eng/process'){
     assert.equal(req.method(),'POST');const p=new URLSearchParams(req.postData());assert.equal(p.get('amount'),'0.00');assert.equal(p.get('frequency'),offer.plan==='monthly'?'3':'6');assert.equal(p.get('billing_date'),offer.billingDate);assert.equal(p.get('recurring_amount'),(offer.recurringMinor/100).toFixed(2));assert.equal(p.get('m_payment_id'),offer.reference);posted++;
-    return route.fulfill({status:303,headers:{location:origin+'/trial-sandbox-qa.html?reference='+offer.reference}});
+    // Fulfill the provider document, not a network redirect: Playwright routes
+    // only the first URL in a redirect chain. Explicitly simulate the user's
+    // provider return so no request can escape to the real website.
+    return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Sandbox fixture</title><h1>Hosted sandbox fixture</h1><a id="provider-return" href="'+origin+'/trial-sandbox-qa.html?reference='+offer.reference+'">Return after simulated provider authorisation</a>'});
    }
    if(u.origin!==origin)return route.abort();
    if(u.pathname==='/api/member/trial-sandbox'){
@@ -50,8 +54,11 @@ try{
   assert.match(await page.locator('#terms').textContent(),/0[,.]00/);assert.equal(await page.locator('#summary-date').textContent(),offer.billingDate);
   assert.equal(actions.filter(x=>x.action==='notice').length,0);
   await page.locator('#consent').check();await click('start');
-  // No manual email or handover clicks: simulate native sandbox form return.
-  await page.waitForFunction(()=>document.getElementById('result').textContent.includes('verified: yes'),null,{timeout:20000});
+  // No manual email or handover clicks. First prove a real native POST
+  // reached the intercepted provider. Then simulate its return navigation.
+  try{await page.locator('#provider-return').waitFor({timeout:20000});}catch(e){console.log('Fixture navigation evidence:',JSON.stringify({actions:actions.map(x=>x.action),posted,lookups,errors,origin:new URL(page.url()).origin}));throw e;}
+  assert.equal(posted,1);await page.locator('#provider-return').click();
+  await page.waitForFunction(()=>document.getElementById('result')?.textContent.includes('verified: yes'),null,{timeout:20000});
   assert.equal(posted,1);assert.equal(await page.locator('#reference').inputValue(),ref);assert.equal(await visible('new-test'),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(actions.slice(-6).map(x=>x.action),['notice','verify-notice','verify-notice','start','resume','status']);
