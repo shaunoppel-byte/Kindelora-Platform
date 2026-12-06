@@ -42,7 +42,9 @@ for(const c of checks){
    const button=body.match(/<button\b[^>]*\bid=["']plus-checkout-button["'][^>]*>/i);
    if(!button)errors.push('PLUS checkout button missing from live homepage');
    else if(!/\sdisabled(?:\s|>|=)/i.test(button[0]))errors.push('PLUS checkout button enabled in live homepage HTML');
-   if(!body.includes('Awaiting secure payment integration'))errors.push('Live homepage lacks pending secure payment integration notice');
+   const status=body.match(/<p\b[^>]*\bid=["']plus-availability["'][^>]*>([^<]*)<\/p>/i);
+   if(!status||!status[0].includes('role="status"')||!status[0].includes('aria-live="polite"')||!['Checking subscription availability…','Awaiting secure payment integration'].includes(status[1].trim()))errors.push('Live homepage lacks accessible fail-closed payment readiness status');
+   if(button&&!button[0].includes('aria-describedby="plus-availability"'))errors.push('PLUS checkout button missing readiness description');
   }
   if(c.readinessContract){
    let data;
