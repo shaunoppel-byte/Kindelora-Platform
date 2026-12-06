@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync,sign} from 'node:crypto';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
 import {verifyReconciliationRunner,inspectReconciliationRunner} from '../functions/_lib/plus-trial-live-runner-auth.mjs';
 import {runTrialRecoveryStep,verifyStagedRecovery} from '../functions/_lib/plus-trial-live-periodic.mjs';
 import {onRequestPost} from '../functions/api/payfast/trial-periodic-reconciliation.js';
@@ -65,7 +65,7 @@ test('live history diagnostic is bounded, read-only and never attests timezone o
  let calls=0;
  const fetchImpl=async(url,opt)=>{
   calls++;assert.equal(url,'https://api.payfast.co.za/transactions/history?from=2026-12-07&to=2026-12-07&limit=1&offset=0');
-  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);assert.match(opt.headers.signature,/^[a-f0-9]{32}$/);
+  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);assert.equal(opt.headers.signature,createHash('md5').update('from=2026-12-07&limit=1&merchant-id=10000001&offset=0&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&to=2026-12-07&version=v1').digest('hex'));
   return new Response(JSON.stringify({response:header}));
  };
  assert.deepEqual(await probeLiveHistory({env,clock,fetchImpl}),{ok:true,historyEndpointVerified:true,historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false});
@@ -74,6 +74,7 @@ test('live history diagnostic is bounded, read-only and never attests timezone o
   assert.equal((await probeLiveHistory({env:{...env,...change},clock,fetchImpl})).ok,false);
  }
  assert.equal(calls,1);
+ assert.equal((await probeLiveHistory({env,clock,fetchImpl:async()=>new Response('private provider details',{status:401})})).state,'history_provider_http_401');
  for(const response of [new Response(null,{status:302,headers:{Location:'https://example.invalid'}}),new Response(JSON.stringify({response:'unexpected'})),new Response('x'.repeat(32769)),new Response(JSON.stringify({response:header+'\n2026-12-07 01:00:00,FUNDS_RECEIVED,CREDIT,ZAR,1.00,a,1\n2026-12-07 01:00:01,FUNDS_RECEIVED,CREDIT,ZAR,1.00,b,2'}))]){
   assert.equal((await probeLiveHistory({env,clock,fetchImpl:async()=>response})).ok,false);
  }
