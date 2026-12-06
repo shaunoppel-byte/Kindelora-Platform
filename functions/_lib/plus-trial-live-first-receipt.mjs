@@ -49,9 +49,10 @@ export async function verifyFirstTrialPayment({env,reference,clock=()=>Date.now(
   const get=async(path,max)=>{
    const at=clock();if(!int(at))throw Error('clock');
    const h={'merchant-id':env.PAYFAST_LIVE_MERCHANT_ID,version:'v1',timestamp:new Date(at).toISOString().slice(0,19)+'+00:00'};
-   const v={...h,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
+   const url=new URL('https://api.payfast.co.za'+path);
+   const v={...h,...Object.fromEntries(url.searchParams),passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
    h.signature=md5(Object.keys(v).sort().map(k=>k+'='+encode(v[k])).join('&'));
-   const res=await fetchImpl('https://api.payfast.co.za'+path,{method:'GET',headers:{...h,accept:'application/json'},cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(8000)});
+   const res=await fetchImpl(url.href,{method:'GET',headers:{...h,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
    if(!res.ok||res.status!==200)throw Error('provider');
    const reader=res.body?.getReader();if(!reader)throw Error('body');
    let size=0;const chunks=[];while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error('size');}chunks.push(value);}

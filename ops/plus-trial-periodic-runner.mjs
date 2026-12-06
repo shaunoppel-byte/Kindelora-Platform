@@ -13,11 +13,11 @@ async function call(body){
  const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true||body.recoveryPreflight===true||body.historyProbe===true});
  if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
- const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v4';
+ const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v5';
  if(!r.ok){
   let category='unknown';
   if(revision){
-   try{const d=await r.json();if(['token_format','token_header','issuer','audience','repository_identity','workflow_ref','branch','event','subject','runner_or_visibility','token_time','key_fetch','key_fetch_exception','key_body','key_size','key_set','key_match','key_import','signature','signature_exception','verification_exception','sandbox_unavailable','exact_test_unavailable','provider_lookup_unavailable','schedule_unverified','cancellation_unconfirmed','cancellation_not_persisted','sandbox_qa_unavailable','history_probe_unavailable','history_provider_unavailable','history_contract_unverified','customer_release_enabled'].includes(d.reason||d.state))category=d.reason||d.state;}catch{}
+   try{const d=await r.json();if(['token_format','token_header','issuer','audience','repository_identity','workflow_ref','branch','event','subject','runner_or_visibility','token_time','key_fetch','key_fetch_exception','key_body','key_size','key_set','key_match','key_import','signature','signature_exception','verification_exception','sandbox_unavailable','exact_test_unavailable','provider_lookup_unavailable','schedule_unverified','cancellation_unconfirmed','cancellation_not_persisted','sandbox_qa_unavailable','history_probe_unavailable','history_provider_unavailable',...['400','401','403','404','429','500','502','503','504'].map(n=>'history_provider_http_'+n),'history_contract_unverified','customer_release_enabled'].includes(d.reason||d.state))category=d.reason||d.state;}catch{}
   }
   throw Error('Recovery endpoint HTTP '+r.status+'; revision='+ (revision?'current':'unconfirmed')+'; category='+category);
  }

@@ -2,7 +2,7 @@ import {inspectReconciliationRunner} from '../../_lib/plus-trial-live-runner-aut
 import {finishExistingSandboxQA} from '../../_lib/plus-trial-release-sandbox-qa.mjs';
 import {runTrialRecoveryStep,verifyStagedRecovery} from '../../_lib/plus-trial-live-periodic.mjs';
 import {probeLiveHistory} from '../../_lib/plus-trial-live-history-probe.mjs';
-const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-kin-recovery-revision':'pages-runtime-v4'}});
+const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-kin-recovery-revision':'pages-runtime-v5'}});
 export async function onRequestPost({request,env}={}){
  if(!request||new URL(request.url).origin!=='https://kindelora.pages.dev')return reply(403,{ok:false});
  const authorization=request.headers.get('authorization');
