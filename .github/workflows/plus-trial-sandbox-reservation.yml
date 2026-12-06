@@ -1,0 +1,23 @@
+name: PLUS trial sandbox reservation QA
+on:
+  pull_request:
+    paths:
+      - 'functions/_lib/plus-trial-sandbox-reservation.mjs'
+      - 'ops/plus-trial-sandbox-schema.sql'
+      - 'ops/plus-trial-sandbox-reservation.test.mjs'
+      - 'ops/test_plus_trial_sandbox_schema.py'
+      - '.github/workflows/plus-trial-sandbox-reservation.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --experimental-default-type=module --test ops/plus-trial-sandbox-reservation.test.mjs
+          python3 ops/test_plus_trial_sandbox_schema.py
