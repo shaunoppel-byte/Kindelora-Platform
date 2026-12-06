@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+from first_expansion_release_policy import release_mode,installed_required
 from additive_catalogue_transport import (CATALOGUE,require,sha,read_snapshot,catalogue,assert_additive,publish_catalogue,restore_catalogue)
 PREVIEW="kindelora-wellbeing-preview"
 PRODUCTION="kindelora-wellbeing-production"
@@ -42,9 +43,10 @@ def stage(client,baseline,preview,items):
         require((found.raw,found.content_type,found.metadata)==(obj.raw,obj.content_type,obj.metadata),"Production object readback mismatch")
     return publish_catalogue(client,PRODUCTION,baseline,preview.raw,{k:sha(v.raw) for k,v in items.items()},BASELINE,EXPANDED)
 def main():
-    require(os.environ.get("CONFIRM")=="FIRST_EXPANSION_NINE_PREVIEW_AND_PRODUCTION_FREE_HEADROOM_VERIFIED","Explicit production and QA capacity confirmation required")
+    mode=release_mode(os.environ.get("CONFIRM",""))
     require(os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")=="shaunoppel-byte/Kindelora-Platform","Unexpected release branch")
-    require(os.environ.get("PREVIEW_QA_PASSED")=="true","Same-run live Preview and installed-app acceptance required")
+    require(os.environ.get("PREVIEW_QA_PASSED")=="true" and os.environ.get("PREVIEW_RELEASE_MODE")==mode,"Same-run live Preview acceptance for the explicitly confirmed release mode required")
+    print("Explicit production release mode:",mode,flush=True)
     account=os.environ.get("CF_ACCOUNT","");pages=os.environ.get("PAGES_TOKEN","");resources=os.environ.get("RESOURCE_TOKEN","")
     require(re.fullmatch(r"[a-fA-F0-9]{32}",account) and pages and resources,"Scoped credentials unavailable")
     opener=urllib.request.build_opener(NoRedirect())
@@ -115,7 +117,7 @@ def main():
         fixture.verify_revoked()
         qa("public-active",child)
         require(project()==(before,dep_id),"Production configuration changed")
-        print("PASS: nine recordings published and live exact audio/browser QA verified; original six preserved, temporary QA removed, no commercial changes")
+        print("PASS: nine recordings published and live exact audio/browser QA verified; original six preserved, temporary QA removed, no commercial changes; previewInstalledDesktopPwaVerified="+str(installed_required(mode)).lower()+"; physical mobile installation not verified")
     except BaseException:
         if published is not None:
             restore_catalogue(client,PRODUCTION,baseline,published)

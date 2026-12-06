@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'wellbeing/live-first-expansion-preview.py'
+      - 'wellbeing/first_expansion_release_policy.py'
       - 'wellbeing/retire-first-expansion-preview.py'
       - 'wellbeing/installed-first-expansion-pwa.mjs'
       - 'wellbeing/native-preview-pwa.mjs'

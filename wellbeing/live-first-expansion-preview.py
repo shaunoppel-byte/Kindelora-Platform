@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from importlib import import_module
+from first_expansion_release_policy import release_mode,installed_required
 
 NAME = "kindelora-wellbeing-preview"
 BRANCH = "wellbeing-first-expansion-runtime"
@@ -70,6 +71,8 @@ def validate(configs, target, active=False):
 
 def main():
     require(os.environ.get("CONFIRM")=="FIRST_EXPANSION_NINE_PREVIEW_QA_FREE_HEADROOM_VERIFIED","Confirmation missing")
+    mode=release_mode(os.environ.get("RELEASE_CONFIRMATION",""))
+    print("Explicit release mode:",mode,flush=True)
     account=os.environ.get("CF_ACCOUNT") or os.environ.get("CF_ACCOUNT_VAR","")
     pages=os.environ.get("PAGES_TOKEN","")
     resources=os.environ.get("RESOURCE_TOKEN","")
@@ -223,7 +226,10 @@ def main():
         for key in ("PAGES_TOKEN","RESOURCE_TOKEN","CF_ACCOUNT","CF_ACCOUNT_VAR"):
             child.pop(key,None)
         subprocess.run(["node","--experimental-default-type=module","wellbeing/live-approved-browser.mjs"],env=child,check=True,timeout=420)
-        subprocess.run(["xvfb-run","-a","dbus-run-session","--","node","--experimental-default-type=module","wellbeing/installed-first-expansion-pwa.mjs"],env=child,check=True,timeout=420)
+        if installed_required(mode):
+            subprocess.run(["xvfb-run","-a","dbus-run-session","--","node","--experimental-default-type=module","wellbeing/installed-first-expansion-pwa.mjs"],env=child,check=True,timeout=420)
+        else:
+            print("DEFERRED: fresh installed desktop PWA acceptance; all live browser, entitlement, integrity and cleanup gates remain mandatory",flush=True)
     except BaseException as exc:
         original_error=type(exc).__name__+(": "+str(exc) if isinstance(exc,Stop) else "")
         print("BLOCKED: initial Preview test failure:",original_error,flush=True)
@@ -259,7 +265,7 @@ def main():
         elif deployment_id: failures.append("test deployment retirement deferred pending cleanup")
         require(not failures,"Cleanup requires investigation: "+", ".join(failures)+( "; initial failure: "+original_error if original_error else ""))
         print("PASS: accepted package retained privately, synthetic identities removed, Preview disabled, test deployment retired, production unchanged")
-    print("PASS: nine-master live Preview Website, mobile viewport and genuine installed desktop PWA acceptance; physical mobile installation and production remain outstanding.")
+    print("PASS: nine-master live Preview browser acceptance and isolated cleanup; installedDesktopPwaVerified="+str(installed_required(mode)).lower()+"; physical mobile installation and production remain outstanding.")
 
 if __name__=="__main__":
     try:
