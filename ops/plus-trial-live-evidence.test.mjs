@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {captureLiveTrialEvidence,liveTrialEvidenceReady} from '../functions/_lib/plus-trial-live-evidence.mjs';
+import {reconcileLiveTrial} from '../functions/_lib/plus-trial-live-reconciliation.mjs';
 import {cancelLiveTrial} from '../functions/_lib/plus-trial-live-cancellation.mjs';
 import {onRequestPost as cancelRoute} from '../functions/api/member/trial-live-cancel.js';
 import {activateVerifiedLiveTrial} from '../functions/_lib/plus-trial-live-activation.mjs';
@@ -154,4 +155,29 @@ test('expired trial remains cancellable; local state alone cannot claim provider
  assert.throws(()=>x.sql.prepare("UPDATE plus_trial_reservations SET status='cancelled',cancel_requested_ms=?,provider_cancelled_ms=?").run(now,now));
  const r=await cancelLiveTrial({env,reference,verifiedMemberId:memberId,clock:()=>now,fetchImpl:async()=>{throw Error('must not fetch unknown token');}});
  assert.equal(r.confirmed,false);assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancel_pending');
+});
+
+test('automatic reconciliation activates only after the actual persisted zero-value evidence and exact schedule',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_RECONCILIATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true'};
+ let calls=0;
+ const run=()=>reconcileLiveTrial({env,reference,clock:()=>now,fetchImpl:async(url,opt)=>{calls++;assert.equal(opt.method,'GET');assert.equal(url,'https://api.payfast.co.za/subscriptions/'+token+'/fetch');return new Response(JSON.stringify({code:200,status:'success',data:{response:{token,status:1,status_text:'ACTIVE',amount:15722,frequency:3,cycles:0,cycles_complete:0,run_date:'2026-12-14T00:00:00+02:00'}}}));}});
+ assert.equal((await run()).state,'awaiting_provider_evidence');assert.equal(calls,0);
+ assert.equal((await x.capture()).ok,true);
+ assert.equal((await run()).state,'trial_activated');assert.equal(calls,1);
+ assert.equal((await run()).state,'trial_activated');assert.equal(calls,1);
+ assert.equal((await x.access()).entitled,true);
+});
+test('automatic reconciliation cancels a late zero-setup mandate, not a positive payment',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_RECONCILIATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true'};
+ const at=bill-1000;let calls=0;
+ assert.equal((await x.capture({}, {nowMs:at})).ok,true);
+ const r=await reconcileLiveTrial({env,reference,clock:()=>at,fetchImpl:async(url,opt)=>{calls++;assert.equal(opt.method,'GET');return new Response(JSON.stringify({code:200,status:'success',data:{response:{token,status_text:'CANCELLED'}}}));}});
+ assert.equal(r.state,'known_mandates_cancelled');assert.equal(calls,1);assert.equal(x.sql.prepare('SELECT status FROM plus_trial_reservations').get().status,'cancelled');
+});
+test('positive receipt is quarantined for exact settlement integration, never inferred paid membership',async t=>{
+ const x=fixture(t),env={...x.env,PAYFAST_TRIAL_LIVE_RECONCILIATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_CANCELLATION_ENABLED:'true',PAYFAST_TRIAL_LIVE_SCHEDULE_VERIFICATION_ENABLED:'true'};
+ assert.equal((await x.capture({amount_gross:'157.22'}, {nowMs:bill})).ok,true);
+ let calls=0;
+ const r=await reconcileLiveTrial({env,reference,clock:()=>bill,fetchImpl:async()=>{calls++;throw Error('must not fetch or cancel');}});
+ assert.equal(r.state,'positive_payment_review_required');assert.equal(r.complete,false);assert.equal(calls,0);assert.equal((await x.access(bill)).entitled,false);assert.equal(x.sql.prepare('SELECT count(*) n FROM plus_trial_verified_conversions').get().n,0);
 });
