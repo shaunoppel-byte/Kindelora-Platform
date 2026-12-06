@@ -22,7 +22,7 @@ WHEN NOT EXISTS (
  AND e.amount_minor=NEW.amount_minor AND NEW.amount_minor=t.recurring_minor
  AND NEW.paid_ms>=a.next_charge_ms AND NEW.paid_ms>=t.earliest_charge_ms
  AND NEW.paid_ms<=e.observed_ms AND NEW.verified_ms>=e.observed_ms
- AND NOT EXISTS (SELECT 1 FROM plus_trial_live_provider_evidence other WHERE other.trial_reference=t.reference AND (other.mandate_digest<>a.mandate_digest OR other.classification NOT IN ('zero_setup_observed','positive_receipt_observed')))
+ AND NOT EXISTS (SELECT 1 FROM plus_trial_live_provider_evidence other WHERE other.trial_reference=t.reference AND (other.mandate_digest<>a.mandate_digest OR other.classification NOT IN ('zero_setup_observed','positive_receipt_observed') OR (other.amount_minor>0 AND other.provider_payment_ref<>e.provider_payment_ref)))
 )
 BEGIN SELECT RAISE(ABORT,'invalid verified first receipt'); END;
 CREATE TRIGGER IF NOT EXISTS plus_trial_live_first_receipt_immutable
