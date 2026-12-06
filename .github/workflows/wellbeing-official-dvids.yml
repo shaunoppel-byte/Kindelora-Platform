@@ -1,0 +1,36 @@
+name: Wellbeing official guided source and original loudness QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/official-dvids-candidates.json'
+      - 'wellbeing/qa-official-dvids.py'
+      - 'wellbeing/test_official_dvids.py'
+      - 'wellbeing/qa-original-breath-loudness.py'
+      - '.github/workflows/wellbeing-official-dvids.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing free audio tools
+        run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - run: python -m unittest discover -s wellbeing -p test_official_dvids.py
+      - name: Measure exact CC0 original without remux
+        run: python wellbeing/qa-original-breath-loudness.py "$RUNNER_TEMP/breath-original"
+      - name: Acquire seven candidates from separately verified official feed
+        run: python wellbeing/qa-official-dvids.py "$RUNNER_TEMP/official-guided"
+      - name: Remove temporary private media
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/breath-original" "$RUNNER_TEMP/official-guided"
