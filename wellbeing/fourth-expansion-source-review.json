@@ -1,0 +1,24 @@
+{
+  "baseline": {
+    "count": 12,
+    "sha256": "4cc89e3bd9d02170e3169db2d97805e114a2c48f47bbed1aab06620f1002e1f5",
+    "releaseRun": 47628028489
+  },
+  "browserRun": 47624977955,
+  "acquisitionRun": 47620873945,
+  "selected": [
+    {
+      "id": "soundscapes-08",
+      "candidate": "moraine-wetland-dawn",
+      "title": "Quiet Dawn at Moraine Wetland",
+      "suitabilityEvidence": "Publisher's 2016 wetland dawn field recording features red-winged blackbirds and other birds. Exact 635.376-second original with five detected quiet events, mean -40.8 dBFS, peak -5.8 dBFS; quiet natural ambience explicitly labelled rather than studio narration or a sleep guarantee. Exact desktop/mobile viewport playback and private transport passed. Source-based assessment, not individual listening score."
+    }
+  ],
+  "sourceRights": "https://www.nps.gov/romo/learn/photosmultimedia/soundlibrary.htm",
+  "sourcePublication": "https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm",
+  "rightsReviewDate": "2026-12-06",
+  "guidedHold": {
+    "browserRun": 47640109467,
+    "reason": "Commercial worldwide redistribution and original content suitability outstanding; three true peaks above zero. No guided masters approved in this release."
+  }
+}
