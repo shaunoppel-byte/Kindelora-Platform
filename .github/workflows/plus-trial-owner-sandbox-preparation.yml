@@ -1,0 +1,50 @@
+name: PLUS trial owner sandbox preparation
+on:
+  pull_request:
+    paths:
+      - 'ops/plus_trial_sandbox_configure.py'
+      - 'ops/test_plus_trial_sandbox_configure.py'
+      - '.github/workflows/plus-trial-owner-sandbox-preparation.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm isolated sandbox backup, free capacity and owner-only test preparation
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m unittest discover -s ops -p test_plus_trial_release_preflight.py
+          python3 -m unittest discover -s ops -p test_plus_trial_sandbox_configure.py
+  prepare:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirmation == 'APPROVED_OWNER_TRIAL_SANDBOX_ONLY_BACKUP_AND_FREE_CAPACITY_VERIFIED'
+    needs: tests
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      STAGING_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      CONFIRM: ${{ inputs.confirmation }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Provision exact isolated schema and read back
+        env:
+          CONFIRM: APPROVED_ISOLATED_TRIAL_SCHEMA_BACKUP_AND_FREE_CAPACITY_VERIFIED
+        run: python3 ops/plus_trial_release_preflight.py provision
+      - name: Configure only the owner sandbox and verify exact production deployment
+        run: python3 ops/plus_trial_sandbox_configure.py
