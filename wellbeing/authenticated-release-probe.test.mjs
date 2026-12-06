@@ -72,3 +72,13 @@ test('third expansion preserves ten prior pins and appends exactly two source-re
  assert.deepEqual(pins.slice(10).map(p=>p.id),['soundscapes-06','soundscapes-07']);
  assert.deepEqual(pins.slice(10).map(p=>p.expectedBytes),[9682592,8602680]);
 });
+
+test('fourth expansion preserves every prior pin and adds only quiet wetland dawn',async()=>{
+ const {thirdExpansionPins,fourthExpansionPins}=await import('./authenticated-release-probe.mjs');
+ const pins=await fourthExpansionPins();
+ assert.equal(pins.length,13);
+ assert.deepEqual(pins.slice(0,12),await thirdExpansionPins());
+ assert.equal(pins[12].id,'soundscapes-08');
+ assert.equal(pins[12].expectedBytes,15249056);
+ assert.equal(pins[12].sha256,'a11fce483695007dc6c97e69b07b988a46d2a6b2e8a1557eb91520b72e6fe53a');
+});
