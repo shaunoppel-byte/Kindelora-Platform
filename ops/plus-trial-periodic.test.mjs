@@ -13,7 +13,7 @@ function token(c={},h={}){
  return 'Bearer '+content+'.'+sign('RSA-SHA256',Buffer.from(content),privateKey).toString('base64url');
 }
 let fetches=0;
-const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'error');return new Response(JSON.stringify({keys:[{...publicKey.export({format:'jwk'}),kid:'fixture-key',use:'sig',alg:'RS256'}]}));}};
+const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);return new Response(JSON.stringify({keys:[{...publicKey.export({format:'jwk'}),kid:'fixture-key',use:'sig',alg:'RS256'}]}));}};
 test('only signed exact repository main scheduler identity is accepted',async()=>{
  assert.equal(await verifyReconciliationRunner(token(),opts),true);
  const immutable='repo:shaunoppel-byte@341908540/Kindelora-Platform@1445369496:ref:refs/heads/main';
@@ -36,4 +36,11 @@ test('unsigned requests never invoke recovery; disabled recovery never touches s
  assert.deepEqual(await runTrialRecoveryStep({env}),{ok:false,state:'disabled'});
  const request=new Request('https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',{method:'POST',headers:{'content-type':'application/json'},body:'{"probe":true}'});
  assert.equal((await onRequestPost({request,env})).status,403);
+});
+
+test('Pages-compatible key fetch rejects redirect and network exceptions without following another URL',async()=>{
+ let calls=0;
+ assert.equal(await inspectReconciliationRunner(token(),{...opts,fetchImpl:async(url,opt)=>{calls++;assert.equal(url,'https://token.actions.githubusercontent.com/.well-known/jwks');assert.equal(opt.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid'}});}}),'key_fetch');
+ assert.equal(calls,1);
+ assert.equal(await inspectReconciliationRunner(token(),{...opts,fetchImpl:async()=>{throw new TypeError('unsupported option');}}),'key_fetch_exception');
 });
