@@ -1,6 +1,6 @@
 import {inspectReconciliationRunner} from '../../_lib/plus-trial-live-runner-auth.mjs';
 import {finishExistingSandboxQA} from '../../_lib/plus-trial-release-sandbox-qa.mjs';
-import {runTrialRecoveryStep} from '../../_lib/plus-trial-live-periodic.mjs';
+import {runTrialRecoveryStep,verifyStagedRecovery} from '../../_lib/plus-trial-live-periodic.mjs';
 const reply=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','x-kin-recovery-revision':'pages-runtime-v4'}});
 export async function onRequestPost({request,env}={}){
  if(!request||new URL(request.url).origin!=='https://kindelora.pages.dev')return reply(403,{ok:false});
@@ -13,9 +13,10 @@ export async function onRequestPost({request,env}={}){
   const bytes=new Uint8Array(n);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.byteLength;}
   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   if(!data||Array.isArray(data)||typeof data!=='object'||Object.keys(data).length!==1)return reply(400,{ok:false});
-  const diagnostic=data.probe===true||data.sandboxCleanup===true;
+  const diagnostic=data.probe===true||data.sandboxCleanup===true||data.recoveryPreflight===true;
   const identity=await inspectReconciliationRunner(authorization,{allowPush:diagnostic});
   if(identity!=='verified')return reply(403,{ok:false,reason:identity});
+  if(data.recoveryPreflight===true){const r=await verifyStagedRecovery(env);return reply(r.ok?200:409,r);}
   if(data.sandboxCleanup===true){const r=await finishExistingSandboxQA({env});return reply(r.ok?200:409,r);}
   // Allows real production authentication proof with all charging flags off.
   if(data.probe===true)return reply(200,{ok:true,authenticated:true,runnerEnabled:env?.PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED==='true'});
