@@ -1,0 +1,32 @@
+name: Wellbeing primary CC0 guided acquisition
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/cc0-guided-candidates.json'
+      - 'wellbeing/qa-cc0-guided.py'
+      - 'wellbeing/test_cc0_guided.py'
+      - '.github/workflows/wellbeing-cc0-guided.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing free audio tools
+        run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+      - run: python -m unittest discover -s wellbeing -p test_cc0_guided.py
+      - run: python wellbeing/qa-cc0-guided.py "$RUNNER_TEMP/cc0-guided"
+      - name: Remove temporary private audio
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/cc0-guided"
