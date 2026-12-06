@@ -10,6 +10,7 @@ on:
       - 'ops/plus-trial-periodic-runner.mjs'
       - 'ops/plus_trial_recovery_stage.py'
       - 'functions/_lib/plus-trial-live-periodic.mjs'
+      - 'functions/_lib/plus-trial-live-history-probe.mjs'
       - 'functions/api/payfast/trial-periodic-reconciliation.js'
   schedule:
     - cron: '23 * * * *'
@@ -42,6 +43,7 @@ jobs:
     env:
       RUN_RECOVERY: ${{ github.event_name != 'push' && vars.KIN_TRIAL_RECOVERY_FREE_CAPACITY_APPROVED == 'true' }}
       FINISH_EXISTING_SANDBOX: 'false'
+      VERIFY_LIVE_HISTORY: ${{ github.event_name == 'push' }}
       VERIFY_STAGED_RECOVERY: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
