@@ -25,4 +25,21 @@ class CapacityTests(unittest.TestCase):
         self.assertFalse(r["indicativeStorageWithinAllowance"])
         self.assertFalse(r["indicativeAllOperationsWithinClassAAllowance"])
         self.assertFalse(r["automaticTransferAuthorized"])
+    def test_rest_storage_reports_snapshot_not_billing(self):
+        r=capacity.summarize_rest_storage({"success":True,"result":{"standard":{"published":{"payloadSize":1000,"metadataSize":10},"uploaded":{"payloadSize":200,"metadataSize":2}}}})
+        self.assertEqual(r["currentStoragePlusReserveBytes"],150001212)
+        self.assertTrue(r["storageSnapshotOnly"])
+    def test_missing_storage_state_not_assumed_zero(self):
+        for p in ({"success":False},{"success":True,"result":{"standard":{"published":{"payloadSize":1000,"metadataSize":10}}}}):
+            with self.assertRaises(ValueError): capacity.summarize_rest_storage(p)
+    def test_operations_can_be_read_without_storage_dataset(self):
+        p=data()
+        del p["data"]["viewer"]["accounts"][0]["r2StorageAdaptiveGroups"]
+        self.assertEqual(capacity.summarize_operations(p)["observedTotalRequests"],100)
+        self.assertNotIn("r2StorageAdaptiveGroups",capacity.OPERATIONS_QUERY)
+        self.assertEqual(capacity.OPERATIONS_QUERY.count("{"),capacity.OPERATIONS_QUERY.count("}"))
+    def test_invalid_operation_metrics_fail_closed(self):
+        p=data()
+        p["data"]["viewer"]["accounts"][0]["r2OperationsAdaptiveGroups"][0]["sum"]["requests"]=-1
+        with self.assertRaises(ValueError): capacity.summarize_operations(p)
 if __name__=="__main__": unittest.main()
