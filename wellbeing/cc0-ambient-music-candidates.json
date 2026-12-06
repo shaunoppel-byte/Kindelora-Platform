@@ -1,0 +1,65 @@
+{
+  "baseline": {
+    "count": 13,
+    "releaseRun": 47641515673,
+    "sha256": "6f5ff6aa8af6fc2befe7a9d66c1e0a1d0ac0b8dec3517ac76e2cadcb9fc5d9de"
+  },
+  "yellowstoneRun": 47646431535,
+  "recordings": [
+    {
+      "candidate": "holizna-meditation-1",
+      "title": "20 Minute Meditation 1",
+      "creator": "HoliznaCC0",
+      "category": "soundscapes",
+      "contentType": "instrumental meditation music",
+      "source": "https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/20-minute-meditation-1/",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "holizna-meditation-2",
+      "title": "20 Minute Meditation 2",
+      "creator": "HoliznaCC0",
+      "category": "soundscapes",
+      "contentType": "instrumental meditation music",
+      "source": "https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/20-minute-meditation-2/",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "holizna-meditation-4",
+      "title": "20 Minute Meditation 4",
+      "creator": "HoliznaCC0",
+      "category": "soundscapes",
+      "contentType": "instrumental meditation music",
+      "source": "https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/20-minute-meditation-4/",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "holizna-meditation-6",
+      "title": "20 Minute Meditation 6",
+      "creator": "HoliznaCC0",
+      "category": "soundscapes",
+      "contentType": "instrumental meditation music",
+      "source": "https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/20-minute-meditation-6/",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "approved": false,
+      "commercialRightsVerified": false
+    },
+    {
+      "candidate": "holizna-meditation-7",
+      "title": "20 Minute Meditation 7",
+      "creator": "HoliznaCC0",
+      "category": "soundscapes",
+      "contentType": "instrumental meditation music",
+      "source": "https://freemusicarchive.org/music/holiznacc0/space-sleep-meditation/20-minute-meditation-7/",
+      "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "approved": false,
+      "commercialRightsVerified": false
+    }
+  ]
+}
