@@ -8,7 +8,10 @@ if(!host||document.getElementById('kc-plus-identity'))return;
 const strip=document.createElement('div');strip.id='kc-plus-identity';strip.className='kc-plus-identity'+(player?' kc-plus-player':'');strip.hidden=true;
 const link=document.createElement('a');link.href='/member-welcome.html#membership-state';link.setAttribute('aria-label','View your KINDELORA PLUS membership');
 const ns='http://www.w3.org/2000/svg',crown=document.createElementNS(ns,'svg');crown.setAttribute('viewBox','0 0 24 24');crown.setAttribute('aria-hidden','true');crown.setAttribute('class','kc-plus-crown');
-for(const d of ['M3 7l4.5 4.5L12 4l4.5 7.5L21 7l-2 12H5z','M5 16h14']){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);crown.append(p);}
+const svgNode=(name,attrs)=>{const node=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node;};
+const defs=svgNode('defs',{}),gold=svgNode('linearGradient',{id:'kc-plus-crown-metal',x1:'0%',y1:'0%',x2:'90%',y2:'100%'});
+for(const [offset,color] of [['0%','#fff0bc'],['40%','#d2a153'],['65%','#ffe4a3'],['100%','#b28040']])gold.append(svgNode('stop',{offset,'stop-color':color}));
+defs.append(gold);crown.append(defs,svgNode('path',{d:'M3 7l4.5 4.5L12 4l4.5 7.5L21 7l-2 12H5z',class:'kc-gold-fill'}),svgNode('path',{d:'M5 16h14'}));
 const medallion=document.createElement('span');medallion.className='kc-plus-medallion';medallion.append(crown);
 const copy=document.createElement('span');copy.className='kc-plus-copy';
 const word=document.createElement('span');word.className='kc-plus-wordmark';
@@ -24,7 +27,15 @@ const benefits=document.getElementById('plus-member-benefits'),benefitsLink=docu
 const personalise=active=>{
  if(benefits)benefits.hidden=!active;
  if(benefitsLink){
-  benefitsLink.textContent=active?'Explore My PLUS Benefits':'Discover KINDELORA PLUS';
+  if(active){
+   if(benefitsLink.dataset.verifiedMember!=='true'){
+    const icon=svgNode('svg',{viewBox:'0 0 24 24',class:'kc-benefit-icon','aria-hidden':'true'});
+    icon.append(svgNode('path',{d:'M3 7l4.5 4.5L12 4l4.5 7.5L21 7l-2 12H5z M5 16h14'}));
+    const chevron=svgNode('svg',{viewBox:'0 0 24 24',class:'kc-benefit-icon kc-benefit-arrow','aria-hidden':'true'});
+    chevron.append(svgNode('path',{d:'M9 5l7 7-7 7'}));
+    benefitsLink.replaceChildren(icon,document.createTextNode('Explore My PLUS Benefits'),chevron);
+   }
+  }else benefitsLink.textContent='Discover KINDELORA PLUS';
   benefitsLink.href=active?'#plus-member-benefits':'/plus-checkout.html';
   if(active)benefitsLink.dataset.verifiedMember='true';else delete benefitsLink.dataset.verifiedMember;
  }
