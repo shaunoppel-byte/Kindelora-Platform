@@ -1,0 +1,27 @@
+name: Wellbeing second content release safety
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/*second-expansion*.py'
+      - 'wellbeing/second_expansion_plan.py'
+      - 'wellbeing/test_second_expansion_plan.py'
+      - 'wellbeing/authenticated-release-probe*.mjs'
+      - 'wellbeing/live-approved-browser.mjs'
+      - '.github/workflows/wellbeing-second-content-release*.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python3 -m py_compile wellbeing/second_expansion_plan.py wellbeing/transfer-second-expansion-preview.py wellbeing/live-second-expansion-preview.py wellbeing/publish-second-expansion-production.py
+          python3 -m unittest discover -s wellbeing -p test_second_expansion_plan.py
+          python3 -m unittest discover -s wellbeing -p test_additive_catalogue_transport.py
+          node --test wellbeing/authenticated-release-probe.test.mjs
+          node --check wellbeing/live-approved-browser.mjs

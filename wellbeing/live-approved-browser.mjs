@@ -1,7 +1,7 @@
 // Real HTTPS Preview, approved six exact masters, synthetic members only; no installed-device claim.
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
-import {verifyCombined,verifyFirstExpansion,firstExpansionPins} from './authenticated-release-probe.mjs';
+import {verifyCombined,verifyFirstExpansion,firstExpansionPins,verifySecondExpansion,secondExpansionPins} from './authenticated-release-probe.mjs';
 import {finalDrafts} from './final-draft-register.mjs';
 const origin=process.env.QA_PREVIEW_ORIGIN,plus=process.env.QA_PLUS_TOKEN,free=process.env.QA_FREE_TOKEN;
 const pw=process.env.WELLBEING_PLAYWRIGHT_MODULE;
@@ -13,8 +13,9 @@ const {chromium}=await import(pathToFileURL(pw).href);
 let browser;
 try{
  const expansion=process.env.QA_FIRST_EXPANSION==='true';
- const pins=expansion?await firstExpansionPins():finalDrafts;
- const verifyRelease=expansion?verifyFirstExpansion:verifyCombined;
+ const second=process.env.QA_SECOND_EXPANSION==='true';
+ const pins=second?await secondExpansionPins():expansion?await firstExpansionPins():finalDrafts;
+ const verifyRelease=second?verifySecondExpansion:expansion?verifyFirstExpansion:verifyCombined;
  const result=await verifyRelease({base:origin,allowedOrigin:origin,plusCookie:'kindelora_session='+plus,freeCookie:'kindelora_session='+free});
  assert.equal(result.sessions.length,pins.length);
  assert.ok(result.sessions.every(r=>r.exactMasterVerified));

@@ -53,3 +53,13 @@ test('first expansion pins contain original six plus three exact NPS masters',as
 test('published catalogue and session metadata must match reviewed master',async()=>{
  await assert.rejects(verify({...config,expectedTitle:'Exact title'},mock),/Published catalogue metadata mismatch/);
 });
+
+test('second expansion preserves the previous nine exact master pins and appends Moraine only',async()=>{
+ const {secondExpansionPins,firstExpansionPins}=await import('./authenticated-release-probe.mjs');
+ const pins=await secondExpansionPins();
+ assert.equal(pins.length,10);
+ assert.deepEqual(pins.slice(0,9),await firstExpansionPins());
+ assert.equal(pins[9].id,'soundscapes-05');
+ assert.equal(pins[9].expectedBytes,6857952);
+ assert.equal(pins[9].sha256,'8fd2ad1bbffd4656af6d3083016b0d7122046a1577e596179d01ba5407f62bb9');
+});

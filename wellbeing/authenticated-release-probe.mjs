@@ -89,6 +89,23 @@ export async function verifyFirstExpansion(config,fetcher=fetch){
  }
  return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
 }
+export async function secondExpansionPins(){
+ const base=await firstExpansionPins();
+ const review=JSON.parse(await readFile(new URL('./expansion-batch-03.json',import.meta.url),'utf8'));
+ const evidence=JSON.parse(await readFile(new URL('./nps-batch-02-technical-evidence.json',import.meta.url),'utf8'));
+ const row=review.selected?.[0],p=evidence.recordings.find(r=>r.candidate==='moraine-evening');
+ if(review.liveBaseline?.releaseRun!==47619284965||review.selected?.length!==1||row.id!=='soundscapes-05'||row.candidate!=='moraine-evening'||p?.sourceSha256!=='8fd2ad1bbffd4656af6d3083016b0d7122046a1577e596179d01ba5407f62bb9'||p.sourceBytes!==6857952||p.duration!==239.304||p.fullDecodeVerified!==true)throw Error('Unexpected second expansion pin');
+ return [...base,{id:row.id,title:row.title,duration:Math.round(p.duration),sha256:p.sourceSha256,expectedBytes:p.sourceBytes}];
+}
+export async function verifySecondExpansion(config,fetcher=fetch){
+ const results=[];
+ for(const p of await secondExpansionPins()){
+  const r=await verify({...config,id:p.id,expectedSha256:p.sha256,expectedBytes:p.expectedBytes,expectedTitle:p.title,expectedDuration:p.duration},fetcher);
+  if(!r.exactMasterVerified)throw Error('Missing exact master proof');
+  results.push({id:p.id,...r});
+ }
+ return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await verify({base:process.env.WELLBEING_PROBE_BASE,allowedOrigin:process.env.WELLBEING_PROBE_ALLOWED_ORIGIN,id:process.env.WELLBEING_PROBE_SESSION,plusCookie:process.env.WELLBEING_PROBE_PLUS_COOKIE,freeCookie:process.env.WELLBEING_PROBE_FREE_COOKIE}),null,2));}
  catch{console.error('Authenticated release verification failed; inspect configuration and deployment privately.');process.exitCode=1;}
