@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Confirm free-tier headroom for remaining production storage and isolated Preview and production QA
+        description: Confirm release scope and free-tier headroom; strict or explicit content release with installed App QA deferred
         required: true
         type: string
 permissions:
@@ -24,9 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Confirm scoped deployment and capacity
+        id: scope
         env:
           CONFIRM: ${{ inputs.confirmation }}
-        run: test "$CONFIRM" = FIRST_EXPANSION_NINE_PREVIEW_AND_PRODUCTION_FREE_HEADROOM_VERIFIED
+        run: |
+          mode=$(PYTHONPATH=wellbeing python3 -c 'import os; from first_expansion_release_policy import release_mode; print(release_mode(os.environ["CONFIRM"]))')
+          case "$mode" in full-installed-qa|content-release) ;; *) exit 1 ;; esac
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -53,10 +57,11 @@ jobs:
         run: |
           python wellbeing/reproduce-nps-batch.py "$RUNNER_TEMP/nps-batch"
           python wellbeing/build-first-expansion-package.py "$RUNNER_TEMP/nps-batch" "$RUNNER_TEMP/first-expansion"
-      - name: Verify live nine-recording Preview and installed desktop App, then retire QA
+      - name: Verify live nine-recording Preview for selected release scope, then retire QA
         id: preview_qa
         env:
           CONFIRM: FIRST_EXPANSION_NINE_PREVIEW_QA_FREE_HEADROOM_VERIFIED
+          RELEASE_CONFIRMATION: ${{ inputs.confirmation }}
           PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
         run: |
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
@@ -66,6 +71,7 @@ jobs:
         env:
           CONFIRM: ${{ inputs.confirmation }}
           PREVIEW_QA_PASSED: 'true'
+          PREVIEW_RELEASE_MODE: ${{ steps.scope.outputs.mode }}
           PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
         run: |
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
