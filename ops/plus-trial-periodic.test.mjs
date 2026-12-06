@@ -81,3 +81,20 @@ test('live history diagnostic is bounded, read-only and never attests timezone o
  const request=new Request('https://kindelora.pages.dev/api/payfast/trial-periodic-reconciliation',{method:'POST',headers:{'content-type':'application/json'},body:'{"historyProbe":true}'});
  assert.equal((await onRequestPost({request,env})).status,403);
 });
+
+test('history 403 triggers only one signed read-only ping and never passes the history gate',async()=>{
+ const {probeLiveHistory}=await import('../functions/_lib/plus-trial-live-history-probe.mjs');
+ const env={PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:'10000001',PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:'fixture'};
+ const clock=()=>Date.parse('2026-12-06T22:30:00Z');
+ for(const [status,body,state] of [[200,'"Payfast API"','history_403_ping_ok'],[403,'private','history_403_ping_denied'],[200,'unexpected','history_403_ping_unverified'],[200,'x'.repeat(257),'history_403_ping_unverified'],[302,'','history_403_ping_unverified']]){
+  let calls=0;
+  const result=await probeLiveHistory({env,clock,fetchImpl:async(url,opt)=>{
+   calls++;assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');
+   if(calls===1){assert.match(url,/transactions\/history\?/);return new Response('private',{status:403});}
+   assert.equal(url,'https://api.payfast.co.za/ping');
+   assert.equal(opt.headers.signature,createHash('md5').update('merchant-id=10000001&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&version=v1').digest('hex'));
+   return new Response(body,{status});
+  }});
+  assert.deepEqual(result,{ok:false,state});assert.equal(calls,2);
+ }
+});
