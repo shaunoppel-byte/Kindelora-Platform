@@ -6,11 +6,11 @@ const root=new URL('../',import.meta.url),read=p=>readFileSync(new URL(p,root)),
 const browser=await chromium.launch({headless:true});
 try{
  for(const [width,height] of [[320,720],[393,852],[1440,900]]){
-  const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'}),page=await context.newPage(),errors=[],actions=[];
+  const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage(),errors=[],actions=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('requestfailed',r=>{if(r.isNavigationRequest())console.log('Navigation request failed:',new URL(r.url()).origin,r.failure()?.errorText);});
   let deny=false,offer=null,reserved=false,posted=0,lookups=0,noticeSent=false;
-  await page.route('**/*',async route=>{
+  await context.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    const json=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
    if(u.href==='https://sandbox.payfast.co.za/eng/process'){
@@ -33,7 +33,7 @@ try{
     throw Error('unexpected action');
    }
    const files={'/trial-sandbox-qa.html':'text/html','/trial-sandbox-qa.css':'text/css','/trial-sandbox-qa.js':'text/javascript','/icon.svg':'image/svg+xml','/assets/kindelora-monday-cinematic-bg.webp':'image/webp'};
-   if(files[u.pathname])return route.fulfill({contentType:files[u.pathname],body:read(u.pathname.slice(1))});
+   if(files[u.pathname]){const headers=u.pathname==='/trial-sandbox-qa.html'?{'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://sandbox.payfast.co.za https://www.payfast.co.za"}:{};return route.fulfill({contentType:files[u.pathname],headers,body:read(u.pathname.slice(1))});}
    return route.abort();
   });
   const click=async id=>page.locator('#'+id).click(),visible=async id=>page.locator('#'+id).isVisible(),enabled=async id=>page.locator('#'+id).isEnabled();
