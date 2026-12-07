@@ -79,3 +79,24 @@ const calendar=calendarContext.window.KindeloraCalendar;
  const before=requests;await nodes['moment-form'].emit('submit',{preventDefault(){}});assert.equal(requests,before);
  console.log('PASS: actual Special Moments controller hides private dates, clears unsaved changes, revalidates session and rejects stale responses and offline saves');
  })().catch(e=>{console.error(e);process.exitCode=1});
+
+ // Profile uses the same privacy-first session lifecycle; exercise the real controller.
+ (async()=>{
+ const nodes={};class El{constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.dataset={};this.handlers={}}addEventListener(n,f){this.handlers[n]=f}emit(n,e={}){return this.handlers[n]?.(e)}}
+ for(const id of ['session-status','profile-content','preferred-name','save-name','name-status','name-form'])nodes[id]=new El();
+ const doc=new El(),win=new El(),nav={onLine:true};doc.getElementById=id=>nodes[id];let prefStatus=200,hold=null,requests=0;
+ const response=(status,data)=>({status,json:async()=>data});
+ const fetch=async(url,opts)=>{requests++;assert.equal(opts.cache,'no-store');if(url==='/api/member/me')return response(200,{authenticated:true});assert.equal(url,'/api/member/preferences');if(hold)return hold;return response(prefStatus,{preferred_name:'Private name'});};
+ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
+ vm.runInNewContext(fs.readFileSync('my-kindelora.js','utf8'),{document:doc,window:win,navigator:nav,location:{replace(){}},fetch});
+ await settle();assert.equal(nodes['profile-content'].hidden,false);assert.equal(nodes['preferred-name'].value,'Private name');
+ doc.hidden=true;doc.emit('visibilitychange');assert.equal(nodes['preferred-name'].value,'');assert.equal(nodes['profile-content'].hidden,true);
+ prefStatus=401;doc.hidden=false;doc.emit('visibilitychange');await settle();assert.equal(nodes['profile-content'].hidden,true);assert.equal(nodes['save-name'].disabled,true);
+ prefStatus=200;win.emit('online');await settle();assert.equal(nodes['preferred-name'].value,'Private name');
+ let resolve;hold=new Promise(r=>resolve=r);nodes['preferred-name'].value='Updated';const saving=nodes['name-form'].emit('submit',{preventDefault(){}});
+ doc.hidden=true;doc.emit('visibilitychange');resolve(response(200,{preferred_name:'Updated'}));hold=null;await saving;assert.equal(nodes['preferred-name'].value,'');assert.equal(nodes['profile-content'].hidden,true);
+ doc.hidden=false;doc.emit('visibilitychange');await settle();assert.equal(nodes['preferred-name'].value,'Private name');
+ nav.onLine=false;win.emit('offline');const before=requests;await nodes['name-form'].emit('submit',{preventDefault(){}});assert.equal(requests,before);
+ assert.match(profile,/my-kindelora\.js\?v=4/);
+ console.log('PASS: actual profile controller hides private name, revalidates session, suppresses stale save results and prevents offline edits');
+ })().catch(e=>{console.error(e);process.exitCode=1});
