@@ -11,7 +11,7 @@ for attempt in 1 2 3 4 5 6; do
      grep -Fq 'Special Moments' "$dir/page" &&
      grep -Fq 'moment-card-preview' "$dir/page" &&
      grep -Fq 'special-moments-kindness-card.js?v=6' "$dir/page" &&
-     grep -Fq 'special-moments.js?v=15' "$dir/page" &&
+     grep -Fq 'special-moments.js?v=16' "$dir/page" &&
      grep -Fq 'special-moments-calendar.js?v=2' "$dir/page" &&
      grep -Fq 'Explore kindness cards' "$dir/profile" &&
      grep -Fq 'Automatic KINDELORA reminders are not yet available' "$dir/profile"; then
@@ -24,6 +24,7 @@ test "$ready" = true || { echo 'Expected production member-page versions and cop
 for file in special-moments.js special-moments-kindness-card.js special-moments-calendar.js; do
   curl --fail --silent --show-error --location --max-time 25 --retry 2 "$base/$file" -o "$dir/$file"
 done
+grep -Fq 'function resetPrivate' "$dir/special-moments.js" || { echo 'Private session lifecycle protection not deployed'; exit 1; }
 grep -Fq 'moment-share-status' "$dir/special-moments.js" || { echo 'Production per-card feedback not deployed'; exit 1; }
 grep -Fq 'const PREMIUM_ASSETS=' "$dir/special-moments-kindness-card.js" || { echo 'Premium card artwork mapping missing'; exit 1; }
 grep -Fq 'const prepared=new Map()' "$dir/special-moments-kindness-card.js" || { echo 'Production share preloading not deployed'; exit 1; }
