@@ -86,7 +86,7 @@ test('history 403 triggers only one signed read-only ping and never passes the h
  const {probeLiveHistory}=await import('../functions/_lib/plus-trial-live-history-probe.mjs');
  const env={PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:'10000001',PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:'fixture'};
  const clock=()=>Date.parse('2026-12-06T22:30:00Z');
- for(const [status,body,state] of [[200,'"Payfast API"','history_403_ping_ok'],[403,'private','history_403_ping_denied'],[200,'unexpected','history_403_ping_unverified'],[200,'x'.repeat(257),'history_403_ping_unverified'],[302,'','history_403_ping_unverified']]){
+ for(const [status,body,state] of [[200,'"Payfast API"','history_403_ping_ok'],[403,'private','history_403_ping_403_other'],[200,'unexpected','history_403_ping_200_other'],[200,'x'.repeat(257),'history_403_ping_oversized'],[302,'','history_403_ping_redirect']]){
   let calls=0;
   const result=await probeLiveHistory({env,clock,fetchImpl:async(url,opt)=>{
    calls++;assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');
@@ -95,6 +95,15 @@ test('history 403 triggers only one signed read-only ping and never passes the h
    assert.equal(opt.headers.signature,createHash('md5').update('merchant-id=10000001&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&version=v1').digest('hex'));
    return new Response(body,{status});
   }});
-  assert.deepEqual(result,{ok:false,state});assert.equal(calls,2);
+  assert.deepEqual(result,{ok:false,state,historyDenialType:'other'});assert.equal(calls,2);
  }
+});
+
+test('provider edge denial categories are fixed and never contain response data',async()=>{
+ const {probeLiveHistory}=await import('../functions/_lib/plus-trial-live-history-probe.mjs');
+ const env={PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'true',PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'true',PAYFAST_LIVE_MERCHANT_ID:'10000001',PAYFAST_SANDBOX_MERCHANT_ID:'10000000',PAYFAST_LIVE_PASSPHRASE:'fixture'};
+ let calls=0;
+ const r=await probeLiveHistory({env,fetchImpl:async()=>++calls===1?new Response('private',{status:403,headers:{'cf-mitigated':'challenge','content-type':'text/html'}}):new Response('private',{status:403,headers:{'content-type':'application/json'}})});
+ assert.deepEqual(r,{ok:false,state:'history_403_ping_403_json',historyDenialType:'challenge'});
+ assert.equal(calls,2);
 });
