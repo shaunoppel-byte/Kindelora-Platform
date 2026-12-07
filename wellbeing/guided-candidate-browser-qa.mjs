@@ -152,11 +152,15 @@ try{
    });
    console.log('PASS:',name,'service-worker ready');
    for(const id of records.keys()){
+    // Begin observing before navigation: Chromium can request and buffer the
+    // complete short recording during the player's initialization, before Play.
+    await page.goto(origin+'/offline.html');
+    await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    const before=audioOriginRequests;
     await page.goto(player(id));
     await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
     await page.waitForFunction(()=>!document.querySelector('#player').hidden);
     const hasPrivateCache=()=>page.evaluate(async()=>{for(const k of await caches.keys()){const c=await caches.open(k);for(const r of await c.keys())if(new URL(r.url).pathname.startsWith('/api/wellbeing/'))return true;}return false;});
-    const before=audioOriginRequests;
     await page.locator('#player').evaluate(a=>a.play());
     await page.waitForFunction(()=>document.querySelector('#player').currentTime>0.3);
     await page.locator('#stop').click();
