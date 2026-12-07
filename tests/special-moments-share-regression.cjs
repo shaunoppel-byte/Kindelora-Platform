@@ -11,5 +11,29 @@ assert.match(profile,/Automatic KINDELORA reminders are not yet available/);
 assert.doesNotMatch(profile,/premium cards are not yet available|cards are being prepared|being introduced in stages/i);
 assert.match(html,/February 29 recurrences normally occur only in leap years/);
 assert.match(html,/Choose alerts in your calendar app/);
-assert.match(fs.readFileSync('tests/special-moments-production-smoke.sh','utf8'),/special-moments\.js\?v=14/);
+assert.match(fs.readFileSync('tests/special-moments-production-smoke.sh','utf8'),/special-moments\.js\?v=15/);
 console.log('PASS: dashboard and Special Moments readiness copy and smoke version aligned');
+
+const calendarSource=fs.readFileSync('special-moments-calendar.js','utf8');
+class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-07T12:00:00Z']))} }
+let calendarBlob;const calendarCalls=[];
+const calendarContext={window:{},Date:FixedDate,crypto:{randomUUID:()=> '12345678-1234-1234-1234-123456789abc'},TextEncoder,Blob,File:class extends Blob{constructor(parts,name,options){super(parts,options);this.name=name}},URL:{createObjectURL(blob){calendarBlob=blob;return 'blob:calendar'},revokeObjectURL(){}},document:{createElement:()=>({click(){},remove(){}}),body:{append(){}}},navigator:{canShare:()=>true,share:async p=>{calendarCalls.push(p)}},setTimeout(){}};
+vm.runInNewContext(calendarSource,calendarContext);
+const calendar=calendarContext.window.KindeloraCalendar;
+(async()=>{
+ calendar.download({month:12,day:7,label:'Today'});
+ let ics=await calendarBlob.text();assert.match(ics,/DTSTART;VALUE=DATE:20261207\r\n/);assert.match(ics,/DTEND;VALUE=DATE:20261208\r\n/);assert.doesNotMatch(ics,/BEGIN:VALARM/);
+ calendar.download({month:2,day:29,label:'Leap day'},7);
+ ics=await calendarBlob.text();assert.match(ics,/DTSTART;VALUE=DATE:20280229/);assert.match(ics,/DTEND;VALUE=DATE:20280301/);assert.match(ics,/RRULE:FREQ=YEARLY/);assert.match(ics,/TRIGGER:-P7D/);assert.match(ics,/ACTION:DISPLAY/);
+ calendar.download({month:1,day:1,label:'New year'},14);
+ ics=await calendarBlob.text();assert.match(ics,/DTSTART;VALUE=DATE:20270101/);assert.match(ics,/TRIGGER:-P14D/);
+ assert.throws(()=>calendar.download({month:4,day:31,label:'Invalid'}));
+ assert.throws(()=>calendar.download({month:1,day:1,label:'Invalid reminder'},3));
+ assert.equal(await calendar.share({month:12,day:31,label:'A, B; C\r\nATTENDEE:bad'},1),'file');
+ const shared=await calendarCalls[0].files[0].text();
+ assert.match(shared,/DTEND;VALUE=DATE:20270101/);assert.match(shared,/TRIGGER:-P1D/);
+ assert.doesNotMatch(shared,/\r\nATTENDEE:/);
+ calendarContext.navigator.canShare=()=>false;
+ assert.equal(await calendar.share({month:1,day:1,label:'Private'}),'unsupported');
+ console.log('PASS: next local-date occurrence, leap day, recurrence, opt-in reminders and private file share');
+})().catch(e=>{console.error(e);process.exitCode=1});
