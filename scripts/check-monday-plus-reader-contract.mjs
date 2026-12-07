@@ -27,3 +27,17 @@ assert.match(route,/private, no-store/);
 assert.match(sw,/url\.pathname\.startsWith\("\/api\/"\)/,'PWA must bypass API caching');
 assert.ok(!JSON.parse(sw.match(/const ASSETS=(\[[^;]*\]);/s)[1]).includes('/motivational-monday.html'),'Monday page must not be precached');
 console.log('PASS: website/PWA Monday reader uses private verified PLUS endpoint, no static audio source, no API precache');
+
+const registry=JSON.parse(read('content/motivational-monday-registry.json'));
+const december=registry.messages.find(m=>m.id==='mm-2026-12-07');
+assert.ok(december);
+assert.equal(december.publication_status,'preview_only');
+assert.equal(december.publication_date,null);
+assert.match(page,/id="monday-library"/);
+assert.match(page,/edition=mm-2026-12-07#weekly-message/);
+assert.match(page,/edition=mm-2026-11-16#weekly-message/);
+assert.match(reader,/Object\.hasOwn\(editions,requested\)/);
+assert.match(reader,/data\?\.edition_id!==edition/);
+assert.doesNotMatch(page,/Perhaps the most precious gift we can give someone/);
+assert.doesNotMatch(reader,/Perhaps the most precious gift we can give someone/);
+console.log('PASS: dated library previews, allowlisted edition navigation and protected full reflection');
