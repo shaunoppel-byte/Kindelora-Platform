@@ -26,6 +26,8 @@ on:
       - 'ops/plus-trial-finance-schema.sql'
       - 'ops/plus-trial-schema.sql'
       - 'ops/plus-trial-live-evidence.test.mjs'
+      - 'functions/_lib/plus-trial-report-candidate.mjs'
+      - 'ops/plus-trial-report-candidate.test.mjs'
       - '.github/workflows/plus-trial-live-evidence-qa.yml'
 permissions:
   contents: read
@@ -38,4 +40,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs ops/plus-trial-periodic.test.mjs
+      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs ops/plus-trial-periodic.test.mjs ops/plus-trial-report-candidate.test.mjs
