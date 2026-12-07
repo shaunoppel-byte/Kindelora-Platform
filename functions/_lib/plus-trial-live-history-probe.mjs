@@ -46,10 +46,12 @@ export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch
   const now=clock();if(!Number.isSafeInteger(now)||now<0)return deny('history_probe_unavailable');
   const day=new Date(now+7200000).toISOString().slice(0,10);
   const headers={'merchant-id':env.PAYFAST_LIVE_MERCHANT_ID,version:'v1',timestamp:new Date(now).toISOString().slice(0,19)+'+00:00'};
-  const query={from:day,to:day,limit:'1',offset:'0'};
+  // PayFast officially documents the daily history resource for a single day.
+  // Use it as the primary diagnostic, not as a retry after an access denial.
+  const query={date:day,limit:'1',offset:'0'};
   const values={...headers,...query,passphrase:env.PAYFAST_LIVE_PASSPHRASE.trim()};
   headers.signature=md5(Object.keys(values).sort().map(k=>k+'='+encode(values[k])).join('&'));
-  const r=await fetchImpl('https://api.payfast.co.za/transactions/history?'+new URLSearchParams(query),{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
+  const r=await fetchImpl('https://api.payfast.co.za/transactions/history/daily?'+new URLSearchParams(query),{method:'GET',headers:{...headers,accept:'application/json','Cache-Control':'no-cache'},redirect:'manual',signal:AbortSignal.timeout(8000)});
   if(r.status===403){const p=await isolate403({env,clock,fetchImpl});return {...p,historyDenialType:denialType(r)};}
   if(r.status!==200||!r.ok)return deny([400,401,403,404,429,500,502,503,504].includes(r.status)?'history_provider_http_'+r.status:'history_provider_unavailable');
   const reader=r.body?.getReader();if(!reader)return deny('history_contract_unverified');
@@ -58,6 +60,6 @@ export async function probeLiveHistory({env,clock=()=>Date.now(),fetchImpl=fetch
   const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
   const rows=parsePayfastHistory(data.response);
   if(!rows||rows.length>1)return deny('history_contract_unverified');
-  return {ok:true,historyEndpointVerified:true,historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false};
+  return {ok:true,historyEndpointVerified:true,historyResource:'daily',historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false};
  }catch{return deny('history_probe_unavailable');}
 }
