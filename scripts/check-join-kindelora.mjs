@@ -60,3 +60,16 @@ assert.match(helpPage,/Your statutory rights remain unaffected/);
 assert.match(helpPage,/Merchant-review disclosure/);
 assert.doesNotMatch(helpPage,/<form\b|<input\b/);
 console.log('PASS: customer billing help, no duplicate-payment instruction, no credential collection, existing merchant safeguards retained');
+
+ // Current customer privacy disclosures must not describe a registration-disabled preview.
+ const privacy=read('privacy.html');
+ assert.doesNotMatch(privacy,/Paid memberships, checkout, account registration and recurring notifications are not active|Free preview — information/);
+ assert.match(privacy,/Free account registration is available/);
+ assert.match(privacy,/Clearing browser storage does not delete information stored in your member account/);
+ assert.match(privacy,/Special Moments uses an occasion type, label, month and day/);
+ assert.match(privacy,/creating a free account does not initiate a payment/);
+ assert.match(privacy,/seven-day trial is not currently available/);
+ assert.match(privacy,/mailto:oppelenterprises@gmail.com/);
+ assert.match(privacy,/not establish a final retention schedule or replace a formally reviewed privacy notice/);
+ for(const link of ['/my-kindelora.html','/special-moments.html','/payment-information.html','/terms.html','/legal-company.html','/contact.html'])assert.ok(privacy.includes('href="'+link+'"'),link);
+ console.log('PASS: current account and member storage disclosure, customer support and payment privacy; legal review qualification retained');
