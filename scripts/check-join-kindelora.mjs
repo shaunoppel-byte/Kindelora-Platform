@@ -73,3 +73,26 @@ console.log('PASS: customer billing help, no duplicate-payment instruction, no c
  assert.match(privacy,/not establish a final retention schedule or replace a formally reviewed privacy notice/);
  for(const link of ['/my-kindelora.html','/special-moments.html','/payment-information.html','/terms.html','/legal-company.html','/contact.html'])assert.ok(privacy.includes('href="'+link+'"'),link);
  console.log('PASS: current account and member storage disclosure, customer support and payment privacy; legal review qualification retained');
+
+ // Actual read-only payment-history controller, synthetic receipts only.
+ {
+ class El{constructor(){this.hidden=false;this.disabled=false;this.textContent='';this.children=[];this.handlers={}}addEventListener(e,f){this.handlers[e]=f}emit(e,arg={}){return this.handlers[e]?.(arg)}append(...els){this.children.push(...els)}replaceChildren(...els){this.children=els}}
+ const nodes=Object.fromEntries(['payment-status','payment-rows','payment-table','payment-login','payment-refresh'].map(id=>[id,new El()]));
+ const doc=new El(),win=new El(),nav={onLine:true};doc.getElementById=id=>nodes[id];doc.createElement=()=>new El();
+ let mode=200,hold=null;
+ const receipt={plan:'monthly',kind:'initial',reference:'fixture-only',verified_at:'2026-12-07T08:00:00Z',amount_minor:12345};
+ const response=(status,data)=>({status,ok:status===200,json:async()=>data}),payload={ok:true,currency:'ZAR',receipts:[receipt]};
+ const fetch=async(url,o)=>{assert.equal(url,'/api/member/payment-history');assert.equal(o.cache,'no-store');assert.equal(o.method,undefined);return hold||response(mode,mode===200?payload:{})};
+ const settle=()=>new Promise(r=>setImmediate(r));
+ vm.runInNewContext(read('member-payments.js'),{document:doc,window:win,navigator:nav,fetch});
+ await settle();assert.equal(nodes['payment-table'].hidden,false);assert.equal(nodes['payment-rows'].children[0].children[4].textContent,'fixture-only');
+ doc.hidden=true;doc.emit('visibilitychange');assert.equal(nodes['payment-rows'].children.length,0);assert.equal(nodes['payment-table'].hidden,true);
+ mode=401;doc.hidden=false;doc.emit('visibilitychange');await settle();assert.equal(nodes['payment-login'].hidden,false);assert.equal(nodes['payment-table'].hidden,true);
+ mode=200;win.emit('online');await settle();assert.equal(nodes['payment-rows'].children.length,1);
+ let resolve;hold=new Promise(r=>resolve=r);nodes['payment-refresh'].emit('click');await settle();
+ nav.onLine=false;win.emit('offline');resolve(response(200,payload));hold=null;await settle();assert.equal(nodes['payment-rows'].children.length,0);assert.equal(nodes['payment-refresh'].disabled,true);
+ nav.onLine=true;win.emit('online');await settle();assert.equal(nodes['payment-table'].hidden,false);
+ payload.receipts.push({...receipt,kind:'unexpected'});await nodes['payment-refresh'].emit('click');assert.equal(nodes['payment-rows'].children.length,0);assert.equal(nodes['payment-table'].hidden,true);assert.equal(nodes['payment-refresh'].disabled,false);
+ assert.match(read('member-payments.html'),/member-payments\.js\?v=2/);
+ console.log('PASS: read-only payment history privacy lifecycle, stale response protection, invalid receipt rejection and retry');
+ }
