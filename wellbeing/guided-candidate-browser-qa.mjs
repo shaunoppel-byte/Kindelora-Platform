@@ -83,9 +83,9 @@ let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required']});
  for(const [name,viewport] of [['desktop',{width:1280,height:900}],['mobile viewport',{width:390,height:844}]]){
-  const context=await browser.newContext({viewport,serviceWorkers:'allow'});
+  let context=await browser.newContext({viewport,serviceWorkers:'allow'});
   try{
-   const page=await context.newPage();
+   let page=await context.newPage();
    page.setDefaultTimeout(20000);
    page.setDefaultNavigationTimeout(30000);
    console.log('START:',name,'guest/free and PLUS playback');
@@ -136,8 +136,15 @@ try{
     assert.equal(await page.locator('#player').getAttribute('src'),null);
     console.log('PASS:',name,id,'Chromium media clock, pause, early/middle/near-end seek and resume, stop',records.get(id).meta.etag);
    }
-   // Test each recording through the real service worker, not just the first category.
-   await page.goto(player(records.keys().next().value));
+   // Use an isolated browser context with no prior audio fetches or media buffers.
+   // Install the worker on a neutral shell before opening any protected player.
+   await context.close();
+   context=await browser.newContext({viewport,serviceWorkers:'allow'});
+   await context.addCookies([{name:'kindelora_session',value:plus,domain:'127.0.0.1',path:'/api',httpOnly:true}]);
+   page=await context.newPage();
+   page.setDefaultTimeout(20000);
+   page.setDefaultNavigationTimeout(30000);
+   await page.goto(origin+'/offline.html');
    console.log('START:',name,'service-worker installation');
    await page.evaluate(async()=>{
     let timer;
