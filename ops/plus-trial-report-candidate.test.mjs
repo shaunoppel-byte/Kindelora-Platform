@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {assessTrialReportCandidate as assess} from '../functions/_lib/plus-trial-report-candidate.mjs';
+const reference='kin_live_trial_fixture',paymentRef='123456',setupMs=Date.parse('2026-12-07T00:00:00+02:00'),scheduledMs=setupMs+7*86400000,observedMs=scheduledMs+3600000;
+const header='Date,Type,Sign,Currency,Gross,M Payment ID,PF Payment ID';
+const row=(date='2026-12-14 00:30:00',gross='150.00',ref=reference,id=paymentRef,type='FUNDS_RECEIVED',sign='CREDIT',currency='ZAR')=>[date,type,sign,currency,gross,ref,id].join(',');
+const fixture=(extra='')=>({reference,paymentRef,amountMinor:15000,setupMs,earliestChargeMs:scheduledMs,scheduledMs,observedMs,reports:Array.from({length:8},(_,i)=>({day:'2026-12-'+String(i+7).padStart(2,'0'),csv:header+(i===7?'\n'+row()+extra:'')}))});
+test('exact match is a candidate only, never verified or entitled',()=>{const r=assess(fixture());assert.equal(r.candidate,true);assert.equal(r.candidatePaidMs,scheduledMs+1800000);for(const k of ['verified','providerAuthenticated','coverageVerified','grantEntitlement'])assert.equal(r[k],false);});
+test('missing or duplicated day rejected',()=>{let x=fixture();x.reports.pop();assert.equal(assess(x).candidate,false);x=fixture();x.reports[0]=x.reports[1];assert.equal(assess(x).candidate,false);});
+test('duplicates, other positive receipts, refunds and reference conflicts rejected',()=>{for(const r of [row(),row(undefined,'150.00',reference,'999'),row(undefined,'150.00',reference,'999','REFUND','DEBIT'),row(undefined,'150.00','different')])assert.equal(assess(fixture('\n'+r)).candidate,false);});
+test('wrong amount, currency, status, early or late receipt rejected',()=>{for(const r of [row(undefined,'149.99'),row(undefined,'150.00',reference,paymentRef,'FUNDS_RECEIVED','CREDIT','USD'),row(undefined,'150.00',reference,paymentRef,'PENDING'),row('2026-12-14 01:01:00'),row('2026-12-13 23:59:59')]){const x=fixture();x.reports[7].csv=header+'\n'+r;assert.equal(assess(x).candidate,false);}});
+test('reject shortened trial, invalid calendar timestamps and day mismatches',()=>{let x=fixture();x.setupMs+=1;assert.equal(assess(x).candidate,false);x=fixture();x.reports[0].csv=header+'\n'+row('2026-12-32 00:00:00');assert.equal(assess(x).candidate,false);});
+test('prior distinct zero setup does not establish a paid receipt',()=>{const x=fixture();x.reports[0].csv=header+'\n'+row('2026-12-07 00:01:00','0.00',reference,'111');assert.equal(assess(x).candidate,true);x.reports[7].csv=header;assert.equal(assess(x).candidate,false);});
+test('malformed report and 1000 row cap fail closed',()=>{let x=fixture();x.reports[0].csv=header+'\n"bad';assert.equal(assess(x).candidate,false);x=fixture();x.reports[0].csv=header+'\n'+Array.from({length:1000},()=>row('2026-12-07 00:00:00','1.00','unrelated','777')).join('\n');assert.equal(assess(x).candidate,false);});
