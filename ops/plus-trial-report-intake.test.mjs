@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {inspectReportBytes,assessReportBatch} from './plus-trial-report-intake.mjs';
+const h='Date,Type,Sign,Currency,Gross,M Payment ID,PF Payment ID';
+const bytes=s=>new TextEncoder().encode(s);
+const setupMs=Date.parse('2026-12-07T00:00:00+02:00'),scheduledMs=setupMs+7*86400000;
+const expected={reference:'kin_live_trial_fixture',paymentRef:'123456',amountMinor:15000,setupMs,earliestChargeMs:scheduledMs,scheduledMs,observedMs:scheduledMs+3600000};
+const fixture=()=>Array.from({length:8},(_,i)=>({day:'2026-12-'+String(i+7).padStart(2,'0'),bytes:bytes(h+(i===7?'\n2026-12-14 00:30:00,FUNDS_RECEIVED,CREDIT,ZAR,150.00,kin_live_trial_fixture,123456':''))}));
+test('intake supports BOM and fingerprinting with no customer details in output',()=>{const r=inspectReportBytes(bytes('\ufeff'+h+'\n2026-12-14 00:30:00,Topup,Credit,ZAR,150.00,private_reference,123456'),{declaredDay:'2026-12-14'});assert.equal(r.shapeValid,true);assert.equal(r.rowCount,1);assert.match(r.sha256,/^[a-f0-9]{64}$/);assert.equal(JSON.stringify(r).includes('private_reference'),false);assert.equal(r.providerAuthenticated,false);assert.equal(r.coverageVerified,false);});
+test('intake rejects invalid UTF8, malformed dates and mismatched declared date',()=>{assert.equal(inspectReportBytes(Uint8Array.from([255])).shapeValid,false);assert.equal(inspectReportBytes(bytes(h+'\n2026-02-30 00:00:00,Topup,Credit,ZAR,1.00,ref,1')).shapeValid,false);assert.equal(inspectReportBytes(fixture()[7].bytes,{declaredDay:'2026-12-13'}).shapeValid,false);});
+test('empty report is a structural candidate and never evidence of complete coverage',()=>{const r=inspectReportBytes(bytes(h),{declaredDay:'2026-12-07'});assert.equal(r.shapeValid,true);assert.equal(r.rowCount,0);assert.equal(r.coverageVerified,false);assert.equal(r.timezoneVerified,false);});
+test('batch exact candidate cannot attest or grant and omits payment timestamp',()=>{const r=assessReportBatch({entries:fixture(),expected});assert.equal(r.candidate,true);for(const k of ['verified','providerAuthenticated','coverageVerified','timezoneVerified','grantEntitlement'])assert.equal(r[k],false);assert.equal(Object.hasOwn(r,'candidatePaidMs'),false);});
+test('batch rejects duplicate day, invalid day, missing report and oversized content',()=>{let x=fixture();x[1]=x[0];assert.equal(assessReportBatch({entries:x,expected}).candidate,false);x=fixture();x[0].day='2026-12-32';assert.equal(assessReportBatch({entries:x,expected}).candidate,false);x=fixture();x.pop();assert.equal(assessReportBatch({entries:x,expected}).candidate,false);assert.equal(inspectReportBytes(new Uint8Array(1024*1024+1)).shapeValid,false);});
