@@ -48,3 +48,15 @@ console.log('PASS: canonical social metadata and existing artwork; no unavailabl
  assert.match(page,/Already a member\? <a href="\/plus-account\.html#login">/);
  assert.match(page,/PLUS access is subject to verified payment and released content/);
  console.log('PASS: verified release benefits, exact annual billing disclosure and existing-member sign-in');
+
+const helpPage=read('payment-information.html');
+assert.match(page,/href="\/payment-information\.html#membership-help"/);
+assert.match(helpPage,/id="membership-help"/);
+for(const link of ['/plus-account.html#register','/plus-account.html#login','/join-kindelora#plans','/member-payments.html','/terms.html','mailto:oppelenterprises@gmail.com'])assert.ok(helpPage.includes('href="'+link+'"'),link);
+assert.match(helpPage,/contact support rather than submitting another payment/);
+assert.match(helpPage,/Never email your card number, security code, password or verification code/);
+assert.match(helpPage,/this page does not initiate a payment or a trial/);
+assert.match(helpPage,/Your statutory rights remain unaffected/);
+assert.match(helpPage,/Merchant-review disclosure/);
+assert.doesNotMatch(helpPage,/<form\b|<input\b/);
+console.log('PASS: customer billing help, no duplicate-payment instruction, no credential collection, existing merchant safeguards retained');
