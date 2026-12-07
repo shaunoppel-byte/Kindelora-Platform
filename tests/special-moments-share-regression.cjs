@@ -11,7 +11,7 @@ assert.match(profile,/Automatic KINDELORA reminders are not yet available/);
 assert.doesNotMatch(profile,/premium cards are not yet available|cards are being prepared|being introduced in stages/i);
 assert.match(html,/February 29 recurrences normally occur only in leap years/);
 assert.match(html,/Choose alerts in your calendar app/);
-assert.match(fs.readFileSync('tests/special-moments-production-smoke.sh','utf8'),/special-moments\.js\?v=15/);
+assert.match(fs.readFileSync('tests/special-moments-production-smoke.sh','utf8'),/special-moments\.js\?v=16/);
 console.log('PASS: dashboard and Special Moments readiness copy and smoke version aligned');
 
 const calendarSource=fs.readFileSync('special-moments-calendar.js','utf8');
@@ -37,3 +37,45 @@ const calendar=calendarContext.window.KindeloraCalendar;
  assert.equal(await calendar.share({month:1,day:1,label:'Private'}),'unsupported');
  console.log('PASS: next local-date occurrence, leap day, recurrence, opt-in reminders and private file share');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+ // Run the real page controller with an isolated DOM, fake member and saved occasion.
+ (async()=>{
+ const nodes={};let requests=0,memberStatus=200,momentsStatus=200,hold=null;
+ class Element {
+  constructor(){this.value='';this.hidden=false;this.disabled=false;this.children=[];this.handlers={};this.dataset={};this.style={};this.classList={add(){}};this.textContent='';}
+  addEventListener(event,fn){this.handlers[event]=fn;}
+  emit(event,arg={}){return this.handlers[event]?.(arg);}
+  add(option){this.children.push(option);}
+  append(...items){this.children.push(...items);}
+  replaceChildren(){this.children=[];}
+  setAttribute(){}
+  removeAttribute(){}
+  focus(){}
+  scrollIntoView(){}
+  reset(){for(const id of ['occasion-label','occasion-month','occasion-day'])nodes[id].value='';nodes['occasion-type'].value='birthday';}
+ }
+ for(const id of ['session-state','private-content','moments-list','list-status','form-status','occasion-month','occasion-day','add-moment','occasion-label','occasion-type','moment-form'])nodes[id]=new Element();
+ const doc=new Element();doc.getElementById=id=>nodes[id];doc.createElement=()=>new Element();
+ const win=new Element(),nav={onLine:true};const response=(status,data)=>({status,json:async()=>data});
+ const saved={moments:[{id:'fixture',label:'Private birthday',occasion_type:'birthday',month:5,day:10}]};
+ const fetch=async(path,options)=>{requests++;assert.equal(options.cache,'no-store');if(path==='/api/member/me')return response(memberStatus,{authenticated:memberStatus===200});assert.equal(path,'/api/member/moments');if(hold)return hold;return response(momentsStatus,saved);};
+ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
+ vm.runInNewContext(ui,{window:win,document:doc,navigator:nav,location:{replace(){}},fetch,Option:class{constructor(text,value){this.text=text;this.value=value}},URL:{revokeObjectURL(){}},Date,confirm:()=>true});
+ await settle();
+ assert.equal(nodes['private-content'].hidden,false);assert.equal(nodes['moments-list'].children.length,1);
+ nodes['occasion-label'].value='Unsaved private label';
+ doc.hidden=true;doc.emit('visibilitychange');
+ assert.equal(nodes['private-content'].hidden,true);assert.equal(nodes['moments-list'].children.length,0);assert.equal(nodes['occasion-label'].value,'');
+ momentsStatus=401;doc.hidden=false;doc.emit('visibilitychange');await settle();
+ assert.equal(nodes['private-content'].hidden,true);assert.equal(nodes['add-moment'].disabled,true);assert.match(nodes['session-state'].textContent,/session has ended/);
+ momentsStatus=200;win.emit('online');await settle();assert.equal(nodes['moments-list'].children.length,1);
+ // A delayed response must not restore private data after page suspension.
+ let resolveHeld;hold=new Promise(resolve=>{resolveHeld=resolve});
+ doc.hidden=true;doc.emit('visibilitychange');doc.hidden=false;doc.emit('visibilitychange');await settle();
+ doc.hidden=true;doc.emit('visibilitychange');resolveHeld(response(200,saved));hold=null;await settle();
+ assert.equal(nodes['private-content'].hidden,true);assert.equal(nodes['moments-list'].children.length,0);
+ doc.hidden=false;doc.emit('visibilitychange');await settle();assert.equal(nodes['private-content'].hidden,false);
+ nav.onLine=false;win.emit('offline');assert.equal(nodes['private-content'].hidden,true);assert.equal(nodes['moments-list'].children.length,0);
+ const before=requests;await nodes['moment-form'].emit('submit',{preventDefault(){}});assert.equal(requests,before);
+ console.log('PASS: actual Special Moments controller hides private dates, clears unsaved changes, revalidates session and rejects stale responses and offline saves');
+ })().catch(e=>{console.error(e);process.exitCode=1});
