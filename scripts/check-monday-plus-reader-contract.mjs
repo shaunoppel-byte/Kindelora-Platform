@@ -41,3 +41,10 @@ assert.match(reader,/data\?\.edition_id!==edition/);
 assert.doesNotMatch(page,/Perhaps the most precious gift we can give someone/);
 assert.doesNotMatch(reader,/Perhaps the most precious gift we can give someone/);
 console.log('PASS: dated library previews, allowlisted edition navigation and protected full reflection');
+
+assert.match(page,/id="monday-retry" hidden/);
+assert.match(page,/body\.kc-plus-visible \.monday-join-link\{display:none!important\}/);
+assert.match(page,/body\.kc-plus-visible \.monday-member-link\{display:inline-flex!important\}/);
+assert.match(reader,/retry\?\.addEventListener\('click',load\)/);
+assert.match(reader,/if\(loading\)return/);
+console.log('PASS: member-aware navigation and retry preserve protected reader contract');
