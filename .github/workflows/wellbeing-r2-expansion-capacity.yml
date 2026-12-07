@@ -5,12 +5,14 @@ on:
       - 'wellbeing/read-r2-expansion-capacity.py'
       - 'wellbeing/test_r2_expansion_capacity.py'
       - '.github/workflows/wellbeing-r2-expansion-capacity.yml'
+      - '.github/workflows/wellbeing-fifth-content-release.yml'
   push:
     branches: [main]
     paths:
       - 'wellbeing/read-r2-expansion-capacity.py'
       - 'wellbeing/test_r2_expansion_capacity.py'
       - '.github/workflows/wellbeing-r2-expansion-capacity.yml'
+      - '.github/workflows/wellbeing-fifth-content-release.yml'
   workflow_dispatch:
 permissions:
   contents: read
