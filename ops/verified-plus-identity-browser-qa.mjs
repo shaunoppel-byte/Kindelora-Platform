@@ -74,6 +74,7 @@ try{
     const signature=page.locator('.wb-member-signature');
     assert.equal(await signature.isVisible(),true);
     assert.match(await signature.innerText(),/KINDELORA has absolutely got you!/);
+    assert.equal(await signature.evaluate(e=>getComputedStyle(e,'::before').height),'1px');
     const hero=page.locator('.wb-hero-native'),photo=page.locator('.wb-hero-photo'),cta=page.locator('#wb-art-cta');
     assert.equal(await hero.evaluate(e=>e.scrollWidth<=e.clientWidth),true);
     assert.equal(await cta.evaluate(e=>e.scrollWidth<=e.clientWidth),true,'home CTA text must fit');
@@ -85,6 +86,12 @@ try{
      assert.match(await hero.evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/linear-gradient/);
     }
     if(width<760){
+     const dock=page.locator('.kc-mobile-dock');
+     assert.equal(await dock.isVisible(),true);
+     assert.match(await dock.evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
+     assert.ok((await badge.locator('a').boundingBox()).height<=72);
+     assert.equal(await dock.locator('a').count(),4);
+     for(const link of await dock.locator('a').all())assert.ok((await link.boundingBox()).height>=44);
      const menu=page.locator('#mobile-nav>summary');assert.ok((await menu.boundingBox()).height>=44);
      await menu.click();assert.equal(await page.locator('.mobile-nav-panel').isVisible(),true);await menu.click();
     }
@@ -107,6 +114,7 @@ try{
   assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('.wb-member-signature').isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
   assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('kc-plus-visible')),false);
+  if(width<=760)assert.equal(await page.locator('.kc-mobile-dock').evaluate(e=>getComputedStyle(e).backgroundImage),'none');
   wellbeing=true;mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);assert.match(await badge.innerText(),/Trial active/i);
   mode='failure';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await badge.waitFor({state:'hidden'});
   assert.equal(await page.locator('#plus-member-benefits').isVisible(),false);

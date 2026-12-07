@@ -150,3 +150,24 @@ body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"]
 @media(max-width:360px){
  .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{gap:2px;font-size:10px;padding-inline:2px}
 }
+
+/* Final member edition: preserve navigation destinations and access decisions. */
+.kc-plus-identity .kc-plus-medallion{box-shadow:inset 0 0 0 3px #24152b,inset 0 0 0 4px #d5b77a88,inset 0 2px 9px #f7d49e29,0 0 18px #eac17838,0 3px 8px #12091666}
+.kc-plus-identity .kc-plus-crown{filter:drop-shadow(0 1px 0 #805328) drop-shadow(0 2px 1px #11091c) drop-shadow(0 0 6px #edbd6c55)}
+body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-member-signature{padding-top:14px;position:relative}
+body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-member-signature::before{content:'';position:absolute;top:0;left:0;width:64px;height:1px;background:linear-gradient(90deg,#ebcb8d,#b38a4a00)}
+@media(max-width:760px){
+ body.kc-home.kc-plus-visible .kc-plus-identity{padding-block:4px}
+ body.kc-home.kc-plus-visible .kc-plus-identity a{min-height:60px;padding-block:5px;gap:10px}
+ body.kc-home.kc-plus-visible .kc-plus-identity .kc-plus-medallion{width:44px;height:44px}
+ body.kc-home.kc-plus-visible .kc-plus-identity .kc-plus-crown{width:26px;height:26px}
+ body.kc-home.kc-plus-visible>header nav{padding-block:4px}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock{background:linear-gradient(105deg,#23142c,#342039 54%,#24152d);border-top-color:#d6b77c88;box-shadow:0 -4px 20px #130a1b66}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a{color:#f9ecd7}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a svg{stroke:#f0d093}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a[aria-current="page"]{background:#52384e;color:#ffe1a3}
+}
+@media(forced-colors:active){
+ body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-member-signature::before{background:CanvasText}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a[aria-current="page"]{outline:2px solid Highlight;outline-offset:-2px}
+}
