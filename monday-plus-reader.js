@@ -74,7 +74,20 @@
    (signature||target).append(p);
   }
  }
- const clear=()=>{target.replaceChildren();audio.pause();audio.removeAttribute('src');audio.load();player.hidden=true;};
+ const clearAudio=()=>{player.hidden=true;audio.pause();audio.removeAttribute('src');audio.load();};
+ const clear=()=>{target.replaceChildren();clearAudio();};
+ // Ignore late media events after sign-out, tab suspension or source removal.
+ const currentAudio=()=>loaded&&!document.hidden&&navigator.onLine!==false&&!player.hidden&&audio.getAttribute('src')===endpoint+'?format=audio';
+ for(const [event,copy] of [['playing','Narration playing.'],['ended','Narration complete.'],['loadedmetadata','Narration ready. Tap Play to listen.'],['waiting','Narration buffering…']]){
+  audio.addEventListener(event,()=>{if(currentAudio())status.textContent=copy;});
+ }
+ audio.addEventListener('stalled',()=>{if(currentAudio()){status.textContent='Narration connection interrupted. You can retry if playback does not resume.';if(retry)retry.hidden=false;}});
+ audio.addEventListener('error',()=>{
+  if(!currentAudio()||!audio.error)return;
+  clearAudio();
+  status.textContent='Narration is temporarily unavailable. You can still read the reflection.';
+  if(retry)retry.hidden=false;
+ });
  const message=(value)=>{clear();const p=document.createElement('p');p.textContent=value;target.append(p);};
  const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
  let loading=false;
@@ -101,8 +114,8 @@
     const availability=await fetch(endpoint+'?format=audio',{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error'});
     if(seq!==generation||document.hidden)return;
     if(availability.status===200&&availability.headers.get('content-type')?.startsWith('audio/mpeg')){
-     audio.src=endpoint+'?format=audio';
      player.hidden=false;
+     audio.src=endpoint+'?format=audio';
      status.textContent='Verified PLUS reflection and narration available.';
     }else{
      status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';

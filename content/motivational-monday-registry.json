@@ -41,6 +41,24 @@
         "installed_app_verified": false,
         "narration_verified": false,
         "historical_uniqueness_complete": false
+      },
+      "narration_publication": {
+        "status": "production_published_authenticated_playback_pending",
+        "release_workflow": 47896569158,
+        "staging_workflow": 47894481565,
+        "source_sha256": "a0d88a5b80b8e5daac858ac66ea03c4f6ac6852415f36ceaefd0be61e158ce1e",
+        "audio_sha256": "245177c1c9b26f89bffd69952a98415161f3d3e666889befa531d2fbded23dbe",
+        "duration_seconds": 128.808,
+        "bytes": 1546029,
+        "paragraphs": 13,
+        "automated_word_errors": 8,
+        "reference_words": 241,
+        "desktop_mobile_fixture_playback": true,
+        "production_guest_denial_verified": true,
+        "production_authenticated_playback_verified": false,
+        "physical_installed_app_verified": false,
+        "subjective_listening_score": null,
+        "founder_manual_release_confirmation": true
       }
     }
   ]
