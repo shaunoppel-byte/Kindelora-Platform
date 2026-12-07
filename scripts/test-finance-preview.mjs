@@ -23,7 +23,7 @@ const vm=await import('node:vm');
 const marker=shell.indexOf("KINDELORA · Customer performance");
 const source=shell.slice(shell.lastIndexOf("(()=>{'use strict';",marker),shell.indexOf("\n})();",marker)+6);
 function node(tag='div'){
- const n={tagName:tag.toUpperCase(),children:[],textContent:'',hidden:false,disabled:false,events:{},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;this.textContent=''},setAttribute(){},addEventListener(k,f){(this.events[k]??=[]).push(f)},fire(k){for(const f of this.events[k]??[])f()},focus(){},showModal(){this.open=true},close(){this.open=false;this.fire('close')}};
+ const n={tagName:tag.toUpperCase(),children:[],textContent:'',hidden:false,disabled:false,style:{},events:{},append(...a){this.children.push(...a)},prepend(...a){this.children.unshift(...a)},replaceChildren(...a){this.children=a;this.textContent=''},setAttribute(){},addEventListener(k,f){(this.events[k]??=[]).push(f)},fire(k){for(const f of this.events[k]??[])f()},focus(){},showModal(){this.open=true},close(){this.open=false;this.fire('close')}};
  return n;
 }
 const row=(record,owner,enabled,verified,paid_through)=>({record,owner,enabled,verified,paid_through});
