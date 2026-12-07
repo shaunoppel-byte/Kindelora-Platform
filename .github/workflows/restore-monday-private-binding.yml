@@ -1,0 +1,58 @@
+name: Restore dedicated private Monday production binding
+on:
+  pull_request:
+    paths:
+      - 'ops/restore-monday-private-binding.py'
+      - '.github/workflows/restore-monday-private-binding.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/restore-monday-private-binding.py'
+      - '.github/workflows/restore-monday-private-binding.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m py_compile ops/restore-monday-private-binding.py
+          PYTHONPATH=ops python3 - <<'PY'
+          import importlib,copy
+          m=importlib.import_module("restore-monday-private-binding")
+          before={"production":{"r2_buckets":{"WELLBEING_PRIVATE":{"name":"existing"}},"env_vars":{"sentinel":{"type":"secret_text"}},"d1_databases":{"DB":{"id":"fixture"}}},"preview":{"r2_buckets":{}}}
+          original=copy.deepcopy(before)
+          after=m.expected(before)
+          assert before==original
+          assert after["production"]["r2_buckets"][m.NAME]=={"name":m.BUCKET}
+          assert m.expected(after)==after
+          del after["production"]["r2_buckets"][m.NAME]
+          assert after==before
+          before["production"]["r2_buckets"][m.NAME]={"name":"wrong"}
+          try:
+              m.expected(before)
+          except m.Blocked:
+              pass
+          else:
+              raise AssertionError("conflicting binding accepted")
+          PY
+  repair:
+    needs: contract
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'shaunoppel-byte/Kindelora-Platform'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/restore-monday-private-binding.py
