@@ -3,6 +3,7 @@
  const target=document.getElementById('message-text');
  const status=document.getElementById('status');
  const player=document.getElementById('monday-player');
+ const retry=document.getElementById('monday-retry');
  const audio=document.getElementById('narration-audio');
  if(!target||!status||!player||!audio)return;
  // Public metadata only. Each edition's full text/audio is independently gated by the server.
@@ -25,13 +26,17 @@
  const clear=()=>{target.replaceChildren();audio.pause();audio.removeAttribute('src');audio.load();player.hidden=true;};
  const message=(value)=>{clear();const p=document.createElement('p');p.textContent=value;target.append(p);};
  const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+ let loading=false;
  async function load(){
+  if(loading)return;
+  loading=true;if(retry){retry.hidden=true;retry.disabled=true;}
+  status.textContent='Checking secure reflection access…';
   try{
    const r=await fetchPrivate(endpoint);
    if(r.status===401){message('Sign in to your verified KINDELORA PLUS account to access the full reflection.');status.textContent='Sign-in required.';return;}
    if(r.status===403){message('This reflection is reserved for active KINDELORA PLUS members. Explore membership to learn more.');status.textContent='PLUS membership required.';return;}
-   if(r.status===404){message('This week’s reflection has not been published yet. Please check back soon.');status.textContent='Edition awaiting release.';return;}
-   if(!r.ok){message('The reflection is temporarily unavailable. Please try again later.');status.textContent='Secure access unavailable.';return;}
+   if(r.status===404){message('This reflection has not been securely published yet. Please check back soon.');status.textContent='Edition awaiting release.';if(retry)retry.hidden=false;return;}
+   if(!r.ok){message('The reflection is temporarily unavailable. Please retry, or return to your PLUS benefits.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;return;}
    const data=await r.json();
    if(data?.edition_id!==edition)throw Error('Edition mismatch');
    const paragraphs=Array.isArray(data?.content?.paragraphs)?data.content.paragraphs:Array.isArray(data?.paragraphs)?data.paragraphs:null;
@@ -41,7 +46,9 @@
    audio.src=endpoint+'?format=audio';
    player.hidden=false;
    status.textContent='Verified PLUS reflection loaded. Audio playback requires secure access.';
-  }catch{message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure access unavailable.';}
+  }catch{message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;}
+  finally{loading=false;if(retry)retry.disabled=false;}
  }
+ retry?.addEventListener('click',load);
  load();
 })();
