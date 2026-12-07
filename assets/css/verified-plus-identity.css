@@ -128,3 +128,25 @@ body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"]
  body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-hero-native::after{display:none}
  body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-hero-photo{position:static;width:100%;mask-image:none}
 }
+
+/* Mobile approved artwork overlay: fit the full live label within its fixed
+   artwork coordinates, rather than inheriting desktop icon and gap sizing. */
+@media(max-width:1023px){
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{
+  display:inline-flex;flex-wrap:nowrap;align-items:center;justify-content:center;
+  gap:clamp(2px,.55vw,6px);padding:0 3px;letter-spacing:0;
+  font:650 clamp(10px,2.4vw,16px)/1.05 system-ui,-apple-system,Segoe UI,sans-serif;
+  text-indent:0;text-transform:none;white-space:nowrap;
+ }
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-icon{
+  flex:0 0 auto;width:.95em;height:.95em;min-width:0;max-width:none;
+ }
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-arrow{width:.7em;height:.7em}
+}
+@media(max-width:420px){
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{gap:3px;font-size:clamp(10px,2.7vw,11.3px)}
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-arrow{display:none}
+}
+@media(max-width:360px){
+ .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{gap:2px;font-size:10px;padding-inline:2px}
+}
