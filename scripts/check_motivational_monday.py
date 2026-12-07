@@ -76,6 +76,10 @@ def main():
     required = ("title", "theme", "emotional_takeaway", "narrative_structure", "quote", "quote_attribution", "editorial_status", "publication_status")
     for item in messages:
         check(all(item.get(k) for k in required), f"Incomplete editorial metadata: {item.get('id')}", errors)
+        if item.get("publication_status") == "corrective_text_released":
+            evidence = item.get("release_evidence") or {}
+            check(bool(item.get("publication_date") and evidence.get("source")) and evidence.get("type") == "founder_authorized_text_first_corrective_release" and evidence.get("desktop_founder_access_verified") is True, "Corrective text release requires actual founder access evidence", errors)
+            check(evidence.get("narration_verified") is False and evidence.get("historical_uniqueness_complete") is False, "Corrective text release must not claim outstanding QA", errors)
         if item.get("publication_status") == "published":
             check(item.get("editorial_status") == "approved", f"Published message lacks editorial approval: {item.get('id')}", errors)
             check(bool(item.get("reviewer") and item.get("approved_at")), f"Published message lacks approval record: {item.get('id')}", errors)
