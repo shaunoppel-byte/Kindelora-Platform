@@ -59,7 +59,11 @@ def render():
     require(len(probe["streams"])==1 and probe["streams"][0]["codec_name"]=="mp3" and probe["streams"][0]["codec_type"]=="audio" and abs(duration-len(voice)/24000)<0.5,"Encoded audio mismatch")
     audio=mp3.read_bytes()
     require(0<len(audio)<=12_000_000,"Encoded size outside bounds")
-    return {"edition":"mm-2026-12-07","sourceSHA256":hashlib.sha256(raw).hexdigest(),"audioSHA256":hashlib.sha256(audio).hexdigest(),"bytes":len(audio),"duration":duration,"paragraphsSynthesized":len(paragraphs),"model":evidence,"voice":"af_heart","speed":0.75,"fullDecodeVerified":True,"transcriptIndependentlyVerified":False,"listeningApproved":False,"commercialRightsVerified":False,"published":False}
+    result={"edition":"mm-2026-12-07","sourceSHA256":hashlib.sha256(raw).hexdigest(),"audioSHA256":hashlib.sha256(audio).hexdigest(),"bytes":len(audio),"duration":duration,"paragraphsSynthesized":len(paragraphs),"model":evidence,"voice":"af_heart","speed":0.75,"fullDecodeVerified":True,"transcriptIndependentlyVerified":False,"listeningApproved":False,"commercialRightsVerified":False,"published":False}
+    evidence_path=root/"candidate-evidence.json"
+    with evidence_path.open("x") as f: json.dump(result,f,sort_keys=True)
+    evidence_path.chmod(0o600)
+    return result
 if __name__=="__main__":
     try:
         # Libraries can print input or error payloads; suppress them completely.
