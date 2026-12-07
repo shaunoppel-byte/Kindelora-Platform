@@ -64,11 +64,11 @@ test('live history diagnostic is bounded, read-only and never attests timezone o
  const header='Date,Type,Sign,Currency,Gross,M Payment ID,PF Payment ID';
  let calls=0;
  const fetchImpl=async(url,opt)=>{
-  calls++;assert.equal(url,'https://api.payfast.co.za/transactions/history?from=2026-12-07&to=2026-12-07&limit=1&offset=0');
-  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);assert.equal(opt.headers.signature,createHash('md5').update('from=2026-12-07&limit=1&merchant-id=10000001&offset=0&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&to=2026-12-07&version=v1').digest('hex'));
+  calls++;assert.equal(url,'https://api.payfast.co.za/transactions/history/daily?date=2026-12-07&limit=1&offset=0');
+  assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');assert.equal(Object.hasOwn(opt,'cache'),false);assert.equal(opt.headers.signature,createHash('md5').update('date=2026-12-07&limit=1&merchant-id=10000001&offset=0&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&version=v1').digest('hex'));
   return new Response(JSON.stringify({response:header}));
  };
- assert.deepEqual(await probeLiveHistory({env,clock,fetchImpl}),{ok:true,historyEndpointVerified:true,historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false});
+ assert.deepEqual(await probeLiveHistory({env,clock,fetchImpl}),{ok:true,historyEndpointVerified:true,historyResource:'daily',historyShapeVerified:true,timezoneVerified:false,trialSettlementVerified:false});
  assert.equal(calls,1);
  for(const change of [{KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'},{KINDELORA_LIVE_TRIAL_ACCESS_RELEASE_APPROVED:'true'},{PAYFAST_TRIAL_LIVE_PERIODIC_RUNNER_ENABLED:'false'},{PAYFAST_LIVE_MERCHANT_ID:'10000000'}]){
   assert.equal((await probeLiveHistory({env:{...env,...change},clock,fetchImpl})).ok,false);
@@ -90,7 +90,7 @@ test('history 403 triggers only one signed read-only ping and never passes the h
   let calls=0;
   const result=await probeLiveHistory({env,clock,fetchImpl:async(url,opt)=>{
    calls++;assert.equal(opt.method,'GET');assert.equal(opt.redirect,'manual');
-   if(calls===1){assert.match(url,/transactions\/history\?/);return new Response('private',{status:403});}
+   if(calls===1){assert.match(url,/transactions\/history\/daily\?/);return new Response('private',{status:403});}
    assert.equal(url,'https://api.payfast.co.za/ping');
    assert.equal(opt.headers.signature,createHash('md5').update('merchant-id=10000001&passphrase=fixture&timestamp=2026-12-06T22%3A30%3A00%2B00%3A00&version=v1').digest('hex'));
    return new Response(body,{status});
