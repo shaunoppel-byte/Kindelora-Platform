@@ -1,0 +1,9 @@
+'use strict';
+(()=>{
+ const get=async path=>{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('unavailable');return r.json();};
+ const set=(id,value)=>{document.getElementById(id).textContent=value;};
+ const trial=document.getElementById('trial-notice'),link=document.getElementById('trial-link');
+ get('/api/member/registration-config').then(d=>set('registration-readiness',d.available===true?'Account registration is open. Complete secure email verification to sign in.':'Registration availability is temporarily limited. You can still explore free content.')).catch(()=>set('registration-readiness','Check current registration availability on the secure account page.'));
+ get('/api/plus/status').then(d=>set('checkout-readiness',d.checkoutAvailable===true?'Existing subscription checkout is configured. Sign in to check your individual payment eligibility.':'Check current payment availability before subscribing.')).catch(()=>set('checkout-readiness','Payment availability will be checked on the secure checkout page.'));
+ get('/api/member/trial-live-checkout').then(d=>{trial.hidden=false;if(d.ok===true&&d.trialAvailable===true&&d.immediateOptionUnchanged===true){set('trial-message','Review your eligibility and the terms before starting.');link.hidden=false;}else set('trial-message','The seven-day trial is not currently available. You can register for free or review the existing paid membership options.');}).catch(()=>{trial.hidden=false;set('trial-message','Trial availability could not be verified. Free registration and existing membership options can be reviewed separately.');});
+})();

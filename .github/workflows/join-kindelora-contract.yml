@@ -1,0 +1,23 @@
+name: KINDELORA acquisition entry contract
+on:
+  pull_request:
+    paths:
+      - 'join-kindelora.*'
+      - 'welcome.html'
+      - 'scripts/check-join-kindelora.mjs'
+      - '.github/workflows/join-kindelora-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'join-kindelora.*'
+      - 'welcome.html'
+      - 'scripts/check-join-kindelora.mjs'
+      - '.github/workflows/join-kindelora-contract.yml'
+permissions:
+  contents: read
+jobs:
+  acquisition-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-join-kindelora.mjs
