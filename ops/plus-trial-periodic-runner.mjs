@@ -13,7 +13,7 @@ async function call(body){
  const identity=await inspectReconciliationRunner('Bearer '+value,{allowPush:body.probe===true||body.sandboxCleanup===true||body.recoveryPreflight===true||body.historyProbe===true});
  if(identity!=='verified')throw Error('OIDC local identity verification failed: '+identity);
  const r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+value,'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
- const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v7';
+ const revision=r.headers.get('x-kin-recovery-revision')==='pages-runtime-v8';
  if(!r.ok){
   let category='unknown',denial='';
   if(revision){
@@ -41,8 +41,8 @@ try{
  }
  if(process.env.VERIFY_LIVE_HISTORY==='true'){
   const history=await call({historyProbe:true});
-  if(history.historyEndpointVerified!==true||history.historyShapeVerified!==true||history.timezoneVerified!==false||history.trialSettlementVerified!==false)throw Error('Live history proof unavailable');
-  console.log('PASS live PayFast history endpoint and response contract; timezone and trial settlement remain unverified');
+  if(history.historyEndpointVerified!==true||history.historyResource!=='daily'||history.historyShapeVerified!==true||history.timezoneVerified!==false||history.trialSettlementVerified!==false)throw Error('Live history proof unavailable');
+  console.log('PASS live PayFast daily history endpoint and response contract; range endpoint, timezone and trial settlement remain unverified');
  }
  if(process.env.FINISH_EXISTING_SANDBOX==='true'){
   const result=await call({sandboxCleanup:true});
