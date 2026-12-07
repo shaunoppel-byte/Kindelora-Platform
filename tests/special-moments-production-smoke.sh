@@ -13,6 +13,7 @@ for attempt in 1 2 3 4 5 6; do
      grep -Fq 'special-moments-kindness-card.js?v=6' "$dir/page" &&
      grep -Fq 'special-moments.js?v=16' "$dir/page" &&
      grep -Fq 'special-moments-calendar.js?v=2' "$dir/page" &&
+     grep -Fq 'my-kindelora.js?v=4' "$dir/profile" &&
      grep -Fq 'Explore kindness cards' "$dir/profile" &&
      grep -Fq 'Automatic KINDELORA reminders are not yet available' "$dir/profile"; then
     ready=true
