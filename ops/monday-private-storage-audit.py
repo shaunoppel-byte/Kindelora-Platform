@@ -1,5 +1,5 @@
 """Read-only production configuration audit, no content, credentials or account IDs in logs."""
-import json, os, sys
+import json, os, sys, time
 from plus_trial_release_preflight import api, state, require, Blocked, PROJECT
 
 def report(project, sha):
@@ -23,8 +23,12 @@ def report(project, sha):
     }
 def main():
     require(os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_REPOSITORY") == "shaunoppel-byte/Kindelora-Platform", "protected main only")
-    p = api(os.environ.get("CF_ACCOUNT"), os.environ.get("CF_TOKEN"), "/pages/projects/" + PROJECT)
-    result = report(p, os.environ.get("GITHUB_SHA"))
+    for _ in range(36):
+        p = api(os.environ.get("CF_ACCOUNT"), os.environ.get("CF_TOKEN"), "/pages/projects/" + PROJECT)
+        result = report(p, os.environ.get("GITHUB_SHA"))
+        if result["canonical_deployment_success"] and result["canonical_matches_workflow_commit"]:
+            break
+        time.sleep(5)
     print(json.dumps(result, indent=2))
     require(result["canonical_deployment_success"] and result["canonical_matches_workflow_commit"], "exact production deployment not yet verified")
     require(result["member_auth"] == "enabled" and result["production_D1_binding_present"], "member runtime configuration incomplete")
