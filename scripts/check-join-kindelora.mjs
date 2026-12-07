@@ -96,3 +96,23 @@ console.log('PASS: customer billing help, no duplicate-payment instruction, no c
  assert.match(read('member-payments.html'),/member-payments\.js\?v=2/);
  console.log('PASS: read-only payment history privacy lifecycle, stale response protection, invalid receipt rejection and retry');
  }
+
+ // Welcome screen: exact controller, synthetic session and entitlement responses.
+ {
+ class El{constructor(){this.hidden=false;this.disabled=false;this.textContent='';this.handlers={}}addEventListener(e,f){this.handlers[e]=f}emit(e,arg={}){return this.handlers[e]?.(arg)}}
+ const nodes=Object.fromEntries(['loading','welcome-content','member-name','membership-state','signout'].map(id=>[id,new El()]));
+ const doc=new El(),win=new El(),nav={onLine:true};doc.getElementById=id=>nodes[id];let me=200,ent=200,plus=true,hold=null,redirect='';
+ const response=(status,data)=>({status,json:async()=>data});
+ const fetch=async(url,o)=>{assert.equal(o.cache,'no-store');assert.equal(o.method,undefined);if(url==='/api/member/me')return response(me,{authenticated:me===200});if(url==='/api/member/preferences')return response(200,{preferred_name:'Private fixture'});assert.equal(url,'/api/member/entitlement');return hold||response(ent,{authenticated:true,plus});};
+ const settle=()=>new Promise(r=>setImmediate(r));
+ vm.runInNewContext(read('member-welcome.js'),{document:doc,window:win,navigator:nav,location:{replace(p){redirect=p},assign(p){redirect=p}},fetch});
+ await settle();assert.equal(nodes['member-name'].textContent,'Private fixture');assert.match(nodes['membership-state'].textContent,/PLUS membership is active/);
+ doc.hidden=true;doc.emit('visibilitychange');assert.equal(nodes['member-name'].textContent,'friend');assert.equal(nodes['welcome-content'].hidden,true);assert.equal(nodes['membership-state'].textContent,'');
+ ent=503;doc.hidden=false;doc.emit('visibilitychange');await settle();assert.match(nodes['membership-state'].textContent,/could not be confirmed/);assert.doesNotMatch(nodes['membership-state'].textContent,/free space/);
+ ent=200;plus=false;win.emit('online');await settle();assert.match(nodes['membership-state'].textContent,/free space/);
+ let resolve;hold=new Promise(r=>resolve=r);win.emit('online');await settle();nav.onLine=false;win.emit('offline');resolve(response(200,{authenticated:true,plus:true}));hold=null;await settle();assert.equal(nodes['welcome-content'].hidden,true);assert.equal(nodes['member-name'].textContent,'friend');assert.equal(nodes['membership-state'].textContent,'');
+ nav.onLine=true;win.emit('online');await settle();nodes.signout.emit('click');assert.equal(redirect,'/member-farewell.html');assert.equal(nodes['member-name'].textContent,'friend');assert.equal(nodes['welcome-content'].hidden,true);
+ me=401;win.emit('pageshow',{persisted:true});await settle();assert.equal(redirect,'/plus-account.html');assert.equal(nodes['welcome-content'].hidden,true);
+ assert.match(read('member-welcome.html'),/member-welcome\.js\?v=3/);
+ console.log('PASS: personalised welcome lifecycle, verified free versus unknown membership, stale response denial and existing sign-out destination');
+ }
