@@ -56,7 +56,7 @@
  fav?.addEventListener('click',()=>changeSaved());
  clearSaved?.addEventListener('click',()=>changeSaved(true));
  share?.addEventListener('click',async()=>{
-  if(!loaded)return;
+  if(!loaded||document.hidden)return;
   const url=new URL('/motivational-monday.html',location.origin);url.searchParams.set('edition',edition);url.hash='weekly-message';
   try{if(navigator.share)await navigator.share({title:metadata.title,url:url.href});else{await navigator.clipboard.writeText(url.href);status.textContent='Reflection link copied.';}}catch{}
  });
@@ -79,8 +79,8 @@
  const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
  let loading=false;
  async function load(){
-  if(loading)return;
-  loading=true;const seq=++generation;if(retry){retry.hidden=true;retry.disabled=true;}
+  if(loading||document.hidden||navigator.onLine===false)return;
+  resetPrivate();loading=true;const seq=++generation;if(retry){retry.hidden=true;retry.disabled=true;}
   status.textContent='Checking secure reflection access…';
   try{
    const r=await fetchPrivate(endpoint);if(seq!==generation||document.hidden)return;
@@ -114,7 +114,7 @@
     if(retry)retry.hidden=false;
    }
   }catch{if(seq!==generation||document.hidden)return;message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;}
-  finally{loading=false;if(retry)retry.disabled=false;if(seq!==generation&&!document.hidden)load();}
+  finally{loading=false;if(retry)retry.disabled=false;if(seq!==generation&&!document.hidden&&navigator.onLine!==false)load();}
  }
  retry?.addEventListener('click',load);
  window.addEventListener('pagehide',resetPrivate);
