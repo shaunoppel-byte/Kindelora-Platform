@@ -8,6 +8,11 @@ on:
       - 'wellbeing/monday-candidate-browser-qa.mjs'
       - '.github/workflows/monday-private-seren-render.yml'
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Optional private draft staging only after confirmed free-tier headroom
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -55,6 +60,14 @@ jobs:
         env:
           WELLBEING_PLAYWRIGHT_MODULE: ${{ runner.temp }}/monday-browser/node_modules/playwright/index.mjs
         run: node --experimental-default-type=module wellbeing/monday-candidate-browser-qa.mjs "$RUNNER_TEMP/monday-seren-private"
+      - name: Optionally retain exact browser-tested draft in private R2
+        if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'MONDAY_PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED'
+        env:
+          CONFIRM: ${{ inputs.confirmation }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+        run: python wellbeing/stage-private-monday-candidate.py
       - name: Delete all temporary private content; no public artifacts
         if: always()
         run: rm -rf "$RUNNER_TEMP/monday-seren-private" "$RUNNER_TEMP/monday-model-evidence.json"
