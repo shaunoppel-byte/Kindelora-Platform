@@ -25,7 +25,7 @@
  const endpoint='/api/member/monday/'+edition;
  const clear=()=>{target.replaceChildren();audio.pause();audio.removeAttribute('src');audio.load();player.hidden=true;};
  const message=(value)=>{clear();const p=document.createElement('p');p.textContent=value;target.append(p);};
- const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+ const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
  let loading=false;
  async function load(){
   if(loading)return;
@@ -43,9 +43,23 @@
    if(!paragraphs||!paragraphs.length||!paragraphs.every(p=>typeof p==='string'))throw Error('Invalid edition');
    clear();
    for(const value of paragraphs){const p=document.createElement('p');p.textContent=value;target.append(p);}
-   audio.src=endpoint+'?format=audio';
-   player.hidden=false;
-   status.textContent='Verified PLUS reflection loaded. Audio playback requires secure access.';
+   status.textContent='Verified PLUS reflection loaded.';
+   // Text is independently useful. Do not display a broken player when a
+   // narration has not yet been published or its availability is uncertain.
+   try{
+    const availability=await fetch(endpoint+'?format=audio',{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error'});
+    if(availability.status===200&&availability.headers.get('content-type')?.startsWith('audio/mpeg')){
+     audio.src=endpoint+'?format=audio';
+     player.hidden=false;
+     status.textContent='Verified PLUS reflection and narration available.';
+    }else{
+     status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';
+     if(retry)retry.hidden=false;
+    }
+   }catch{
+    status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';
+    if(retry)retry.hidden=false;
+   }
   }catch{message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;}
   finally{loading=false;if(retry)retry.disabled=false;}
  }
