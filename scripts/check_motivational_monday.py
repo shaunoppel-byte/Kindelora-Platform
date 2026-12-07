@@ -63,7 +63,7 @@ def main():
     check('href="#monday-audio"' not in page_text, "Gated Monday preview must not promise inaccessible audio", errors)
     check("speechSynthesis" not in page_text, "Do not regress to device-dependent speech synthesis", errors)
     check("navigator.share" in page_text, "Native sharing capability missing", errors)
-    check("document.getElementById(\'message-text\')" in page_text, "Share fallback must include full featured message, not teaser", errors)
+    check('id="monday-share"' in page_text and "document.getElementById(\'message-text\')?.innerText" not in page_text, "Share only a link; do not copy private reflection text", errors)
     check("planned" in page_text.lower(), "Planned PLUS features must be disclosed", errors)
     check("Checking secure PLUS access" in page_text and '/monday-plus-reader.js' in page_text, "Monday page must disclose secure membership gating and load private reader", errors)
     check("A new message<br>every Monday" not in page_text, "Do not promise automated weekly publishing before it is operational", errors)
