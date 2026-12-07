@@ -6,6 +6,7 @@ on:
       - 'wellbeing/read-private-monday-edition.py'
       - 'wellbeing/render-private-monday-seren.py'
       - 'wellbeing/monday-candidate-browser-qa.mjs'
+      - 'wellbeing/verify-private-monday-transcript.py'
       - '.github/workflows/monday-private-seren-render.yml'
   workflow_dispatch:
     inputs:
@@ -23,7 +24,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,7 +35,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install kokoro==0.9.4 soundfile boto3==1.40.76
+          python -m pip install kokoro==0.9.4 soundfile boto3==1.40.76 openai-whisper==20250625
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -44,6 +45,8 @@ jobs:
           "$RUNNER_TEMP/monday-browser/node_modules/.bin/playwright" install --with-deps chromium
       - name: Pin model before accessing private text
         run: python wellbeing/render-private-monday-seren.py model
+      - name: Pin independent ASR checkpoint before private edition access
+        run: python wellbeing/verify-private-monday-transcript.py model
       - name: Retrieve exact private edition using existing scoped credentials
         env:
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -60,6 +63,8 @@ jobs:
         env:
           WELLBEING_PLAYWRIGHT_MODULE: ${{ runner.temp }}/monday-browser/node_modules/playwright/index.mjs
         run: node --experimental-default-type=module wellbeing/monday-candidate-browser-qa.mjs "$RUNNER_TEMP/monday-seren-private"
+      - name: Compare exact narration against private source locally
+        run: python wellbeing/verify-private-monday-transcript.py verify
       - name: Optionally retain exact browser-tested draft in private R2
         if: github.event_name == 'workflow_dispatch' && inputs.confirmation == 'MONDAY_PRIVATE_DRAFT_ONLY_FREE_HEADROOM_VERIFIED'
         env:
@@ -70,4 +75,4 @@ jobs:
         run: python wellbeing/stage-private-monday-candidate.py
       - name: Delete all temporary private content; no public artifacts
         if: always()
-        run: rm -rf "$RUNNER_TEMP/monday-seren-private" "$RUNNER_TEMP/monday-model-evidence.json"
+        run: rm -rf "$RUNNER_TEMP/monday-seren-private" "$RUNNER_TEMP/monday-model-evidence.json" "$RUNNER_TEMP/monday-asr-model"

@@ -16,7 +16,7 @@ MODEL={"repo":"hexgrad/Kokoro-82M","revision":"f3ff3571791e39611d31c381e3a41a3af
 def require(ok,msg):
     if not ok: raise ValueError(msg)
 def sha(raw): return hashlib.sha256(raw).hexdigest()
-def validate(source,audio,evidence,playback):
+def validate(source,audio,evidence,playback,transcript):
     require(sha(source)==SOURCE==evidence.get("sourceSHA256"),"Edition changed")
     digest=sha(audio)
     require(evidence.get("edition")==EDITION and evidence.get("audioSHA256")==digest and evidence.get("bytes")==len(audio) and 0<len(audio)<=12_000_000,"Candidate mismatch")
@@ -27,6 +27,9 @@ def validate(source,audio,evidence,playback):
     require(isinstance(rows,list) and len(rows)==2,"Playback evidence incomplete")
     require([r.get("viewport") for r in rows]==[{"width":1280,"height":800},{"width":390,"height":844}] and all(all(r.get(k) is True for k in ("nativeBrowserPlayback","threeSeekChecks","pauseVerified")) for r in rows),"Playback gate failed")
     require(playback.get("productionVerified") is False and playback.get("installedAppVerified") is False,"Unexpected acceptance scope")
+    require(transcript.get("sourceSHA256")==SOURCE and transcript.get("audioSHA256")==digest and transcript.get("modelSHA256")=="25a8566e1d0c1e2231d1c762132cd20e0f96a85d16145c3a00adf5d1ac670ead","Transcript proof mismatch")
+    n,errors=transcript.get("referenceWords"),transcript.get("wordErrors")
+    require(type(n) is int and 20<=n<=3000 and type(errors) is int and errors>=0 and errors/n<=0.12 and transcript.get("passed") is True and transcript.get("automatedComparisonOnly") is True,"Independent transcript gate failed")
     return "drafts/monday/"+EDITION+"/"+digest+".mp3"
 def read(client,key,limit):
     obj=client.get_object(Bucket=BUCKET,Key=key)
@@ -51,7 +54,8 @@ def main():
     audio=(root/"candidate.mp3").read_bytes()
     evidence=json.loads((root/"candidate-evidence.json").read_text())
     playback=json.loads((root/"browser-evidence.json").read_text())
-    key=validate(source,audio,evidence,playback)
+    transcript=json.loads((root/"transcript-evidence.json").read_text())
+    key=validate(source,audio,evidence,playback,transcript)
     account=os.environ.get("CF_ACCOUNT","");resource=os.environ.get("RESOURCE_TOKEN","");pages=os.environ.get("PAGES_TOKEN","")
     require(re.fullmatch(r"[a-fA-F0-9]{32}",account) and resource and pages,"Existing credentials unavailable")
     helper=importlib.import_module("check-existing-r2-s3")
