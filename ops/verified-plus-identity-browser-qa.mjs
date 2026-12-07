@@ -9,7 +9,7 @@ const pages=['member-welcome.html','index.html','welcome.html','affirmation-libr
 for(const p of pages){const html=read(p).toString();assert.equal((html.match(/verified-plus-identity\.js/g)||[]).length,1);assert.equal((html.match(/verified-plus-identity\.css/g)||[]).length,1);}
 const browser=await chromium.launch({headless:true});
 try{
- for(const width of [320,393,1440]){
+ for(const width of [320,393,768,1440]){
   const context=await browser.newContext({viewport:{width,height:800},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();
   let mode='active',wellbeing=true,requests=0;
   await context.route('**/*',async route=>{
@@ -51,7 +51,8 @@ try{
     assert.equal(await panel.locator('a[href="/motivational-monday.html"]').count(),1);
     if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
      assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
-     assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+     await cta.scrollIntoViewIfNeeded();
+    assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
      const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
      assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
 }
@@ -64,6 +65,16 @@ try{
     assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/wellbeing/member-hub.html');
     assert.match(await page.locator('#wb-art-cta').innerText(),/Enter My Wellbeing Hub/);
     assert.match(await page.locator('body>header').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
+    const signature=page.locator('.wb-member-signature');
+    assert.equal(await signature.isVisible(),true);
+    assert.match(await signature.innerText(),/KINDELORA has absolutely got you!/);
+    const hero=page.locator('.wb-hero-native'),photo=page.locator('.wb-hero-photo'),cta=page.locator('#wb-art-cta');
+    assert.equal(await hero.evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+    assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+    if(width>760){
+     assert.equal(await photo.evaluate(e=>getComputedStyle(e).position),'absolute');
+     assert.match(await hero.evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/linear-gradient/);
+    }
     if(width<760){
      const menu=page.locator('#mobile-nav>summary');assert.ok((await menu.boundingBox()).height>=44);
      await menu.click();assert.equal(await page.locator('.mobile-nav-panel').isVisible(),true);await menu.click();
@@ -72,6 +83,8 @@ try{
     await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
     assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
     assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
+    assert.equal(await signature.isVisible(),false);
+    assert.notEqual(await photo.evaluate(e=>getComputedStyle(e).position),'absolute');
     wellbeing=true;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='true');
    }
@@ -82,7 +95,7 @@ try{
   }
   mode='guest';wellbeing=false;await page.goto(origin+'/index.html');
   await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
-  assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
+  assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('.wb-member-signature').isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
   assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('kc-plus-visible')),false);
   wellbeing=true;mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);assert.match(await badge.innerText(),/Trial active/i);
