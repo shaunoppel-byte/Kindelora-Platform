@@ -53,7 +53,8 @@ try{
      assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
      const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
      assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
-     assert.equal(await cta.evaluate(e=>e.scrollWidth<=e.clientWidth),true,'welcome CTA text must fit');
+     const fit=await cta.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,font:getComputedStyle(e).fontSize,gap:getComputedStyle(e).gap,icons:[...e.querySelectorAll('svg')].map(i=>({width:i.getBoundingClientRect().width,display:getComputedStyle(i).display}))}));
+     assert.ok(fit.scroll<=fit.client, 'welcome CTA text must fit: '+JSON.stringify({width,...fit}));
      // Center in the viewport before testing the actual clickable target.
      // scrollIntoViewIfNeeded can stop behind a sticky header; do not compare
      // stale pre-scroll geometry with post-scroll coordinates.
