@@ -1,0 +1,69 @@
+name: Wellbeing fifth content expansion release
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Confirm free-tier headroom and explicit content release with fresh installed App QA deferred
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+      PYTHONUNBUFFERED: '1'
+      CONFIRM: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm exact content release scope
+        run: test "$CONFIRM" = FIFTH_EXPANSION_CONTENT_RELEASE_FREE_HEADROOM_VERIFIED_INSTALLED_APP_QA_DEFERRED
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare tools and regression gates
+        run: |
+          python -m pip install boto3==1.40.76 beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          npm install --prefix "$RUNNER_TEMP/wellbeing-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/wellbeing-browser/node_modules/.bin/playwright" install --with-deps chromium
+          python -m unittest discover -s wellbeing -p test_fifth_expansion_plan.py
+          node --test wellbeing/authenticated-release-probe.test.mjs
+      - name: Reproduce and audit exact Lake Ontario master
+        run: python wellbeing/build-fifth-expansion-package.py "$RUNNER_TEMP/fifth-expansion"
+      - name: Stage and read back private Preview package
+        env:
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+        run: python wellbeing/transfer-fifth-expansion-preview.py
+      - name: Verify live fourteen-recording Preview and retire isolated QA
+        id: preview_qa
+        env:
+          PAGES_TOKEN: ${{ secrets.WELLBEING_PAGES_API_TOKEN }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python wellbeing/live-fifth-expansion-preview.py
+      - name: Publish only one new recording and verify live production
+        if: steps.preview_qa.outcome == 'success'
+        env:
+          PREVIEW_QA_PASSED: 'true'
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+        run: |
+          export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/wellbeing-browser/node_modules/playwright/index.mjs"
+          python wellbeing/publish-fifth-expansion-production.py
+      - name: Remove temporary private media
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/fifth-expansion"
