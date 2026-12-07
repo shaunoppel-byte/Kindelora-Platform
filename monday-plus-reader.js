@@ -23,31 +23,83 @@
  if(preview)preview.textContent=metadata.preview;
  if(date){date.dateTime=metadata.date;date.textContent=metadata.label;}
  const endpoint='/api/member/monday/'+edition;
+ const layout=target.closest('.layout'),fav=document.getElementById('monday-favourite'),share=document.getElementById('monday-share'),clearSaved=document.getElementById('monday-clear-saved');
+ let accountKey=null,loaded=false,generation=0;
+ const cards=[...document.querySelectorAll('[data-monday-state]')];
+ for(const card of cards)if(card.dataset.mondayState===edition)card.closest('a')?.setAttribute('aria-current','true');
+ function readSaved(key){try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string'&&Object.hasOwn(editions,id)):[];}catch{return [];}}
+ async function verifiedKey(){
+  const response=await fetch('/api/member/entitlement',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  if(!response.ok)return null;
+  const d=await response.json();
+  if(d.authenticated!==true||d.plus!==true||typeof d.memberId!=='string'||!d.memberId)return null;
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('kin-monday-device-v1:'+d.memberId));
+  return 'kin-monday-device-v1:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ function renderSaved(){
+  const saved=accountKey?readSaved(accountKey):[];
+  if(fav){fav.hidden=!loaded||!accountKey;fav.setAttribute('aria-pressed',String(saved.includes(edition)));fav.textContent=saved.includes(edition)?'♥ Saved on this device':'♡ Save on this device';}
+  if(clearSaved)clearSaved.hidden=!accountKey||saved.length===0;
+  for(const card of cards){const parent=card.closest('a');parent?.querySelector('.monday-saved-label')?.remove();if(saved.includes(card.dataset.mondayState)){const mark=document.createElement('span');mark.className='monday-saved-label';mark.textContent='♥ Saved on this device';parent?.append(mark);}}
+ }
+ async function refreshSaved(seq){try{const key=await verifiedKey();if(seq!==generation||document.hidden||!loaded)return;accountKey=key;renderSaved();}catch{if(seq===generation){accountKey=null;renderSaved();}}}
+ async function changeSaved(clearAll=false){
+  if(!loaded||!accountKey)return;
+  const seq=generation,key=accountKey;
+  try{
+   if(await verifiedKey()!==key||seq!==generation||document.hidden){if(seq===generation){accountKey=null;renderSaved();}return;}
+   if(clearAll)localStorage.removeItem(key);
+   else{const saved=readSaved(key);localStorage.setItem(key,JSON.stringify(saved.includes(edition)?saved.filter(x=>x!==edition):[...saved,edition]));}
+   renderSaved();
+  }catch{status.textContent='Device favourites could not be updated.';}
+ }
+ fav?.addEventListener('click',()=>changeSaved());
+ clearSaved?.addEventListener('click',()=>changeSaved(true));
+ share?.addEventListener('click',async()=>{
+  if(!loaded||document.hidden)return;
+  const url=new URL('/motivational-monday.html',location.origin);url.searchParams.set('edition',edition);url.hash='weekly-message';
+  try{if(navigator.share)await navigator.share({title:metadata.title,url:url.href});else{await navigator.clipboard.writeText(url.href);status.textContent='Reflection link copied.';}}catch{}
+ });
+ function resetPrivate(){
+  generation++;loaded=false;accountKey=null;renderSaved();if(share)share.hidden=true;layout?.classList.remove('monday-reading');clear();
+ }
+ function renderParagraphs(paragraphs){
+  let signature=null;
+  for(const value of paragraphs){
+   if(/^With kindness(?:,|$)/i.test(value)&&!signature){signature=document.createElement('div');signature.className='monday-signature';target.append(signature);}
+   const isQuote=/^[“"].+[”"]$/s.test(value.trim());
+   const p=document.createElement(isQuote?'blockquote':'p');p.textContent=value;
+   if(isQuote)p.className='monday-quote';
+   else if(/Carpe Diem!?$/i.test(value.trim()))p.className='monday-closing';
+   (signature||target).append(p);
+  }
+ }
  const clear=()=>{target.replaceChildren();audio.pause();audio.removeAttribute('src');audio.load();player.hidden=true;};
  const message=(value)=>{clear();const p=document.createElement('p');p.textContent=value;target.append(p);};
  const fetchPrivate=async(url)=>fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
  let loading=false;
  async function load(){
-  if(loading)return;
-  loading=true;if(retry){retry.hidden=true;retry.disabled=true;}
+  if(loading||document.hidden||navigator.onLine===false)return;
+  resetPrivate();loading=true;const seq=++generation;if(retry){retry.hidden=true;retry.disabled=true;}
   status.textContent='Checking secure reflection access…';
   try{
-   const r=await fetchPrivate(endpoint);
+   const r=await fetchPrivate(endpoint);if(seq!==generation||document.hidden)return;
    if(r.status===401){message('Sign in to your verified KINDELORA PLUS account to access the full reflection.');status.textContent='Sign-in required.';return;}
    if(r.status===403){message('This reflection is reserved for active KINDELORA PLUS members. Explore membership to learn more.');status.textContent='PLUS membership required.';return;}
    if(r.status===404){message('This reflection has not been securely published yet. Please check back soon.');status.textContent='Edition awaiting release.';if(retry)retry.hidden=false;return;}
    if(!r.ok){message('The reflection is temporarily unavailable. Please retry, or return to your PLUS benefits.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;return;}
-   const data=await r.json();
+   const data=await r.json();if(seq!==generation||document.hidden)return;
    if(data?.edition_id!==edition)throw Error('Edition mismatch');
    const paragraphs=Array.isArray(data?.content?.paragraphs)?data.content.paragraphs:Array.isArray(data?.paragraphs)?data.paragraphs:null;
    if(!paragraphs||!paragraphs.length||!paragraphs.every(p=>typeof p==='string'))throw Error('Invalid edition');
    clear();
-   for(const value of paragraphs){const p=document.createElement('p');p.textContent=value;target.append(p);}
+   renderParagraphs(paragraphs);loaded=true;layout?.classList.add('monday-reading');if(share)share.hidden=false;const label=cards.find(x=>x.dataset.mondayState===edition);if(label)label.textContent='Available to read';void refreshSaved(seq);
    status.textContent='Verified PLUS reflection loaded.';
    // Text is independently useful. Do not display a broken player when a
    // narration has not yet been published or its availability is uncertain.
    try{
     const availability=await fetch(endpoint+'?format=audio',{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error'});
+    if(seq!==generation||document.hidden)return;
     if(availability.status===200&&availability.headers.get('content-type')?.startsWith('audio/mpeg')){
      audio.src=endpoint+'?format=audio';
      player.hidden=false;
@@ -57,12 +109,17 @@
      if(retry)retry.hidden=false;
     }
    }catch{
+    if(seq!==generation||document.hidden)return;
     status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';
     if(retry)retry.hidden=false;
    }
-  }catch{message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;}
-  finally{loading=false;if(retry)retry.disabled=false;}
+  }catch{if(seq!==generation||document.hidden)return;message('The reflection could not be loaded securely. Please try again later.');status.textContent='Secure reflection access unavailable.';if(retry)retry.hidden=false;}
+  finally{loading=false;if(retry)retry.disabled=false;if(seq!==generation&&!document.hidden&&navigator.onLine!==false)load();}
  }
  retry?.addEventListener('click',load);
+ window.addEventListener('pagehide',resetPrivate);
+ window.addEventListener('pageshow',e=>{if(e.persisted)load();});
+ document.addEventListener('visibilitychange',()=>document.hidden?resetPrivate():load());
+ window.addEventListener('offline',resetPrivate);window.addEventListener('online',load);
  load();
 })();

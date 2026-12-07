@@ -1,0 +1,11 @@
+# Motivational Monday — controlled weekly publication
+The 7 December 2026 corrective written release is evidenced by the founder's private upload and authenticated desktop screenshots. Narration, installed PWA verification, broader subscriber verification and exhaustive historical archive review remain outstanding. Do not treat this exception as a general waiver.
+## Weekly sequence
+1. Retrieve the earlier published archive, compare themes, structure, emotional takeaway and quotation; document gaps. Record editorial approval and actual timestamp.
+2. Build edition JSON outside this public repository, including exact edition_id, title and ordered content.paragraphs. Never commit full member content or private media here.
+3. Generate matching commercially cleared narration using the founder-approved voice, verify actual transcript, decoding, duration and playback. Text may be released independently only with explicit corrective authorization.
+4. Verify the existing kindelora-monday-private R2 bucket has public domains disabled and the production PRIVATE_MONDAY_MEDIA binding points to it. Use private object keys editions/mm-YYYY-MM-DD.json and .mp3. Do not upload to root or public assets. Verify bytes after upload and never overwrite unrelated editions.
+5. Update dated public metadata and record real release evidence. Unverified archive items remain previews. Verify guest/free denial, authenticated text, audio availability and mobile/installed PWA playback; inspect no-store and offline behavior. Record actual outcome; never fabricate a successful scheduled run.
+6. Reuse an existing authenticated scoped storage credential or an authorized private input channel. A public GitHub artifact, commit or workflow input containing full member text is not an acceptable transfer mechanism.
+## Outstanding automation
+A credentialed private input channel and verified narration source are required before unattended publication can be enabled. Existing recovery workflow restores the binding only; it is not a content publisher. Device favourites introduced here store only edition identifiers under a hashed account-specific browser key, not reflection text; they are not cross-device synchronization.

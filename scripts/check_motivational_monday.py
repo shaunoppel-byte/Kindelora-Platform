@@ -63,7 +63,7 @@ def main():
     check('href="#monday-audio"' not in page_text, "Gated Monday preview must not promise inaccessible audio", errors)
     check("speechSynthesis" not in page_text, "Do not regress to device-dependent speech synthesis", errors)
     check("navigator.share" in page_text, "Native sharing capability missing", errors)
-    check("document.getElementById(\'message-text\')" in page_text, "Share fallback must include full featured message, not teaser", errors)
+    check('id="monday-share"' in page_text and "document.getElementById(\'message-text\')?.innerText" not in page_text, "Share only a link; do not copy private reflection text", errors)
     check("planned" in page_text.lower(), "Planned PLUS features must be disclosed", errors)
     check("Checking secure PLUS access" in page_text and '/monday-plus-reader.js' in page_text, "Monday page must disclose secure membership gating and load private reader", errors)
     check("A new message<br>every Monday" not in page_text, "Do not promise automated weekly publishing before it is operational", errors)
@@ -76,6 +76,10 @@ def main():
     required = ("title", "theme", "emotional_takeaway", "narrative_structure", "quote", "quote_attribution", "editorial_status", "publication_status")
     for item in messages:
         check(all(item.get(k) for k in required), f"Incomplete editorial metadata: {item.get('id')}", errors)
+        if item.get("publication_status") == "corrective_text_released":
+            evidence = item.get("release_evidence") or {}
+            check(bool(item.get("publication_date") and evidence.get("source")) and evidence.get("type") == "founder_authorized_text_first_corrective_release" and evidence.get("desktop_founder_access_verified") is True, "Corrective text release requires actual founder access evidence", errors)
+            check(evidence.get("narration_verified") is False and evidence.get("historical_uniqueness_complete") is False, "Corrective text release must not claim outstanding QA", errors)
         if item.get("publication_status") == "published":
             check(item.get("editorial_status") == "approved", f"Published message lacks editorial approval: {item.get('id')}", errors)
             check(bool(item.get("reviewer") and item.get("approved_at")), f"Published message lacks approval record: {item.get('id')}", errors)
