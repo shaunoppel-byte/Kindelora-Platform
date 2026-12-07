@@ -58,4 +58,24 @@ class CapacityTests(unittest.TestCase):
         self.assertFalse(result["automaticTransferAuthorized"])
         for rows in ([],[dict(row,x_ProductFamilyName="Workers")],[row,row],[dict(row,ConsumedQuantity=None)],[dict(row,ChargeClass="Correction")]):
             with self.assertRaises(ValueError): capacity.summarize_billing_usage({"success":True,"result":rows})
+    def test_daily_windows_disjoint_and_complete(self):
+        import datetime as dt
+        start=dt.datetime(2026,12,1,tzinfo=dt.timezone.utc)
+        end=dt.datetime(2026,12,7,18,22,tzinfo=dt.timezone.utc)
+        windows=list(capacity.daily_windows(start,end))
+        self.assertEqual(len(windows),7)
+        self.assertEqual(windows[0][0],start)
+        self.assertEqual(windows[-1][1],end)
+        self.assertTrue(all(a[1]==b[0] for a,b in zip(windows,windows[1:])))
+        report=capacity.summarize_daily(windows,[100]*7)
+        self.assertEqual(report["observedTotalRequests"],700)
+        self.assertFalse(report["automaticTransferAuthorized"])
+        with self.assertRaises(ValueError): capacity.summarize_daily(windows,[100]*6)
+    def test_daily_aggregate_is_explicit_not_assumed_zero(self):
+        p={"data":{"viewer":{"accounts":[{"r2OperationsAdaptiveGroups":[{"sum":{"requests":0}}]}]}}}
+        self.assertEqual(capacity.daily_total(p),0)
+        p["data"]["viewer"]["accounts"][0]["r2OperationsAdaptiveGroups"]=[]
+        with self.assertRaises(ValueError): capacity.daily_total(p)
+        self.assertIn("datetime_lt",capacity.DAILY_OPERATIONS_QUERY)
+        self.assertNotIn("dimensions",capacity.DAILY_OPERATIONS_QUERY)
 if __name__=="__main__": unittest.main()
