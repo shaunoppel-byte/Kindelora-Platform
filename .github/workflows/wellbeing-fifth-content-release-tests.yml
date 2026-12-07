@@ -1,0 +1,34 @@
+name: Wellbeing fifth content release regression
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/*fifth*'
+      - 'wellbeing/authenticated-release-probe.mjs'
+      - 'wellbeing/live-approved-browser.mjs'
+      - '.github/workflows/wellbeing-fifth-content-release*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/*fifth*'
+      - 'wellbeing/authenticated-release-probe.mjs'
+      - 'wellbeing/live-approved-browser.mjs'
+      - '.github/workflows/wellbeing-fifth-content-release*.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m py_compile wellbeing/*fifth*.py
+          python -m unittest discover -s wellbeing -p test_fifth_expansion_plan.py
+          node --test wellbeing/authenticated-release-probe.test.mjs
+          node --input-type=module -e "import assert from 'node:assert/strict'; import {fourthExpansionPins,fifthExpansionPins} from './wellbeing/authenticated-release-probe.mjs'; const old=await fourthExpansionPins(), next=await fifthExpansionPins(); assert.equal(next.length,14); assert.deepEqual(next.slice(0,13),old); assert.equal(next[13].id,'soundscapes-09');"
+          node --check wellbeing/live-approved-browser.mjs
