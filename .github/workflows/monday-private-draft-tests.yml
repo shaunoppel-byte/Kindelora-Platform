@@ -1,0 +1,22 @@
+name: Monday private draft staging regression
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/*monday*'
+      - '.github/workflows/monday-private-seren-render.yml'
+      - '.github/workflows/monday-private-draft-tests.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install boto3==1.40.76
+          python -m py_compile wellbeing/*monday*.py
+          python -m unittest discover -s wellbeing -p test_stage_private_monday_candidate.py
+          node --check wellbeing/monday-candidate-browser-qa.mjs

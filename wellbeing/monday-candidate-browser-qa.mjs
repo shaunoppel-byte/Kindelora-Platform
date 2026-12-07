@@ -2,7 +2,7 @@
 // No production authentication, publication, installed-app or listening approval claim.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {serveMondayAudio} from '../functions/api/member/monday/_audio-transport.js';
@@ -66,6 +66,8 @@ try{
    results.push({viewport,nativeBrowserPlayback:true,threeSeekChecks:true,pauseVerified:true});
   }finally{await context.close();}
  }
- console.log('PASS: exact private candidate native playback '+JSON.stringify({audioSHA256:evidence.audioSHA256,sourceSHA256:evidence.sourceSHA256,results,productionVerified:false,installedAppVerified:false,listeningApproved:false}));
+ const report={audioSHA256:evidence.audioSHA256,sourceSHA256:evidence.sourceSHA256,results,productionVerified:false,installedAppVerified:false,listeningApproved:false};
+ await writeFile(join(root,'browser-evidence.json'),JSON.stringify(report),{flag:'wx',mode:0o600});
+ console.log('PASS: exact private candidate native playback '+JSON.stringify(report));
 }catch{console.error('BLOCKED: exact private narration browser acceptance failed; no private content emitted');process.exitCode=1;}
 finally{try{await browser?.close();}finally{server.closeAllConnections();if(server.listening)await new Promise(resolve=>server.close(resolve));}}
