@@ -135,6 +135,39 @@ def summarize_billing_usage(payload):
     require(metrics,"No explicit R2 usage rows")
     return {"reportedR2Metrics":list(metrics.values()),"billingHeadroomCertified":False,"automaticTransferAuthorized":False,"notes":"Provider-reported usage rows only. Units, billing interval, lag, and free allowances require reconciliation; absent metrics are unknown, not zero."}
 
+# The provider confirms the dataset is enabled. Use its documented sum field,
+# small independent time windows and a single aggregate, not a 10000-row query.
+DAILY_OPERATIONS_QUERY = """
+query R2DailyOperations($accountTag: string!, $startDate: Time, $endDate: Time) {
+ viewer { accounts(filter: {accountTag: $accountTag}) {
+  r2OperationsAdaptiveGroups(limit: 1, filter: {datetime_geq: $startDate, datetime_lt: $endDate}) {
+   sum { requests }
+  }
+ } }
+}
+"""
+def daily_total(payload):
+    require(not payload.get("errors"),"Daily operations API returned errors")
+    accounts=payload.get("data",{}).get("viewer",{}).get("accounts",[])
+    require(len(accounts)==1,"Daily account unavailable")
+    rows=accounts[0].get("r2OperationsAdaptiveGroups")
+    require(isinstance(rows,list) and len(rows)==1,"Daily total unavailable; empty is not zero")
+    return number(rows[0]["sum"]["requests"])
+def daily_windows(start,end):
+    require(start.tzinfo is not None and end.tzinfo is not None and start<end,"Invalid month window")
+    while start<end:
+        until=min(start+dt.timedelta(days=1),end)
+        yield start,until
+        start=until
+def summarize_daily(windows,counts):
+    require(len(windows)==len(counts) and 0<len(counts)<=31 and all(type(n) is int and n>=0 for n in counts),"Incomplete daily operations")
+    total=sum(counts)
+    return {"observedTotalRequests":total,"completeDailyWindows":len(counts),
+            "indicativeAllOperationsWithinClassAAllowance":total+OP_RESERVE<=A_ALLOWANCE,
+            "indicativeAllOperationsWithinClassBAllowance":total+OP_RESERVE<=B_ALLOWANCE,
+            "billingHeadroomCertified":False,"automaticTransferAuthorized":False,
+            "notes":"Daily disjoint analytics aggregates, possibly sampled or delayed; not certified billing usage."}
+
 def main():
     account=os.environ.get("CF_ACCOUNT","")
     require(re.fullmatch(r"[a-fA-F0-9]{32}",account),"Account identifier unavailable")
@@ -170,6 +203,18 @@ def main():
     storage=attempt("Account storage snapshot","https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/metrics",summarize_rest_storage)
     operations=attempt("Operations analytics",graphql,summarize_operations,OPERATIONS_QUERY)
     settings=attempt("Operations dataset settings",graphql,summarize_settings,SETTINGS_QUERY,{"accountTag":account})
+    if operations is None and settings is not None and settings.get("enabled") is True:
+        windows=list(daily_windows(start,now))
+        counts=[]
+        for index,(lo,hi) in enumerate(windows):
+            count=attempt("Daily operations window "+str(index+1),graphql,daily_total,DAILY_OPERATIONS_QUERY,
+                          {"accountTag":account,"startDate":stamp(lo),"endDate":stamp(hi)})
+            if count is None: break
+            counts.append(count)
+        if len(counts)==len(windows):
+            operations=summarize_daily(windows,counts)
+        else:
+            print("Daily operations fallback incomplete: "+str(len(counts))+"/"+str(len(windows))+" windows")
     billing=attempt("Billing metered usage v2 (restricted alpha)","https://api.cloudflare.com/client/v4/accounts/"+account+"/billable/usage",summarize_billing_usage)
     report={"operationsDatasetSettings":settings,"billingUsageV2Available":billing is not None,"billingUsageV2":billing,"periodStartUTC":stamp(start),"observedThroughUTC":stamp(now),
             "storageSnapshotAvailable":storage is not None,"operationsAnalyticsAvailable":operations is not None,
