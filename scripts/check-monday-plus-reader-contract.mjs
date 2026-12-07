@@ -48,3 +48,10 @@ assert.match(page,/body\.kc-plus-visible \.monday-member-link\{display:inline-fl
 assert.match(reader,/retry\?\.addEventListener\('click',load\)/);
 assert.match(reader,/if\(loading\)return/);
 console.log('PASS: member-aware navigation and retry preserve protected reader contract');
+
+assert.match(reader,/method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error'/);
+assert.match(reader,/availability\.status===200/);
+assert.match(reader,/Narration is not currently available/);
+assert.match(route,/export async function onRequestHead/);
+assert.doesNotMatch(page,/after secure PLUS membership launches/);
+console.log('PASS: reflection text does not depend on audio availability; no stale membership launch claim');
