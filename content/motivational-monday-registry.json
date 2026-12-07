@@ -27,12 +27,21 @@
       "quote": "Perhaps the most precious gift we can give someone is a moment of our life in which they know they truly matter.",
       "quote_attribution": "Original KINDELORA reflection (editorial quotation excerpt only; full reflection remains private)",
       "editorial_status": "draft_pending_historical_uniqueness_review",
-      "publication_status": "preview_only",
+      "publication_status": "corrective_text_released",
       "source": "Founder requested new universal Christmas-themed reflection on 7 December 2026; exact earlier message not retrieved",
-      "publication_date": null,
+      "publication_date": "2026-12-07",
       "planned_edition_date": "2026-12-07",
       "reviewer": null,
-      "approved_at": null
+      "approved_at": null,
+      "release_evidence": {
+        "type": "founder_authorized_text_first_corrective_release",
+        "source": "Founder private R2 upload and authenticated desktop screenshots in 7 Dec 2026 conversation showing full reflection, signature and verified PLUS loaded status; approval recorded in PR #1297 comment",
+        "production_binding_workflow": 47780918380,
+        "desktop_founder_access_verified": true,
+        "installed_app_verified": false,
+        "narration_verified": false,
+        "historical_uniqueness_complete": false
+      }
     }
   ]
 }
