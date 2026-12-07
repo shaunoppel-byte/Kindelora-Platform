@@ -87,6 +87,54 @@ def summarize_operations(payload):
     return {"observedTotalRequests":count,"indicativeAllOperationsWithinClassAAllowance":count+OP_RESERVE<=A_ALLOWANCE,
             "indicativeAllOperationsWithinClassBAllowance":count+OP_RESERVE<=B_ALLOWANCE}
 OPERATIONS_QUERY=QUERY[:QUERY.index("   r2StorageAdaptiveGroups")]+"  }\n }\n}\n"
+# Cloudflare documents v2 usage as including free-tier consumption, but it is
+# restricted alpha. Missing data, incomplete intervals or unfamiliar units
+# never imply zero usage or authorize a transfer.
+SETTINGS_QUERY = """
+query R2Availability($accountTag: string!) {
+ viewer { accounts(filter: {accountTag: $accountTag}) {
+  settings { r2OperationsAdaptiveGroups { enabled maxDuration maxPageSize notOlderThan } }
+ } }
+}
+"""
+def summarize_settings(payload):
+    require(not payload.get("errors"),"Settings unavailable")
+    accounts=payload.get("data",{}).get("viewer",{}).get("accounts",[])
+    require(len(accounts)==1,"Settings account unavailable")
+    node=accounts[0]["settings"]["r2OperationsAdaptiveGroups"]
+    require(type(node.get("enabled")) is bool,"Dataset availability missing")
+    return {"enabled":node["enabled"],**{k:number(node[k]) for k in ("maxDuration","maxPageSize","notOlderThan")}}
+def summarize_billing_usage(payload):
+    require(payload.get("success") is True and not payload.get("errors"),"Billing usage unavailable")
+    rows=payload.get("result")
+    require(isinstance(rows,list) and 0<len(rows)<10000,"Missing or truncated billing usage")
+    metrics={}
+    seen=set()
+    for row in rows:
+        if row.get("x_ProductFamilyName")!="R2": continue
+        metric=row.get("x_BillableMetricId")
+        unit=row.get("ConsumedUnit")
+        start=row.get("ChargePeriodStart")
+        end=row.get("ChargePeriodEnd")
+        require(isinstance(metric,str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,120}",metric) and isinstance(unit,str) and re.fullmatch(r"[a-zA-Z0-9 /_-]{1,60}",unit),"Unrecognized R2 metric or unit")
+        require(isinstance(start,str) and isinstance(end,str),"Missing charge period")
+        start_dt=dt.datetime.fromisoformat(start.replace("Z","+00:00"))
+        end_dt=dt.datetime.fromisoformat(end.replace("Z","+00:00"))
+        require(start_dt.tzinfo is not None and end_dt.tzinfo is not None and start_dt<end_dt,"Invalid charge period")
+        ident=(metric,unit,start,end)
+        require(ident not in seen and row.get("ChargeClass")!="Correction","Ambiguous or corrected billing row")
+        seen.add(ident)
+        quantity=row.get("ConsumedQuantity")
+        require(type(quantity) in (int,float) and math.isfinite(quantity) and quantity>=0,"Missing metered quantity")
+        key=(metric,unit)
+        entry=metrics.setdefault(key,{"metric":metric,"unit":unit,"reportedQuantity":0,"reportedDays":0,"firstPeriodStart":start,"lastPeriodEnd":end})
+        entry["reportedQuantity"]+=quantity
+        entry["reportedDays"]+=1
+        entry["firstPeriodStart"]=min(entry["firstPeriodStart"],start)
+        entry["lastPeriodEnd"]=max(entry["lastPeriodEnd"],end)
+    require(metrics,"No explicit R2 usage rows")
+    return {"reportedR2Metrics":list(metrics.values()),"billingHeadroomCertified":False,"automaticTransferAuthorized":False,"notes":"Provider-reported usage rows only. Units, billing interval, lag, and free allowances require reconciliation; absent metrics are unknown, not zero."}
+
 def main():
     account=os.environ.get("CF_ACCOUNT","")
     require(re.fullmatch(r"[a-fA-F0-9]{32}",account),"Account identifier unavailable")
@@ -95,8 +143,8 @@ def main():
     stamp=lambda x:x.strftime("%Y-%m-%dT%H:%M:%SZ")
     variables={"accountTag":account,"startDate":stamp(start),"endDate":stamp(now)}
     opener=urllib.request.build_opener(NoRedirect())
-    def attempt(label,url,parse,query=None):
-        data=None if query is None else json.dumps({"query":query,"variables":variables}).encode()
+    def attempt(label,url,parse,query=None,query_variables=None):
+        data=None if query is None else json.dumps({"query":query,"variables":variables if query_variables is None else query_variables}).encode()
         for name in ("ANALYTICS_TOKEN","RESOURCE_TOKEN"):
             token=os.environ.get(name,"")
             if not token: continue
@@ -121,7 +169,9 @@ def main():
         return
     storage=attempt("Account storage snapshot","https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/metrics",summarize_rest_storage)
     operations=attempt("Operations analytics",graphql,summarize_operations,OPERATIONS_QUERY)
-    report={"periodStartUTC":stamp(start),"observedThroughUTC":stamp(now),
+    settings=attempt("Operations dataset settings",graphql,summarize_settings,SETTINGS_QUERY,{"accountTag":account})
+    billing=attempt("Billing metered usage v2 (restricted alpha)","https://api.cloudflare.com/client/v4/accounts/"+account+"/billable/usage",summarize_billing_usage)
+    report={"operationsDatasetSettings":settings,"billingUsageV2Available":billing is not None,"billingUsageV2":billing,"periodStartUTC":stamp(start),"observedThroughUTC":stamp(now),
             "storageSnapshotAvailable":storage is not None,"operationsAnalyticsAvailable":operations is not None,
             "storageSnapshot":storage,"operationsAnalytics":operations,
             "reservedAdditionalBytes":PREVIEW_RESERVE+PRODUCTION_RESERVE,"reservedAdditionalRequests":OP_RESERVE,

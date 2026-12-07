@@ -42,4 +42,20 @@ class CapacityTests(unittest.TestCase):
         p=data()
         p["data"]["viewer"]["accounts"][0]["r2OperationsAdaptiveGroups"][0]["sum"]["requests"]=-1
         with self.assertRaises(ValueError): capacity.summarize_operations(p)
+    def test_settings_distinguishes_disabled_from_missing(self):
+        node={"enabled":False,"maxDuration":86400,"maxPageSize":1000,"notOlderThan":2678400}
+        p={"data":{"viewer":{"accounts":[{"settings":{"r2OperationsAdaptiveGroups":node}}]}}}
+        self.assertFalse(capacity.summarize_settings(p)["enabled"])
+        del node["enabled"]
+        with self.assertRaises(ValueError): capacity.summarize_settings(p)
+    def test_billing_usage_reports_quantities_without_certifying_capacity(self):
+        row={"x_ProductFamilyName":"R2","x_BillableMetricId":"r2_class_a","ConsumedUnit":"Requests","ChargePeriodStart":"2026-12-01T00:00:00Z","ChargePeriodEnd":"2026-12-02T00:00:00Z","ConsumedQuantity":25}
+        p={"success":True,"result":[row,dict(row,ChargePeriodStart="2026-12-02T00:00:00Z",ChargePeriodEnd="2026-12-03T00:00:00Z",ConsumedQuantity=30),dict(row,x_ProductFamilyName="Workers")]}
+        result=capacity.summarize_billing_usage(p)
+        self.assertEqual(result["reportedR2Metrics"][0]["reportedQuantity"],55)
+        self.assertEqual(result["reportedR2Metrics"][0]["reportedDays"],2)
+        self.assertFalse(result["billingHeadroomCertified"])
+        self.assertFalse(result["automaticTransferAuthorized"])
+        for rows in ([],[dict(row,x_ProductFamilyName="Workers")],[row,row],[dict(row,ConsumedQuantity=None)],[dict(row,ChargeClass="Correction")]):
+            with self.assertRaises(ValueError): capacity.summarize_billing_usage({"success":True,"result":rows})
 if __name__=="__main__": unittest.main()
