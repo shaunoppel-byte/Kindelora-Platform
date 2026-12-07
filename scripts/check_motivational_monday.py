@@ -54,7 +54,7 @@ def main():
     check("prefers-reduced-motion" in page_text, "Reduced-motion support missing", errors)
     check('class="skip-link" href="#main-content"' in page_text, "Keyboard skip-to-content link missing", errors)
     check('<main id="main-content" tabindex="-1">' in page_text, "Keyboard focus target missing", errors)
-    check('<div class="message-actions"><a class="btn" href="/#membership">' in page_text, "Gated Monday preview must offer membership navigation", errors)
+    check('<div class="message-actions"><a class="btn monday-join-link" href="/#membership">' in page_text, "Gated Monday preview must offer membership navigation", errors)
     check('class="mobile-nav"' in page_text and '<summary aria-label="Open navigation menu">' in page_text, "Accessible mobile menu missing", errors)
     check('min-height:44px' in page_text, "Mobile navigation tap targets missing", errors)
     check('@media(prefers-reduced-motion:reduce)' in page_text, "Reduced motion styles missing", errors)
