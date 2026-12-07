@@ -62,7 +62,7 @@ def main():
     check('heygen-speech-2.mp3' not in page_text and 'src="/assets/audio/' not in page_text and 'id="narration-audio" controls' in page_text and 'src=' not in page_text.split('id="narration-audio"',1)[1].split('>',1)[0], "Monday audio element must have no public source and require protected reader", errors)
     check('href="#monday-audio"' not in page_text, "Gated Monday preview must not promise inaccessible audio", errors)
     check("speechSynthesis" not in page_text, "Do not regress to device-dependent speech synthesis", errors)
-    check("navigator.share" in page_text, "Native sharing capability missing", errors)
+    check("navigator.share" in (ROOT / "monday-plus-reader.js").read_text(encoding="utf-8"), "Native sharing capability missing", errors)
     check('id="monday-share"' in page_text and "document.getElementById(\'message-text\')?.innerText" not in page_text, "Share only a link; do not copy private reflection text", errors)
     check("planned" in page_text.lower(), "Planned PLUS features must be disclosed", errors)
     check("Checking secure PLUS access" in page_text and '/monday-plus-reader.js' in page_text, "Monday page must disclose secure membership gating and load private reader", errors)
