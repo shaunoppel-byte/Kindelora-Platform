@@ -1,0 +1,35 @@
+name: Wellbeing fifth content package QA
+on:
+  pull_request:
+    paths:
+      - 'wellbeing/fifth-expansion-source-review.json'
+      - 'wellbeing/build-fifth-expansion-package.py'
+      - 'wellbeing/prepare-lake-waves-qa.py'
+      - 'wellbeing/qa-commons-originals.py'
+      - 'wellbeing/prepare-release.mjs'
+      - 'wellbeing/recording-acceptance.mjs'
+      - 'wellbeing/audit-upload-plan.mjs'
+      - '.github/workflows/wellbeing-fifth-package-qa.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install beautifulsoup4==4.13.4
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python wellbeing/build-fifth-expansion-package.py "$RUNNER_TEMP/fifth-expansion"
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/fifth-expansion"

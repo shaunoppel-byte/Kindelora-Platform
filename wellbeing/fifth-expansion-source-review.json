@@ -1,0 +1,20 @@
+{
+  "baseline": {
+    "count": 13,
+    "sha256": "6f5ff6aa8af6fc2befe7a9d66c1e0a1d0ac0b8dec3517ac76e2cadcb9fc5d9de",
+    "releaseRun": 47641515673
+  },
+  "id": "soundscapes-09",
+  "title": "Gentle Waves at Lake Ontario",
+  "creator": "Dsw4",
+  "source": "https://commons.wikimedia.org/wiki/File:Waves.ogg",
+  "rightsEvidence": "Creator's own work; worldwide public-domain dedication with unrestricted-use fallback, reviewed 2026-12-07. https://commons.wikimedia.org/wiki/File:Waves.ogg",
+  "originalSha256": "8015cbcf2e8016ccdcaab103342cc53c105f2592e29c0fa754285c9b54bfaaba",
+  "derivativeSha256": "d52351a28e95e72ad2ac74ad80025c6f60130f9f08316e126e890df42287816a",
+  "derivativeBytes": 11482427,
+  "duration": 287.033469,
+  "qaRun": 47858534172,
+  "sourceReview": "Autumn 2008 field recording of Lake Ontario water sounds, published December 4 2008, reused on other Wikimedia projects. Natural ambience; no narration or therapeutic outcome asserted. Original -25.4 LUFS, derivative -25.4 LUFS and -3.6 dBFS true peak. Technical format conversion only, no creative modification. Actual protected desktop/mobile viewport playback, pause/seek/stop and service-worker origin failure recovery passed in run 47858534172. No individual listening score asserted.",
+  "productionVerified": false,
+  "installedAppVerified": false
+}
