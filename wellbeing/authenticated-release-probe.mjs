@@ -145,6 +145,21 @@ export async function verifyFourthExpansion(config,fetcher=fetch){
  }
  return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
 }
+export async function fifthExpansionPins(){
+ const base=await fourthExpansionPins();
+ const r=JSON.parse(await readFile(new URL('./fifth-expansion-source-review.json',import.meta.url),'utf8'));
+ if(base.length!==13||r.baseline?.releaseRun!==47641515673||r.qaRun!==47858534172||r.id!=='soundscapes-09'||r.title!=='Gentle Waves at Lake Ontario'||r.derivativeSha256!=='d52351a28e95e72ad2ac74ad80025c6f60130f9f08316e126e890df42287816a'||r.derivativeBytes!==11482427||r.duration!==287.033469)throw Error('Unexpected fifth expansion pin');
+ return [...base,{id:r.id,title:r.title,duration:Math.round(r.duration),sha256:r.derivativeSha256,expectedBytes:r.derivativeBytes}];
+}
+export async function verifyFifthExpansion(config,fetcher=fetch){
+ const results=[];
+ for(const p of await fifthExpansionPins()){
+  const r=await verify({...config,id:p.id,expectedSha256:p.sha256,expectedBytes:p.expectedBytes,expectedTitle:p.title,expectedDuration:p.duration},fetcher);
+  if(!r.exactMasterVerified)throw Error('Missing exact master proof');
+  results.push({id:p.id,...r});
+ }
+ return {sessions:results,browserPlaybackVerified:false,installedPwaVerified:false};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await verify({base:process.env.WELLBEING_PROBE_BASE,allowedOrigin:process.env.WELLBEING_PROBE_ALLOWED_ORIGIN,id:process.env.WELLBEING_PROBE_SESSION,plusCookie:process.env.WELLBEING_PROBE_PLUS_COOKIE,freeCookie:process.env.WELLBEING_PROBE_FREE_COOKIE}),null,2));}
  catch{console.error('Authenticated release verification failed; inspect configuration and deployment privately.');process.exitCode=1;}
