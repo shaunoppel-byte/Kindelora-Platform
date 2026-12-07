@@ -27,3 +27,14 @@ n=await run({ok:true,trialAvailable:true,immediateOptionUnchanged:false});assert
 n=await run({ok:true,trialAvailable:true,immediateOptionUnchanged:true});assert.equal(n['trial-link'].hidden,false);
 n=await run({},true);assert.equal(n['trial-link'].hidden,true);assert.ok(n['trial-message'].textContent.includes('could not be verified'));
 console.log('PASS: direct account and existing checkout links; read-only availability; free trial fail-closed; no credential storage or payment writes');
+
+// Public crawler metadata only. Never promise the unavailable trial in link previews.
+assert.ok(page.includes('rel="canonical" href="https://kindelora.pages.dev/join-kindelora"'));
+assert.ok(page.includes('property="og:url" content="https://kindelora.pages.dev/join-kindelora"'));
+for(const key of ['og:title','og:description','og:image','og:image:alt','og:site_name'])assert.equal((page.match(new RegExp('property="'+key+'"','g'))||[]).length,1,key);
+const image=page.match(/property="og:image" content="([^"]+)"/)[1];
+assert.equal(new URL(image).origin,'https://kindelora.pages.dev');
+assert.ok(fs.existsSync(new URL('../'+decodeURIComponent(new URL(image).pathname.slice(1)),import.meta.url)),'Existing social artwork missing');
+assert.ok(page.includes('name="twitter:card" content="summary_large_image"'));
+assert.doesNotMatch(page.match(/property="og:description" content="([^"]+)"/)[1],/seven.day|7.day|free trial/i);
+console.log('PASS: canonical social metadata and existing artwork; no unavailable trial claims');
