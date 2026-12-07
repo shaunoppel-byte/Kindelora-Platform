@@ -31,8 +31,10 @@ console.log('PASS: website/PWA Monday reader uses private verified PLUS endpoint
 const registry=JSON.parse(read('content/motivational-monday-registry.json'));
 const december=registry.messages.find(m=>m.id==='mm-2026-12-07');
 assert.ok(december);
-assert.equal(december.publication_status,'preview_only');
-assert.equal(december.publication_date,null);
+assert.equal(december.publication_status,'corrective_text_released');
+assert.equal(december.publication_date,'2026-12-07');
+assert.equal(december.release_evidence.narration_verified,false);
+assert.equal(december.release_evidence.historical_uniqueness_complete,false);
 assert.match(page,/id="monday-library"/);
 assert.match(page,/edition=mm-2026-12-07#weekly-message/);
 assert.match(page,/edition=mm-2026-11-16#weekly-message/);
@@ -46,7 +48,7 @@ assert.match(page,/id="monday-retry" hidden/);
 assert.match(page,/body\.kc-plus-visible \.monday-join-link\{display:none!important\}/);
 assert.match(page,/body\.kc-plus-visible \.monday-member-link\{display:inline-flex!important\}/);
 assert.match(reader,/retry\?\.addEventListener\('click',load\)/);
-assert.match(reader,/if\(loading\)return/);
+assert.match(reader,/if\(loading\|\|document.hidden\|\|navigator.onLine===false\)return/);
 console.log('PASS: member-aware navigation and retry preserve protected reader contract');
 
 assert.match(reader,/method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error'/);
@@ -55,3 +57,14 @@ assert.match(reader,/Narration is not currently available/);
 assert.match(route,/export async function onRequestHead/);
 assert.doesNotMatch(page,/after secure PLUS membership launches/);
 console.log('PASS: reflection text does not depend on audio availability; no stale membership launch claim');
+
+assert.match(page,/\.layout\.monday-reading\{grid-template-columns:minmax\(0,1fr\)/);
+assert.match(reader,/document.createElement\(isQuote\?'blockquote':'p'\)/);
+assert.match(reader,/p\.textContent=value/);
+assert.match(reader,/d\.authenticated!==true\|\|d\.plus!==true/);
+assert.match(reader,/await verifiedKey\(\)!==key/);
+assert.match(reader,/localStorage\.setItem\(key,JSON.stringify\(saved.includes\(edition\)/);
+assert.match(reader,/window.addEventListener\('pagehide',resetPrivate\)/);
+assert.match(reader,/navigator.share\(\{title:metadata.title,url:url.href\}\)/);
+assert.doesNotMatch(reader,/navigator.share\([^;]*paragraphs/);
+console.log('PASS: protected editorial display, account-scoped device bookmarks and link-only sharing');
