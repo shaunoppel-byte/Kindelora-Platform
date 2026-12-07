@@ -51,10 +51,15 @@ try{
     assert.equal(await panel.locator('a[href="/motivational-monday.html"]').count(),1);
     if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
      assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
-     await cta.scrollIntoViewIfNeeded();
-    assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
      const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
      assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
+     assert.equal(await cta.evaluate(e=>e.scrollWidth<=e.clientWidth),true,'welcome CTA text must fit');
+     // Center in the viewport before testing the actual clickable target.
+     // scrollIntoViewIfNeeded can stop behind a sticky header; do not compare
+     // stale pre-scroll geometry with post-scroll coordinates.
+     await cta.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+     await cta.click({trial:true,timeout:5000});
+     await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
 }
    }
    const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
@@ -70,7 +75,10 @@ try{
     assert.match(await signature.innerText(),/KINDELORA has absolutely got you!/);
     const hero=page.locator('.wb-hero-native'),photo=page.locator('.wb-hero-photo'),cta=page.locator('#wb-art-cta');
     assert.equal(await hero.evaluate(e=>e.scrollWidth<=e.clientWidth),true);
-    assert.equal(await cta.evaluate(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+    assert.equal(await cta.evaluate(e=>e.scrollWidth<=e.clientWidth),true,'home CTA text must fit');
+    await cta.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+    await cta.click({trial:true,timeout:5000});
+    await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
     if(width>760){
      assert.equal(await photo.evaluate(e=>getComputedStyle(e).position),'absolute');
      assert.match(await hero.evaluate(e=>getComputedStyle(e,'::after').backgroundImage),/linear-gradient/);
