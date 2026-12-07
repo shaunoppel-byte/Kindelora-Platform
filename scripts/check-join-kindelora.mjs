@@ -38,3 +38,13 @@ assert.ok(fs.existsSync(new URL('../'+decodeURIComponent(new URL(image).pathname
 assert.ok(page.includes('name="twitter:card" content="summary_large_image"'));
 assert.doesNotMatch(page.match(/property="og:description" content="([^"]+)"/)[1],/seven.day|7.day|free trial/i);
 console.log('PASS: canonical social metadata and existing artwork; no unavailable trial claims');
+
+ // Specific, verified production benefits and exact annual price arithmetic.
+ assert.match(page,/14 released recordings across BREATHE, SLEEP, RESET, MEDITATE, SOUNDSCAPES and DAILY CALM/);
+ assert.match(page,/7 December reflection and listen to its SEREN narration/);
+ assert.match(page,/Equivalent to \$7\.50 USD per month, billed annually at \$89\.99 USD/);
+ assert.equal((89.99/12).toFixed(2),'7.50');
+ assert.equal(Math.round((1-89.99/(8.99*12))*100),17);
+ assert.match(page,/Already a member\? <a href="\/plus-account\.html#login">/);
+ assert.match(page,/PLUS access is subject to verified payment and released content/);
+ console.log('PASS: verified release benefits, exact annual billing disclosure and existing-member sign-in');
