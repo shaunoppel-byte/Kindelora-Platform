@@ -1,0 +1,48 @@
+name: Monday private SEREN candidate render
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wellbeing/read-private-monday-edition.py'
+      - 'wellbeing/render-private-monday-seren.py'
+      - '.github/workflows/monday-private-seren-render.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  render:
+    if: github.ref == 'refs/heads/main'
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing free CPU renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends espeak-ng ffmpeg
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install kokoro==0.9.4 soundfile boto3==1.40.76
+      - name: Pin model before accessing private text
+        run: python wellbeing/render-private-monday-seren.py model
+      - name: Retrieve exact private edition using existing scoped credentials
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+          RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+          PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+        run: python wellbeing/read-private-monday-edition.py
+      - name: Synthesize and technically validate ephemeral private candidate
+        env:
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          CUDA_VISIBLE_DEVICES: ''
+        run: python wellbeing/render-private-monday-seren.py render
+      - name: Delete all temporary private content; no public artifacts
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/monday-seren-private" "$RUNNER_TEMP/monday-model-evidence.json"
