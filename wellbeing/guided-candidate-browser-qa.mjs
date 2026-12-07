@@ -19,8 +19,8 @@ const {chromium}=await import(pathToFileURL(pw).href);
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const records=new Map();
 const batch=process.env.WELLBEING_GUIDED_QA_BATCH||'original-six';
-assert.ok(['original-six','official-seven'].includes(batch),'Unknown isolated fixture batch');
-const config=batch==='official-seven'?{path:'wellbeing/official-dvids-technical-evidence.json',run:47639740063,count:7,categories:['breathe','sleep','reset']}:{path:'wellbeing/guided-acquisition-technical-evidence.json',run:47630659163,count:6,categories:['reset','meditate','daily-calm']};
+assert.ok(['original-six','official-seven','lake-waves'].includes(batch),'Unknown isolated fixture batch');
+const config=batch==='lake-waves'?{path:'wellbeing/lake-waves-technical-evidence.json',run:47649070099,count:1,categories:['soundscapes']}:batch==='official-seven'?{path:'wellbeing/official-dvids-technical-evidence.json',run:47639740063,count:7,categories:['breathe','sleep','reset']}:{path:'wellbeing/guided-acquisition-technical-evidence.json',run:47630659163,count:6,categories:['reset','meditate','daily-calm']};
 const evidence=JSON.parse(await readFile(config.path,'utf8'));
 assert.equal(evidence.workflowRun,config.run);assert.equal(evidence.recordings.length,config.count);
 const counts=new Map();
@@ -182,5 +182,5 @@ try{
    }
   }finally{await context.close();}
  }
- console.log('PASS: loopback Chromium with real player, '+records.size+' exact unapproved guided recordings and synthetic entitlements; no live Pages or installed PWA claim.');
+ console.log('PASS: loopback Chromium with real player, '+records.size+' exact unapproved candidate recordings and synthetic entitlements; no live Pages or installed PWA claim.');
 }finally{if(browser)await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}

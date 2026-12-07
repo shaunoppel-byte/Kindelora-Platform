@@ -5,6 +5,7 @@ on:
       - 'wellbeing/qa-commons-originals.py'
       - 'wellbeing/prepare-lake-waves-qa.py'
       - 'wellbeing/lake-waves-native-browser-qa.mjs'
+      - 'wellbeing/lake-waves-technical-evidence.json'
       - '.github/workflows/wellbeing-lake-waves-qa.yml'
   workflow_dispatch:
 permissions:
@@ -33,5 +34,8 @@ jobs:
           "$RUNNER_TEMP/lake-browser/node_modules/.bin/playwright" install --with-deps chromium
           export WELLBEING_PLAYWRIGHT_MODULE="$RUNNER_TEMP/lake-browser/node_modules/playwright/index.mjs"
           node wellbeing/lake-waves-native-browser-qa.mjs "$RUNNER_TEMP/lake-waves"
+          export WELLBEING_GUIDED_QA_ROOT="$RUNNER_TEMP/lake-waves"
+          export WELLBEING_GUIDED_QA_BATCH=lake-waves
+          node wellbeing/guided-candidate-browser-qa.mjs
       - if: always()
         run: rm -rf "$RUNNER_TEMP/lake-waves"

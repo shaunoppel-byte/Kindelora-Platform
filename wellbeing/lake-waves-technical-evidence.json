@@ -1,0 +1,24 @@
+{
+  "workflowRun": 47649070099,
+  "recordings": [
+    {
+      "candidate": "lake-waves",
+      "category": "soundscapes",
+      "title": "Lake Waves",
+      "creator": "Dsw4",
+      "sourceSha256": "d52351a28e95e72ad2ac74ad80025c6f60130f9f08316e126e890df42287816a",
+      "sourceBytes": 11482427,
+      "duration": 287.033469,
+      "originalSha256": "8015cbcf2e8016ccdcaab103342cc53c105f2592e29c0fa754285c9b54bfaaba",
+      "license": "Public domain",
+      "fullDecodeVerified": true,
+      "approved": false,
+      "commercialRightsVerified": false,
+      "nativeDesktopMobileViewportVerified": true,
+      "technicalDerivative": true
+    }
+  ],
+  "productionVerified": false,
+  "installedAppVerified": false,
+  "note": "sourceSha256/sourceBytes refer to exact MP3 technical derivative used in isolated fixture, not original Ogg. Original preserved. No production release approval."
+}
