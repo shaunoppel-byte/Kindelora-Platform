@@ -1,3 +1,4 @@
+import {buildJourney} from './guided-journeys.mjs';
 import {findMoments} from './moment-discovery.mjs';
 import {localMoment,chooseMoment} from '../assets/js/signature-moment.mjs';
 import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-policy.mjs';
@@ -7,6 +8,18 @@ const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),f
 // Mixed-version HTML may temporarily lack the additive filters; retain safe original discovery.
 const purpose=$('wb-purpose'),minutes=$('wb-minutes');
 function clearIntent(){if(purpose)purpose.value='';if(minutes)minutes.value='';}
+const journeyPanel=$('guided-journeys'),journeyTheme=$('journey-theme'),journeyDays=$('journey-days'),journeyMinutes=$('journey-minutes'),journeyCount=$('journey-summary'),journeyPlan=$('journey-plan');
+function clearJourneyPlan(){if(journeyPanel)journeyPanel.hidden=true;if(journeyPlan)journeyPlan.replaceChildren();if(journeyCount)journeyCount.textContent='';if(journeyTheme)journeyTheme.value='calm';if(journeyDays)journeyDays.value='7';if(journeyMinutes)journeyMinutes.value='0';}
+function drawJourney(){
+ if(!journeyPanel||!journeyTheme||!journeyDays||!journeyMinutes||!journeyCount||!journeyPlan||document.hidden||!catalogue.length||tools.hidden)return;
+ const plan=buildJourney(catalogue,{theme:journeyTheme.value,days:Number(journeyDays.value),minutes:Number(journeyMinutes.value)});
+ journeyPlan.replaceChildren();journeyPanel.hidden=false;
+ if(!plan.length){journeyCount.textContent='No released sessions fit these choices. Try another intention or duration.';return;}
+ const unique=new Set(plan.map(x=>x.session.id)).size;
+ journeyCount.textContent=plan.length+' suggested days · '+unique+' different released recordings. '+(unique<plan.length?'Some recordings repeat so you can revisit familiar moments. ':'')+'Listen whenever you choose.';
+ for(const entry of plan){const li=document.createElement('li'),day=document.createElement('small'),link=document.createElement('a');day.textContent='Day '+entry.day+(entry.repeat?' · Revisit':'');link.href=playerHref(entry.session.id);link.textContent=entry.session.title+' · '+Math.ceil(entry.session.duration/60)+' min';li.append(day,link);journeyPlan.append(li);}
+}
+for(const control of [journeyTheme,journeyDays,journeyMinutes])control?.addEventListener('change',drawJourney);
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
 const accessAction=$('wb-access-action'),accessLink=$('wb-access-link'),retryAction=$('wb-retry-action');
 $('wb-retry')?.addEventListener('click',()=>check());
@@ -63,7 +76,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){showAccessAction(null);resetPersonal();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();clearJourneyPlan();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -130,7 +143,7 @@ async function check(){
   tools.hidden=false;sessions.hidden=false;for(const jump of jumps)jump.hidden=false;
   const target=initialCategoryNavigation?Object.keys(categories).find(category=>location.hash==='#wb-category-'+category):null;
   if(target)filter.value=target;
-  draw();showFeature();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
+  draw();showFeature();drawJourney();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
   if(initialCategoryNavigation){initialCategoryNavigation=false;if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
  }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check your connection and try again.';showRetry(true);}}
 }
