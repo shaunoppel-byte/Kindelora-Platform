@@ -22,6 +22,8 @@ export function journeySummary(items){
  const moments=cleanMoments(items);
  return {moments:moments.length,seconds:moments.reduce((n,x)=>n+x.seconds,0),days:new Set(moments.map(x=>x.day)).size};
 }
+export const collectionNames=Object.freeze({morning:'Morning moments',evening:'Evening wind-down',anytime:'Anytime favourites'});
+function cleanCollections(value){const out={};for(const name of Object.keys(collectionNames)){if(Array.isArray(value?.[name]))out[name]=[...new Set(value[name].slice(0,70).filter(validSessionId))].slice(0,30);}return out;}
 export function readLibrary(storage,key){
  if(!safeKey(key))throw Error('invalid_scope');
  const raw=storage.getItem(key);if(!raw)return {enabled:false,favourites:[],resume:null};
@@ -31,7 +33,7 @@ export function readLibrary(storage,key){
   const favourites=Array.isArray(d.favourites)?[...new Set(d.favourites.filter(validSessionId))].slice(0,70):[];
   const r=d.resume;
   const resume=validSessionId(r?.id)&&Number.isInteger(r.seconds)&&r.seconds>0&&r.seconds<=86400?{id:r.id,seconds:r.seconds}:null;
-  return {enabled:true,favourites,resume,...(Array.isArray(d.journey)?{journey:cleanMoments(d.journey)}:{})};
+  return {enabled:true,favourites,resume,...(Array.isArray(d.journey)?{journey:cleanMoments(d.journey)}:{}),...(d.collections&&typeof d.collections==='object'?{collections:cleanCollections(d.collections)}:{})};
  }catch{return {enabled:false,favourites:[],resume:null};}
 }
 export function changeLibrary(storage,key,action){
@@ -46,6 +48,16 @@ export function changeLibrary(storage,key,action){
   else if(action.type==='forgetResume'){d.resume=null;}
   else if(action.type==='recordMoment'&&validMoment(action)){d.journey=cleanMoments([action,...(d.journey||[])]);}
   else if(action.type==='clearJourney'){delete d.journey;}
+  else if(['collectionAdd','collectionRemove','collectionMove','collectionClear'].includes(action.type)&&Object.hasOwn(collectionNames,action.name)){
+   const collections=cleanCollections(d.collections),items=collections[action.name]||[];
+   if(action.type==='collectionClear'){delete collections[action.name];}
+   else{if(!validSessionId(action.id))throw Error('invalid_action');const at=items.indexOf(action.id);
+    if(action.type==='collectionAdd'){if(at<0){if(items.length>=30)throw Error('collection_full');items.push(action.id);}}
+    else if(action.type==='collectionRemove'){if(at>=0)items.splice(at,1);}
+    else{if(![-1,1].includes(action.direction)||at<0)throw Error('invalid_action');const next=at+action.direction;if(next>=0&&next<items.length)[items[at],items[next]]=[items[next],items[at]];}
+    collections[action.name]=items;
+   }d.collections=collections;
+  }
   else throw Error('invalid_action');
  }
  storage.setItem(key,JSON.stringify(d));return d;
