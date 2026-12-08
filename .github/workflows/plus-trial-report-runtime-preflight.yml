@@ -1,0 +1,22 @@
+name: Trial report runtime connectivity preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/plus-trial-report-runtime-preflight.yml'
+      - 'functions/_lib/plus-trial-report-preflight-auth.mjs'
+      - 'functions/_lib/plus-trial-report-runtime-preflight.mjs'
+      - 'functions/api/payfast/trial-report-preflight.js'
+      - 'ops/plus-trial-report-runtime-runner.mjs'
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  inspect:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: node ops/plus-trial-report-runtime-runner.mjs
