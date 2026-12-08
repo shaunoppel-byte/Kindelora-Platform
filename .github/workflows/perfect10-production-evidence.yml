@@ -16,4 +16,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test scripts/perfect10-document-compare.test.mjs
       - run: node scripts/perfect10-production-evidence.mjs
