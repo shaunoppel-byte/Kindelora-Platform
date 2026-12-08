@@ -1,5 +1,5 @@
 // Optional separate Apps Script project: synthetic connectivity probe only.
-// No Gmail permission or customer data. Never print keys, manifests or response body.
+// No mailbox permission or customer data. Never print keys, manifests or response body.
 function kinHex(bytes){return bytes.map(b=>(b&255).toString(16).padStart(2,'0')).join('');}
 function kinSignedProbeRequest(secretHex,issuedMs,nonce){
  if(typeof secretHex!=='string'||!/^[a-f0-9]{64}$/.test(secretHex)||!Number.isSafeInteger(issuedMs)||issuedMs<0||typeof nonce!=='string'||!/^[a-f0-9]{32}$/.test(nonce))throw Error('configuration');
