@@ -31,3 +31,5 @@ test('only original closing-body insertion accepted, no newline normalization of
  assert.equal(compareDocument(source,insert(source,'\n'+snippet+'\n'),200).pass,true);
  assert.equal(compareDocument(source,insert(source.replace(' source','\r\nsource'),snippet),200).pass,false);
 });
+
+test('redacted insertion diagnostics distinguish rejection without exposing any attribute values',()=>{const bad=snippet.replace(token,'PRIVATE_VALUE_EXAMPLE');const r=compareDocument(source,insert(source,bad),200);assert.equal(r.pass,false);assert.equal(r.tailInsertion,true);assert.equal(r.insertionRejection,'config_shape');assert.equal(r.insertionShape.tokenFormat,'other');assert.doesNotMatch(JSON.stringify(r),/PRIVATE_VALUE_EXAMPLE/);const extra=compareDocument(source,insert(source,snippet.replace("type='module'","type='module' onload='SENSITIVE'")),200);assert.equal(extra.insertionRejection,'unknown_attribute');assert.doesNotMatch(JSON.stringify(extra),/SENSITIVE|onload/);});
