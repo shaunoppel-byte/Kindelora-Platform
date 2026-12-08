@@ -1,0 +1,22 @@
+name: Trial report intake infrastructure read-only inventory
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/plus-trial-report-infrastructure-preflight.yml'
+      - 'ops/plus-trial-report-infrastructure-preflight.py'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'commercial/trial-report-infrastructure-preflight')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect account and Pages bindings without writing or exposing values
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_ACCOUNT_VAR: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 ops/plus-trial-report-infrastructure-preflight.py
