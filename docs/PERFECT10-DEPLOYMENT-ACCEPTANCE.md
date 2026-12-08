@@ -1,0 +1,19 @@
+# Perfect 10 — deployment acceptance (Issue #1348)
+
+Previous editorial source assessment: 7.5/10 across eight dimensions. Not measured live; never report deltas against that subjective baseline using smoke checks. Keep separate operational evidence and CX evaluation.
+
+For every production deployment record commit, deployment URL/time, tests, comparable previous/current results and blockers. The read-only workflow samples seven source documents and three anonymous safety endpoints after main pushes and supported successful production deployment events. A matching sample does not establish exact full deployed revision; dashboard deployment ID must be confirmed. Main push is a fallback, not proof deployment occurred. A failed sample may reflect deployment lag or HTML transformations, investigate before attributing to product defects. No paid tooling.
+
+Full 10-point rubric: ten dimensions, each worth one point, assessed against explicit evidence; do not score untested dimensions as zero or pass; report coverage and no overall score when evidence incomplete.
+1. Emotional brand and visual quality: actual screens, independent human review.
+2. Navigation: guest/free/PLUS task success, clear paths, no broken routes.
+3. Functionality: all advertised features exercised, critical tests pass.
+4. Personalisation: opt-in, accurate profile, consistent access and saved preferences.
+5. Content quality: rights, editorial review, accurate metadata, all released playback.
+6. Engagement: first-value and repeat-use evidence, respectful reminders.
+7. Commerce: price, tax, currency, no-charge handoff, genuine payment/renewal/cancellation evidence, zero critical defects.
+8. Accessibility: WCAG 2.2 AA manual and automated evaluation.
+9. Performance: LCP <=2.5s, INP <=200ms, CLS <=0.1 p75 field where data sufficient; lab Lighthouse >=95 target separately.
+10. Installed app parity: real installed PWA and mobile/desktop acceptance, cache and update, audio and offline safeguards.
+
+Each dimension scored using same evidence and documented reviewer, not arbitrary decimals. Critical security, privacy, payment or broken journey blocks Perfect 10 regardless of averages. Report deployment coverage, unresolved dependencies and verified progress after every merge; no fabricated production or customer rating. Zero additional expenditure, protect registration/payment code.
