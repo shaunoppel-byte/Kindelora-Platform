@@ -2,13 +2,27 @@ name: Perfect 10 production evidence
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - 'scripts/perfect10-*.mjs'
+      - '.github/workflows/perfect10-production-evidence.yml'
   deployment_status:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  comparison-unit:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/perfect10-document-compare.test.mjs
   sample:
-    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && ((github.event_name != 'deployment_status' && github.ref == 'refs/heads/main') || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && (github.event.deployment.production_environment == true || github.event.deployment.environment == 'Production') && (github.event.deployment.ref == 'main' || github.event.deployment.ref == 'refs/heads/main')))
+    if: github.event_name != 'pull_request' && github.repository == 'shaunoppel-byte/Kindelora-Platform' && ((github.event_name != 'deployment_status' && github.ref == 'refs/heads/main') || (github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && (github.event.deployment.production_environment == true || github.event.deployment.environment == 'Production') && (github.event.deployment.ref == 'main' || github.event.deployment.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -16,4 +30,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node --test scripts/perfect10-document-compare.test.mjs
       - run: node scripts/perfect10-production-evidence.mjs

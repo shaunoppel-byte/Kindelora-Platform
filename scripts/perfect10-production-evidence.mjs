@@ -1,5 +1,6 @@
 // Read-only production sample. Never infer a full CX score from smoke tests.
 import {readFileSync,appendFileSync} from 'node:fs';
+import {compareDocument} from './perfect10-document-compare.mjs';
 const base='https://kindelora.pages.dev';
 const routes=[['Homepage','/','index.html'],['Privacy','/privacy.html','privacy.html'],['Terms','/terms.html','terms.html'],['Contact','/contact.html','contact.html'],['Member sanctuary shell','/my-kindelora.html','my-kindelora.html'],['Wellbeing shell','/wellbeing/member-hub.html','wellbeing/member-hub.html'],['Installed app manifest','/manifest.webmanifest','manifest.webmanifest']];
 async function get(path){
@@ -8,7 +9,7 @@ async function get(path){
  throw Error('redirect limit');
 }
 async function inspect(){
- const results=await Promise.all(routes.map(async([label,path,file])=>{try{const res=await get(path);const actual=await res.text();const expected=readFileSync(file,'utf8');return {label,pass:res.status===200&&actual===expected};}catch{return {label,pass:false};}}));
+ const results=await Promise.all(routes.map(async([label,path,file])=>{try{const res=await get(path);const actual=await res.text();const expected=readFileSync(file,'utf8');return {label,...compareDocument(expected,actual,res.status)};}catch{return {label,pass:false,transportOrReadError:true};}}));
  const checks=await Promise.all([['Anonymous account denied','/api/member/me',[401]],['Anonymous Wellbeing denied','/api/wellbeing/access',[401,403]],['Checkout GET non-operative','/api/plus/checkout',[503]]].map(async([label,path,allowed])=>{try{const res=await get(path);return {label,pass:allowed.includes(res.status)&&/no-store/i.test(res.headers.get('cache-control')||'')};}catch{return {label,pass:false};}}));
  return [...results,...checks];
 }
@@ -16,5 +17,7 @@ let results;
 for(let i=0;i<5;i++){results=await inspect();if(results.every(r=>r.pass)||i===4)break;await new Promise(r=>setTimeout(r,15000));}
 const n=results.filter(r=>r.pass).length;
 const report=['# Perfect 10 production evidence sample','Expected source revision: '+(process.env.GITHUB_SHA||'unknown'),'Trigger: '+(process.env.GITHUB_EVENT_NAME||'manual'),'Observed '+n+'/10 narrow checks passed. This is NOT a customer experience rating.','| Read-only sample | Result |','|---|---|',...results.map(r=>'| '+r.label+' | '+(r.pass?'PASS':'FAIL / unverified')+' |'),'','Full CX score: NOT MEASURED. Matching sampled files is not proof of entire deployed revision.','Outstanding evidence: authenticated free and PLUS journeys, real checkout handoff and settlement, installed PWA, actual device accessibility, content listening quality, customer usability feedback, and field Core Web Vitals.','No charges, secrets, account mutations or sensitive telemetry.'].join('\n');
-console.log(report);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,report+'\n');
+console.log(report);
+// Redacted comparison diagnostics only. A candidate transformation never passes exact comparison.
+for(const r of results.filter(x=>!x.pass))console.log('EVIDENCE_DIAGNOSTIC '+JSON.stringify(r));if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,report+'\n');
 if(n!==10)process.exitCode=1;
