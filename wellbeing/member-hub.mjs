@@ -8,8 +8,9 @@ const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),f
 // Mixed-version HTML may temporarily lack the additive filters; retain safe original discovery.
 const purpose=$('wb-purpose'),minutes=$('wb-minutes');
 function clearIntent(){if(purpose)purpose.value='';if(minutes)minutes.value='';}
+const quickNav=$('wb-experience-nav'),quickSleep=$('wb-quick-sleep'),quickJourney=$('wb-quick-journey'),quickLibrary=$('wb-quick-library'),journeyDisclosure=$('journey-disclosure');
 const journeyPanel=$('guided-journeys'),journeyTheme=$('journey-theme'),journeyDays=$('journey-days'),journeyMinutes=$('journey-minutes'),journeyCount=$('journey-summary'),journeyPlan=$('journey-plan');
-function clearJourneyPlan(){if(journeyPanel)journeyPanel.hidden=true;if(journeyPlan)journeyPlan.replaceChildren();if(journeyCount)journeyCount.textContent='';if(journeyTheme)journeyTheme.value='calm';if(journeyDays)journeyDays.value='7';if(journeyMinutes)journeyMinutes.value='0';}
+function clearJourneyPlan(){if(journeyDisclosure)journeyDisclosure.open=false;if(journeyPanel)journeyPanel.hidden=true;if(journeyPlan)journeyPlan.replaceChildren();if(journeyCount)journeyCount.textContent='';if(journeyTheme)journeyTheme.value='calm';if(journeyDays)journeyDays.value='7';if(journeyMinutes)journeyMinutes.value='0';}
 function drawJourney(){
  if(!journeyPanel||!journeyTheme||!journeyDays||!journeyMinutes||!journeyCount||!journeyPlan||document.hidden||!catalogue.length||tools.hidden)return;
  const plan=buildJourney(catalogue,{theme:journeyTheme.value,days:Number(journeyDays.value),minutes:Number(journeyMinutes.value)});
@@ -25,7 +26,7 @@ function clearSleep(){if(sleepPanel)sleepPanel.hidden=true;if(sleepCollection)sl
 function drawSleep(){
  if(!sleepPanel||!sleepCollection||!sleepDuration||!sleepCount||!sleepResults||document.hidden||tools.hidden||!catalogue.length)return;
  const available=findMoments(catalogue,{purpose:'rest'}),matches=findMoments(catalogue,{purpose:'rest',minutes:sleepDuration.value});
- sleepPanel.hidden=!available.length;sleepResults.replaceChildren();
+ sleepPanel.hidden=!available.length;if(quickSleep)quickSleep.hidden=!available.length;sleepResults.replaceChildren();
  if(!available.length){sleepCount.textContent='';return;}
  sleepCount.textContent=matches.length+' of '+available.length+' released evening recordings';
  if(!matches.length){const p=document.createElement('p');p.textContent='No recordings fit that duration. Choose another time or any duration.';sleepResults.append(p);return;}
@@ -37,6 +38,8 @@ function drawSleep(){
  }
 }
 sleepDuration?.addEventListener('change',drawSleep);
+quickSleep?.addEventListener('click',()=>{if(sleepCollection&&!sleepPanel?.hidden)sleepCollection.open=true;});
+quickJourney?.addEventListener('click',()=>{if(journeyDisclosure&&!journeyPanel?.hidden)journeyDisclosure.open=true;});
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
 const accessAction=$('wb-access-action'),accessLink=$('wb-access-link'),retryAction=$('wb-retry-action');
 $('wb-retry')?.addEventListener('click',()=>check());
@@ -51,10 +54,10 @@ function showAccessAction(kind){
 let generation=0,controller,initialCategoryNavigation=true,catalogue=[];
 const personal=$('personal-library'),personalItems=$('personal-items'),enable=$('personal-enable'),clearSaved=$('personal-clear'),personalStatus=$('personal-status');
 let libraryKey=null,library=null,busy=false;
-function resetPersonal(){libraryKey=null;library=null;busy=false;if(personal){personal.hidden=true;personalItems.replaceChildren();personalStatus.textContent='';}}
+function resetPersonal(){if(quickLibrary)quickLibrary.hidden=true;libraryKey=null;library=null;busy=false;if(personal){personal.hidden=true;personalItems.replaceChildren();personalStatus.textContent='';}}
 function renderPersonal(){
  if(!personal||!library||document.hidden)return;
- personal.hidden=false;enable.hidden=library.enabled;clearSaved.hidden=!library.enabled;
+ personal.hidden=false;if(quickLibrary)quickLibrary.hidden=false;enable.hidden=library.enabled;clearSaved.hidden=!library.enabled;
  personalItems.replaceChildren();
  if(!library.enabled){personalStatus.textContent='Optional device-only storage is off.';return;}
  personalStatus.textContent='Saved on this device only. Clear whenever you choose.';
@@ -93,7 +96,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){if(quickNav)quickNav.hidden=true;if(quickSleep)quickSleep.hidden=true;showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -157,11 +160,11 @@ async function check(){
   }
   if(!validated.length){status.textContent='No wellbeing sessions are currently available.';showRetry(true);return;}
   catalogue=validated;
-  tools.hidden=false;sessions.hidden=false;for(const jump of jumps)jump.hidden=false;
+  tools.hidden=false;sessions.hidden=false;if(quickNav)quickNav.hidden=false;for(const jump of jumps)jump.hidden=false;
   const target=initialCategoryNavigation?Object.keys(categories).find(category=>location.hash==='#wb-category-'+category):null;
   if(target)filter.value=target;
   draw();showFeature();drawJourney();drawSleep();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
-  if(initialCategoryNavigation){initialCategoryNavigation=false;if(location.hash==='#sleep-sanctuary'&&sleepPanel&&!sleepPanel.hidden){sleepCollection.open=true;sleepPanel.scrollIntoView({block:'start'});}else if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
+  if(initialCategoryNavigation){initialCategoryNavigation=false;if(location.hash==='#sleep-sanctuary'&&sleepPanel&&!sleepPanel.hidden){sleepCollection.open=true;sleepPanel.scrollIntoView({block:'start'});}else if(location.hash==='#guided-journeys'&&journeyDisclosure&&journeyPanel&&!journeyPanel.hidden){journeyDisclosure.open=true;journeyPanel.scrollIntoView({block:'start'});}else if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
  }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check your connection and try again.';showRetry(true);}}
 }
 check();
