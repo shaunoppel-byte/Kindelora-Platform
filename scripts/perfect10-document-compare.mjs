@@ -13,7 +13,9 @@ function inspectInsertion(expected,actual){
  if(insertion.length>2048)return rejected('insertion_size');
  let s=insertion.trim();
  const open='<!-- Cloudflare Web Analytics -->',close='<!-- End Cloudflare Web Analytics -->';
+ const pages='<!-- Cloudflare Pages Analytics -->';
  if(s.startsWith(open)&&s.endsWith(close))s=s.slice(open.length,-close.length).trim();
+ else if(s.startsWith(pages)&&s.endsWith(pages))s=s.slice(pages.length,-pages.length).trim();
  const m=/^<script(\s[^<>]*)>\s*<\/script>$/i.exec(s);
  if(!m)return rejected('script_wrapper',{startsScript:s.toLowerCase().startsWith('<script'),endsScript:s.toLowerCase().endsWith('</script>'),knownOpenComment:insertion.includes(open),knownCloseComment:insertion.includes(close)});
  const attrs=Object.create(null);let rest=m[1];
