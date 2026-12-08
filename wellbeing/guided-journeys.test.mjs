@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {buildJourney} from './guided-journeys.mjs';
+const a=[{id:'breathe-02',title:'Breath 2',duration:300},{id:'daily-calm-01',title:'Calm',duration:180},{id:'breathe-01',title:'Breath 1',duration:120},{id:'sleep-01',title:'Sleep',duration:601},{id:'reset-01',title:'Pause',duration:300}];
+test('7, 14 and 30 day plans only use available theme-appropriate recordings and label repeats',()=>{for(const days of [7,14,30]){const plan=buildJourney(a,{theme:'calm',days});assert.equal(plan.length,days);assert.deepEqual(plan.slice(0,4).map(x=>x.session.id),['breathe-01','reset-01','daily-calm-01','breathe-02']);assert.ok(plan.slice(0,4).every(x=>!x.repeat));assert.ok(plan.slice(4).every(x=>x.repeat));assert.ok(plan.every((x,i)=>x.day===i+1));}});
+test('duration is exact, missing and malformed data never create fake sessions',()=>{assert.deepEqual(buildJourney(a,{theme:'rest',days:7,minutes:10}),[]);assert.deepEqual(buildJourney(a,{theme:'constructor'}),[]);assert.deepEqual(buildJourney(a,{days:8}),[]);assert.deepEqual(buildJourney(a,{minutes:-1}),[]);assert.deepEqual(buildJourney([{id:'not-real',title:'Fake',duration:1}]),[]);});
+test('deduplicates IDs without mutating input; repeats are explicit',()=>{const input=[a[0],a[0]],before=JSON.stringify(input);const p=buildJourney(input);assert.equal(p[0].repeat,false);assert.ok(p.slice(1).every(x=>x.repeat));assert.equal(JSON.stringify(input),before);});
