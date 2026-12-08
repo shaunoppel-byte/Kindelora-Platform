@@ -40,7 +40,7 @@ test('player and hub verify identity before writes and preserve lifecycle closur
  for(const s of [player,hub]){assert.match(s,/fresh=await verifiedLibraryKey/);assert.match(s,/fresh!==key/);}
  assert.match(player,/function end\(\)\{cancelTimer\(\);clearReading\(\);clearPersonal\(\)/);
  assert.match(player,/if\(document\.hidden\)end\(\)/);
- assert.match(hub,/function clear\(\)\{showAccessAction\(null\);resetPersonal\(\)/);
+ assert.match(hub,/function clear\(\)\{if\(quickNav\)quickNav.hidden=true;if\(quickSleep\)quickSleep.hidden=true;showAccessAction\(null\);resetPersonal\(\);clearJourneyPlan\(\);clearSleep\(\)/);
 });
 
 test('collections require opt-in and remain account-scoped, bounded, ordered and clearable',async()=>{const m=await moduleReady,a=await key(m,'a'),b=await key(m,'b'),store=storage();const action={type:'collectionAdd',name:'morning',id:'sleep-01'};assert.throws(()=>m.changeLibrary(store,a,action));m.changeLibrary(store,a,{type:'enable'});m.changeLibrary(store,a,action);m.changeLibrary(store,a,action);m.changeLibrary(store,a,{...action,id:'breathe-01'});m.changeLibrary(store,a,{type:'collectionMove',name:'morning',id:'breathe-01',direction:-1});assert.deepEqual(m.readLibrary(store,a).collections.morning,['breathe-01','sleep-01']);assert.equal(m.readLibrary(store,b).collections,undefined);assert.throws(()=>m.changeLibrary(store,a,{...action,name:'__proto__'}));m.changeLibrary(store,a,{type:'collectionRemove',name:'morning',id:'sleep-01'});assert.deepEqual(m.readLibrary(store,a).collections.morning,['breathe-01']);m.changeLibrary(store,a,{type:'collectionClear',name:'morning'});assert.equal(m.readLibrary(store,a).collections.morning,undefined);m.changeLibrary(store,a,{type:'clear'});assert.equal(store.getItem(a),null);});
