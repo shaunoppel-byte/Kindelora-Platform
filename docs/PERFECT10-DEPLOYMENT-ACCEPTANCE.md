@@ -17,3 +17,5 @@ Full 10-point rubric: ten dimensions, each worth one point, assessed against exp
 10. Installed app parity: real installed PWA and mobile/desktop acceptance, cache and update, audio and offline safeguards.
 
 Each dimension scored using same evidence and documented reviewer, not arbitrary decimals. Critical security, privacy, payment or broken journey blocks Perfect 10 regardless of averages. Report deployment coverage, unresolved dependencies and verified progress after every merge; no fabricated production or customer rating. Zero additional expenditure, protect registration/payment code.
+
+Additional runtime sample: separately check byte-exact public JavaScript for the sanctuary, member hub/discovery and player/comfort modules. Keep the original 10-check denominator for comparability; runtime coverage is a separate gate. A strict insertion rejection records only fixed reason codes, allowlisted attribute names, booleans and token-format categories, never raw page text, tokens or unknown attribute names. No unknown transformation is accepted. Actual authenticated feature behavior still requires direct acceptance.

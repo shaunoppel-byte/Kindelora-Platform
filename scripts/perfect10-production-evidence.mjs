@@ -3,6 +3,7 @@ import {readFileSync,appendFileSync} from 'node:fs';
 import {compareDocument} from './perfect10-document-compare.mjs';
 const base='https://kindelora.pages.dev';
 const routes=[['Homepage','/','index.html'],['Privacy','/privacy.html','privacy.html'],['Terms','/terms.html','terms.html'],['Contact','/contact.html','contact.html'],['Member sanctuary shell','/my-kindelora.html','my-kindelora.html'],['Wellbeing shell','/wellbeing/member-hub.html','wellbeing/member-hub.html'],['Installed app manifest','/manifest.webmanifest','manifest.webmanifest']];
+const runtimeAssets=['my-kindelora.js','wellbeing/member-hub.mjs','wellbeing/moment-discovery.mjs','wellbeing/private-player.mjs','wellbeing/player-comfort.mjs'];
 async function get(path){
  let u=new URL(path,base);
  for(let i=0;i<3;i++){const res=await fetch(u,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)});if([301,302,303,307,308].includes(res.status)){u=new URL(res.headers.get('location'),u);if(u.origin!==base)throw Error('external redirect');continue;}return res;}
@@ -11,15 +12,17 @@ async function get(path){
 async function inspect(){
  const results=await Promise.all(routes.map(async([label,path,file])=>{try{const res=await get(path);const actual=await res.text();const expected=readFileSync(file,'utf8');return {label,...compareDocument(expected,actual,res.status)};}catch{return {label,pass:false,transportOrReadError:true};}}));
  const checks=await Promise.all([['Anonymous account denied','/api/member/me',[401]],['Anonymous Wellbeing denied','/api/wellbeing/access',[401,403]],['Checkout GET non-operative','/api/plus/checkout',[503]]].map(async([label,path,allowed])=>{try{const res=await get(path);return {label,pass:allowed.includes(res.status)&&/no-store/i.test(res.headers.get('cache-control')||'')};}catch{return {label,pass:false};}}));
- return [...results,...checks];
+ const assets=await Promise.all(runtimeAssets.map(async file=>{try{const res=await get('/'+file),actual=await res.text(),expected=readFileSync(file,'utf8');return {label:file,runtimeAsset:true,pass:res.status===200&&actual===expected,status:res.status};}catch{return {label:file,runtimeAsset:true,pass:false};}}));
+ return [...results,...checks,...assets];
 }
 let results;
 for(let i=0;i<5;i++){results=await inspect();if(results.every(r=>r.pass)||i===4)break;await new Promise(r=>setTimeout(r,15000));}
-const n=results.filter(r=>r.pass).length;
+const historical=results.filter(r=>!r.runtimeAsset),assets=results.filter(r=>r.runtimeAsset);
+const n=historical.filter(r=>r.pass).length,assetPass=assets.filter(r=>r.pass).length;
 const exact=results.filter(r=>r.pass&&r.comparison==='exact').length;
 const equivalent=results.filter(r=>r.pass&&r.comparison==='analytics-insertion-equivalent').length;
-const report=['# Perfect 10 production evidence sample','Expected source revision: '+(process.env.GITHUB_SHA||'unknown'),'Trigger: '+(process.env.GITHUB_EVENT_NAME||'manual'),'Observed '+n+'/10 narrow checks passed. This is NOT a customer experience rating.','Document checks: '+exact+' byte-exact, '+equivalent+' source-equivalent after strictly validated Cloudflare analytics insertion.','| Read-only sample | Result |','|---|---|',...results.map(r=>'| '+r.label+' | '+(r.pass?(r.comparison==='analytics-insertion-equivalent'?'PASS (analytics insertion only)':r.comparison==='exact'?'PASS (exact)':'PASS'):'FAIL / unverified')+' |'),'','Full CX score: NOT MEASURED. Matching sampled files is not proof of entire deployed revision.','Outstanding evidence: authenticated free and PLUS journeys, real checkout handoff and settlement, installed PWA, actual device accessibility, content listening quality, customer usability feedback, and field Core Web Vitals.','No charges, secrets, account mutations or sensitive telemetry.'].join('\n');
+const report=['# Perfect 10 production evidence sample','Expected source revision: '+(process.env.GITHUB_SHA||'unknown'),'Trigger: '+(process.env.GITHUB_EVENT_NAME||'manual'),'Observed '+n+'/10 narrow checks passed. This is NOT a customer experience rating.','Document checks: '+exact+' byte-exact, '+equivalent+' source-equivalent after strictly validated Cloudflare analytics insertion.','Runtime JS assets (separate coverage): '+assetPass+'/'+assets.length+' byte-exact.','| Read-only sample | Result |','|---|---|',...results.map(r=>'| '+r.label+' | '+(r.pass?(r.comparison==='analytics-insertion-equivalent'?'PASS (analytics insertion only)':r.comparison==='exact'?'PASS (exact)':'PASS'):'FAIL / unverified')+' |'),'','Full CX score: NOT MEASURED. Matching sampled files is not proof of entire deployed revision.','Outstanding evidence: authenticated free and PLUS journeys, real checkout handoff and settlement, installed PWA, actual device accessibility, content listening quality, customer usability feedback, and field Core Web Vitals.','No charges, secrets, account mutations or sensitive telemetry.'].join('\n');
 console.log(report);
 // Report only strict, proven source-equivalence; unrecognized transformations remain failed.
 for(const r of results.filter(x=>!x.pass||x.comparison==='analytics-insertion-equivalent'))console.log('EVIDENCE_DIAGNOSTIC '+JSON.stringify(r));if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,report+'\n');
-if(n!==10)process.exitCode=1;
+if(n!==10||assetPass!==assets.length)process.exitCode=1;
