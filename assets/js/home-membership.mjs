@@ -1,6 +1,7 @@
 const cta=document.getElementById('wb-home-cta'),art=document.getElementById('wb-art-cta'),floating=document.getElementById('wb-floating-cta'),price=document.querySelector('.wb-price'),note=document.getElementById('wb-membership-note');
 const cards=[...document.querySelectorAll('[data-wb-category]')];
 const explore=document.getElementById('wb-hero-explore');
+const free=document.getElementById('wb-free-first'),freeNote=document.getElementById('wb-free-note'),discovery=explore?.parentElement;
 const checkout='/#plus-checkout-panel',hub='/wellbeing/member-hub.html';
 const categories=new Set(['breathe','sleep','reset','meditate','daily-calm','soundscapes']);
 let generation=0;
@@ -15,6 +16,15 @@ function render(member){
  // Only the existing independently verified Wellbeing access response can
  // simplify the hero; a PLUS badge alone is not a Wellbeing entitlement.
  if(explore)explore.hidden=member;
+ // Keep the visual order identical to the keyboard order. Do not replace links or change their access gates.
+ if(free&&art&&free.parentElement&&free.parentElement===art.parentElement){
+  const actions=free.parentElement,first=member?art:free,second=member?free:art;
+  if(actions.firstElementChild!==first)actions.insertBefore(first,second);
+ }
+ if(free){free.textContent=member?'Read a quiet reflection':'Find a free quiet moment';free.classList.toggle('secondary',member);if(member)free.removeAttribute('aria-describedby');else if(freeNote)free.setAttribute('aria-describedby','wb-free-note');}
+ if(art)art.classList?.toggle('secondary',!member);
+ if(freeNote)freeNote.hidden=member;
+ if(discovery)discovery.hidden=member;
  if(showcase)showcase.dataset.verifiedWellbeing=String(member);
 }
 for(const link of document.querySelectorAll('[data-wb-plan]')){

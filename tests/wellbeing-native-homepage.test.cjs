@@ -7,15 +7,19 @@ const code=fs.readFileSync('assets/js/home-membership.mjs','utf8');
 const categoryIds=['breathe','sleep','reset','meditate','daily-calm','soundscapes'];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function setup(reply){
- const make=()=>({href:'',hidden:false,dataset:{},firstChild:{textContent:''},textContent:'',setAttribute(){},addEventListener(n,fn){this[n]=fn},click(){this.clicks=(this.clicks||0)+1}});
- const ids=Object.fromEntries(['wb-home-cta','wb-art-cta','wb-floating-cta','wb-membership-note','wellbeing-showcase','plus-monthly-choice','plus-annual-choice'].map(id=>[id,make()]));
+ const make=()=>({href:'',hidden:false,dataset:{},firstChild:{textContent:''},textContent:'',attrs:{},classList:{toggle(name,on){this[name]=on}},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},addEventListener(n,fn){this[n]=fn},click(){this.clicks=(this.clicks||0)+1}});
+ const ids=Object.fromEntries(['wb-home-cta','wb-art-cta','wb-free-first','wb-free-note','wb-hero-explore','wb-floating-cta','wb-membership-note','wellbeing-showcase','plus-monthly-choice','plus-annual-choice'].map(id=>[id,make()]));
+ const free=ids['wb-free-first'],art=ids['wb-art-cta'];
+ const actions={children:[free,art],get firstElementChild(){return this.children[0]},insertBefore(first,second){this.children=this.children.filter(x=>x!==first);this.children.splice(this.children.indexOf(second),0,first);}};
+ free.parentElement=art.parentElement=actions;
+ const discovery=make();ids['wb-hero-explore'].parentElement=discovery;
  const cards=categoryIds.map(category=>Object.assign(make(),{dataset:{wbCategory:category}}));
  const plans=['monthly','annual'].map(plan=>Object.assign(make(),{dataset:{wbPlan:plan}}));
  const price=make(),events={};
  const document={hidden:false,getElementById:id=>ids[id],querySelector:()=>price,querySelectorAll:s=>s.includes('category')?cards:plans,addEventListener:(n,fn)=>events[n]=fn};
  const window={addEventListener:(n,fn)=>events[n]=fn};
  vm.runInNewContext(code,{document,window,fetch:reply,Set});
- return {ids,cards,plans,price,events,document};
+ return {ids,cards,plans,price,events,document,actions,discovery};
 }
 test('native six-category showcase replaces the noninteractive artwork',()=>{
  const section=html.match(/<section id="wellbeing-showcase"[\s\S]*?(?=<section id="motivational-monday")/)[0];
@@ -60,3 +64,6 @@ test('stale entitlement response cannot restore member links after pagehide',asy
  assert.ok(m.cards.every(c=>c.href==='/#plus-checkout-panel'));
  assert.equal(m.price.hidden,false);
 });
+
+test('mobile member-first ordering matches keyboard order and removes guest wording, restores on pagehide',async()=>{const m=setup(async()=>({ok:true,json:async()=>({available:true,entitled:true})}));await tick();const f=m.ids['wb-free-first'],a=m.ids['wb-art-cta'];assert.equal(m.actions.children[0],a);assert.equal(a.href,'/wellbeing/member-hub.html');assert.equal(a.classList.secondary,false);assert.equal(f.textContent,'Read a quiet reflection');assert.equal(f.classList.secondary,true);assert.equal(m.ids['wb-free-note'].hidden,true);assert.equal(m.discovery.hidden,true);assert.equal(f.attrs['aria-describedby'],undefined);m.events.pagehide();assert.equal(m.actions.children[0],f);assert.equal(f.textContent,'Find a free quiet moment');assert.equal(a.href,'/#plus-checkout-panel');assert.equal(m.ids['wb-free-note'].hidden,false);assert.equal(f.attrs['aria-describedby'],'wb-free-note');assert.equal(m.discovery.hidden,false);});
+test('guest note is explicitly associated with free reflection and primary member link retains safe default',()=>{assert.match(html,/id="wb-free-first" aria-describedby="wb-free-note"/);assert.match(html,/id="wb-free-note">Free text reflection · No account needed/);assert.match(html,/id="wb-art-cta" href="\/#plus-checkout-panel"/);});
