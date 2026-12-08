@@ -1,0 +1,31 @@
+name: Perfect 10 customer journey browser QA
+on:
+  pull_request:
+    paths:
+      - 'ops/perfect10-customer-browser-qa.mjs'
+      - '.github/workflows/perfect10-customer-browser.yml'
+      - 'kindness-studio.html'
+      - 'assets/js/kindness-studio*.mjs'
+      - 'wellbeing/member-hub.*'
+      - 'wellbeing/listening-collections.*'
+      - 'wellbeing/personal-library.mjs'
+      - 'wellbeing/guided-journeys.mjs'
+      - 'wellbeing/moment-discovery.mjs'
+      - 'tests/wellbeing-personal-library.test.cjs'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/perfect10-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/perfect10-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ln -s "$RUNNER_TEMP/perfect10-browser/node_modules" ops/node_modules
+          node ops/perfect10-customer-browser-qa.mjs
+      - run: node --test tests/wellbeing-personal-library.test.cjs tests/wellbeing-member-sanctuary.test.cjs
