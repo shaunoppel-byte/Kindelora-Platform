@@ -4,7 +4,9 @@ import {validSessionId,MAX_SESSIONS,categories,categoryOf} from './catalogue-pol
 import {verifiedLibraryKey,readLibrary,changeLibrary,journeySummary} from './personal-library.mjs';
 const $=id=>document.getElementById(id);
 const status=$('availability'),sessions=$('sessions'),tools=$('library-tools'),feature=$('daily-feature'),search=$('wb-search'),filter=$('wb-filter'),count=$('session-count');
+// Mixed-version HTML may temporarily lack the additive filters; retain safe original discovery.
 const purpose=$('wb-purpose'),minutes=$('wb-minutes');
+function clearIntent(){if(purpose)purpose.value='';if(minutes)minutes.value='';}
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
 const accessAction=$('wb-access-action'),accessLink=$('wb-access-link'),retryAction=$('wb-retry-action');
 $('wb-retry')?.addEventListener('click',()=>check());
@@ -61,19 +63,19 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){showAccessAction(null);resetPersonal();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';purpose.value='';minutes.value='';count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
  const selected=ownCategory(filter.value)?filter.value:'';
- const matches=findMoments(catalogue,{query:q,category:selected,purpose:purpose.value,minutes:minutes.value});
+ const matches=findMoments(catalogue,{query:q,category:selected,purpose:purpose?.value||'',minutes:minutes?.value||''});
  sessions.replaceChildren();
  count.textContent=matches.length+' of '+catalogue.length+' released sessions';
  if(!matches.length){const p=document.createElement('p');p.textContent='No sessions match these filters. Try a different search or clear the filters.';sessions.append(p);return;}
  for(const [category,label] of Object.entries(categories)){
   if(selected&&category!==selected)continue;
   const items=matches.filter(s=>categoryOf(s.id)===category);
-  if(!items.length&&(q||purpose.value||minutes.value))continue;
+  if(!items.length&&(q||purpose?.value||minutes?.value))continue;
   const heading=document.createElement('h2');heading.textContent=label;heading.id='wb-category-'+category;sessions.append(heading);
   if(!items.length){const p=document.createElement('p');p.textContent='No released sessions in this experience yet.';sessions.append(p);continue;}
   const list=document.createElement('ul');
@@ -93,9 +95,9 @@ function showFeature(){
  const explanation=document.createElement('p');explanation.textContent=categoryOf(s.id)===moment.category?moment.copy+' Suggested for this time of day.':'A suggestion from your available library. Choose any experience that suits you.';
  feature.replaceChildren(label,heading,desc,explanation,link);feature.hidden=false;
 }
-search.addEventListener('input',draw);filter.addEventListener('change',draw);purpose.addEventListener('change',draw);minutes.addEventListener('change',draw);
-$('wb-clear').addEventListener('click',()=>{search.value='';filter.value='';purpose.value='';minutes.value='';draw();search.focus();});
-for(const jump of jumps){jump.addEventListener('click',()=>{if(tools.hidden)return;const category=jump.dataset.wbJump;if(!ownCategory(category))return;search.value='';filter.value=category;purpose.value='';minutes.value='';draw();});}
+search.addEventListener('input',draw);filter.addEventListener('change',draw);purpose?.addEventListener('change',draw);minutes?.addEventListener('change',draw);
+$('wb-clear').addEventListener('click',()=>{search.value='';filter.value='';clearIntent();draw();search.focus();});
+for(const jump of jumps){jump.addEventListener('click',()=>{if(tools.hidden)return;const category=jump.dataset.wbJump;if(!ownCategory(category))return;search.value='';filter.value=category;clearIntent();draw();});}
 async function check(){
  clear();const current=generation;controller=new AbortController();
  const signal=controller.signal;
