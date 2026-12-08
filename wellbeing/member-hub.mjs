@@ -20,6 +20,23 @@ function drawJourney(){
  for(const entry of plan){const li=document.createElement('li'),day=document.createElement('small'),link=document.createElement('a');day.textContent='Day '+entry.day+(entry.repeat?' · Revisit':'');link.href=playerHref(entry.session.id);link.textContent=entry.session.title+' · '+Math.ceil(entry.session.duration/60)+' min';li.append(day,link);journeyPlan.append(li);}
 }
 for(const control of [journeyTheme,journeyDays,journeyMinutes])control?.addEventListener('change',drawJourney);
+const sleepPanel=$('sleep-sanctuary'),sleepCollection=$('sleep-collection'),sleepDuration=$('sleep-duration'),sleepCount=$('sleep-count'),sleepResults=$('sleep-results');
+function clearSleep(){if(sleepPanel)sleepPanel.hidden=true;if(sleepCollection)sleepCollection.open=false;if(sleepDuration)sleepDuration.value='';if(sleepCount)sleepCount.textContent='';if(sleepResults)sleepResults.replaceChildren();}
+function drawSleep(){
+ if(!sleepPanel||!sleepCollection||!sleepDuration||!sleepCount||!sleepResults||document.hidden||tools.hidden||!catalogue.length)return;
+ const available=findMoments(catalogue,{purpose:'rest'}),matches=findMoments(catalogue,{purpose:'rest',minutes:sleepDuration.value});
+ sleepPanel.hidden=!available.length;sleepResults.replaceChildren();
+ if(!available.length){sleepCount.textContent='';return;}
+ sleepCount.textContent=matches.length+' of '+available.length+' released evening recordings';
+ if(!matches.length){const p=document.createElement('p');p.textContent='No recordings fit that duration. Choose another time or any duration.';sleepResults.append(p);return;}
+ for(const [cat,label] of [['sleep','Sleep'],['soundscapes','Soundscapes']]){
+  const group=matches.filter(s=>categoryOf(s.id)===cat).sort((a,b)=>a.duration-b.duration||a.title.localeCompare(b.title));
+  if(!group.length)continue;
+  const heading=document.createElement('h3');heading.textContent=label;sleepResults.append(heading);
+  for(const s of group){const a=document.createElement('a');a.href=playerHref(s.id);a.textContent=s.title+' · '+Math.ceil(s.duration/60)+' min';sleepResults.append(a);}
+ }
+}
+sleepDuration?.addEventListener('change',drawSleep);
 const jumps=[...document.querySelectorAll('[data-wb-jump]')];
 const accessAction=$('wb-access-action'),accessLink=$('wb-access-link'),retryAction=$('wb-retry-action');
 $('wb-retry')?.addEventListener('click',()=>check());
@@ -76,7 +93,7 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){showAccessAction(null);resetPersonal();clearJourneyPlan();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -143,8 +160,8 @@ async function check(){
   tools.hidden=false;sessions.hidden=false;for(const jump of jumps)jump.hidden=false;
   const target=initialCategoryNavigation?Object.keys(categories).find(category=>location.hash==='#wb-category-'+category):null;
   if(target)filter.value=target;
-  draw();showFeature();drawJourney();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
-  if(initialCategoryNavigation){initialCategoryNavigation=false;if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
+  draw();showFeature();drawJourney();drawSleep();status.textContent='Choose a moment for yourself.';void loadPersonal(current);
+  if(initialCategoryNavigation){initialCategoryNavigation=false;if(location.hash==='#sleep-sanctuary'&&sleepPanel&&!sleepPanel.hidden){sleepCollection.open=true;sleepPanel.scrollIntoView({block:'start'});}else if(target)document.getElementById('wb-category-'+target)?.scrollIntoView({block:'start'});}
  }catch{if(!stale()){clear();status.textContent='Wellbeing sessions are not currently available. Please check your connection and try again.';showRetry(true);}}
 }
 check();
