@@ -36,6 +36,7 @@ on:
       - 'ops/plus-trial-report-transport.mjs'
       - 'ops/plus-trial-report-transport.test.mjs'
       - 'ops/plus-trial-report-nonce*'
+      - 'ops/plus-trial-report-stage*'
       - 'ops/payfast-report-mailbox/**'
       - 'ops/plus-trial-report-preflight.mjs'
       - '.github/workflows/plus-trial-live-evidence-qa.yml'
@@ -50,4 +51,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs ops/plus-trial-periodic.test.mjs ops/plus-trial-report-candidate.test.mjs ops/plus-trial-report-intake.test.mjs ops/plus-trial-report-mailbox.test.mjs ops/plus-trial-report-correlation.test.mjs ops/plus-trial-report-transport.test.mjs ops/plus-trial-report-nonce.test.mjs
+      - run: node --experimental-default-type=module --test ops/plus-trial-live-evidence.test.mjs ops/plus-trial-hosted-sandbox.test.mjs ops/plus-trial-periodic.test.mjs ops/plus-trial-report-candidate.test.mjs ops/plus-trial-report-intake.test.mjs ops/plus-trial-report-mailbox.test.mjs ops/plus-trial-report-correlation.test.mjs ops/plus-trial-report-transport.test.mjs ops/plus-trial-report-nonce.test.mjs ops/plus-trial-report-stage.test.mjs
