@@ -16,7 +16,7 @@ test('shared session artwork uses an independent 16:9 frame and leaves controls 
 test('session frame follows existing verified readiness and clears on closure',()=>{
  const js=read('wellbeing/private-player.mjs');
  assert.match(js,/if\(!closed\)\{session=result\.session;[\s\S]*?art\.hidden=false;if\(artFrame\)artFrame\.hidden=false/);
- assert.match(js,/function end\(\)\{cancelTimer\(\);clearPersonal\(\);extra\.hidden=true;art\.hidden=true;if\(artFrame\)artFrame\.hidden=true/);
+ assert.match(js,/function end\(\)\{cancelTimer\(\);clearReading\(\);clearPersonal\(\);extra\.hidden=true;art\.hidden=true;if\(artFrame\)artFrame\.hidden=true/);
  assert.match(js,/audio\.removeAttribute\('src'\)/);
  assert.match(js,/if\(document\.hidden\)end\(\)/);
 });

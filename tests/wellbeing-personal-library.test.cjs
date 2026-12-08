@@ -38,7 +38,7 @@ test('malformed stored values and invalid actions fail closed',async()=>{
 test('player and hub verify identity before writes and preserve lifecycle closure',()=>{
  const player=fs.readFileSync('wellbeing/private-player.mjs','utf8'),hub=fs.readFileSync('wellbeing/member-hub.mjs','utf8');
  for(const s of [player,hub]){assert.match(s,/fresh=await verifiedLibraryKey/);assert.match(s,/fresh!==key/);}
- assert.match(player,/function end\(\)\{cancelTimer\(\);clearPersonal\(\)/);
+ assert.match(player,/function end\(\)\{cancelTimer\(\);clearReading\(\);clearPersonal\(\)/);
  assert.match(player,/if\(document\.hidden\)end\(\)/);
  assert.match(hub,/function clear\(\)\{showAccessAction\(null\);resetPersonal\(\)/);
 });
