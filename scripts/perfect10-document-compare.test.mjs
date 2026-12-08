@@ -33,3 +33,12 @@ test('only original closing-body insertion accepted, no newline normalization of
 });
 
 test('redacted insertion diagnostics distinguish rejection without exposing any attribute values',()=>{const bad=snippet.replace(token,'PRIVATE_VALUE_EXAMPLE');const r=compareDocument(source,insert(source,bad),200);assert.equal(r.pass,false);assert.equal(r.tailInsertion,true);assert.equal(r.insertionRejection,'config_shape');assert.equal(r.insertionShape.tokenFormat,'other');assert.doesNotMatch(JSON.stringify(r),/PRIVATE_VALUE_EXAMPLE/);const extra=compareDocument(source,insert(source,snippet.replace("type='module'","type='module' onload='SENSITIVE'")),200);assert.equal(extra.insertionRejection,'unknown_attribute');assert.doesNotMatch(JSON.stringify(extra),/SENSITIVE|onload/);});
+
+test('Pages paired comment wrapper reproduces observed 214-byte insertion without changing source',()=>{
+ const pages="<!-- Cloudflare Pages Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{\"token\": \""+token+"\"}'></script><!-- Cloudflare Pages Analytics -->";
+ assert.equal(Buffer.byteLength(pages),214);
+ const r=compareDocument(source,insert(source,pages),200);assert.equal(r.pass,true);assert.equal(r.comparison,'analytics-insertion-equivalent');
+ for(const bad of [pages.replace('defer','defer onload="alert(1)"'),pages.replace(/<!-- Cloudflare Pages Analytics -->$/,'<!-- arbitrary -->'),pages+pages,pages.replace(token,'bad'),pages.replace('></script>','>alert(1)</script>')])assert.equal(compareDocument(source,insert(source,bad),200).pass,false);
+ assert.equal(compareDocument(source,insert(source.replace('Unchanged','Changed'),pages),200).pass,false);
+ assert.equal(compareDocument(source,insert(source,pages),503).pass,false);
+});
