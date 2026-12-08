@@ -15,3 +15,5 @@ test('private player and policy are network-only in PWA',async()=>{
  assert.match(sw,/classification==="wellbeing-network"/);
  assert.match(sw,/cache:"no-store"/);
 });
+
+test('new private experience modules are explicitly classified as network-only in PWA',async()=>{const sw=await read('../sw.js');assert.match(sw,/moment-discovery\|guided-journeys\|player-comfort\|listening-collections/);assert.match(sw,/const CACHE="kindelora-launch-v35"/);});
