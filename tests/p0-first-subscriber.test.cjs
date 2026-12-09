@@ -17,13 +17,14 @@ test('P0 public share previews are branded, truthful and use existing same-origi
  assert.ok(fs.statSync('assets/Lavender Lake Sunrise Serenity-5.png').size<5*1024*1024);
  const png=fs.readFileSync('assets/Lavender Lake Sunrise Serenity-5.png');
  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
- assert.equal(png.readUInt32BE(16),1648);assert.equal(png.readUInt32BE(20),928);
+ const imageWidth=png.readUInt32BE(16),imageHeight=png.readUInt32BE(20);assert.equal(imageWidth,1672);assert.equal(imageHeight,941);
  for(const path of ['wellbeing-start.html','seren-sample.html',...['tiktok','facebook','instagram','whatsapp'].flatMap(c=>['discover-'+c+'.html','discover/'+c+'/index.html'])]){
   const h=read(path).split('</head>')[0];
   const fields={};for(const m of h.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)">/g)){assert.ok(!(m[1] in fields),'duplicate '+m[1]+' in '+path);fields[m[1]]=m[2];}
   assert.equal(fields['og:type'],'website');assert.equal(fields['og:site_name'],'KINDELORA');
   assert.equal(fields['og:image'],image);assert.equal(fields['og:image:secure_url'],image);assert.equal(fields['og:image:type'],'image/png');
-  assert.equal(fields['og:image:width'],'1648');assert.equal(fields['og:image:height'],'928');
+  assert.equal(fields['og:image:width'],String(imageWidth));assert.equal(fields['og:image:height'],String(imageHeight));
+  assert.ok(read(path).includes('width="'+imageWidth+'" height="'+imageHeight+'"'),'intrinsic dimensions must match PNG: '+path);
   assert.ok(fields['og:image:alt']);assert.equal(fields['twitter:card'],'summary_large_image');assert.equal(fields['twitter:image'],image);
   assert.equal(fields['twitter:title'],fields['og:title']);assert.equal(fields['twitter:description'],fields['og:description']);assert.equal(fields['twitter:image:alt'],fields['og:image:alt']);
   assert.match(fields['og:description'],/complimentary/);assert.match(fields['og:description'],/No account or payment needed/);
