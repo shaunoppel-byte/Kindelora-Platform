@@ -34,7 +34,7 @@ test('member recommendations remain gated by verified access and released catalo
  assert.match(src,/chooseMoment\(catalogue,now\.getHours\(\),day,categoryOf\)/);
  assert.match(src,/response\.status===401[^}]*showAccessAction\('signin'\)/);
  assert.match(src,/response\.status===403[^}]*showAccessAction\('plus'\)/);
- assert.match(src,/function clear\(\)\{showAccessAction\(null\)/);
+ assert.match(src,/function clear\(\)\{if\(quickNav\)quickNav.hidden=true;if\(quickSleep\)quickSleep.hidden=true;showAccessAction\(null\);resetPersonal\(\);clearJourneyPlan\(\);clearSleep\(\)/);
 });
 test('member name is only displayed after entitlement and preference validation',()=>{
  const src=read('wellbeing/sanctuary-greeting.mjs');
