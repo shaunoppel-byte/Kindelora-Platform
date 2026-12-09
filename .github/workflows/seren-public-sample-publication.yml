@@ -10,10 +10,12 @@ on:
     branches: [main]
     paths:
       - 'wellbeing/publish-public-seren-sample.py'
+      - 'wellbeing/public-seren-browser-qa.mjs'
       - '.github/workflows/seren-public-sample-publication.yml'
   pull_request:
     paths:
       - 'wellbeing/publish-public-seren-sample.py'
+      - 'wellbeing/public-seren-browser-qa.mjs'
       - 'wellbeing/test_public_seren_publication.py'
       - '.github/workflows/seren-public-sample-publication.yml'
 permissions:
@@ -58,3 +60,22 @@ jobs:
       - name: Explicitly authorized publication
         if: github.event_name == 'workflow_dispatch'
         run: python3 wellbeing/publish-public-seren-sample.py
+
+  browser-playback:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated browser tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/seren-browser"
+          npm install --prefix "$RUNNER_TEMP/seren-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/seren-browser/node_modules/.bin/playwright" install --with-deps chromium
+          cp wellbeing/public-seren-browser-qa.mjs "$RUNNER_TEMP/seren-browser/"
+      - name: Verify real public playback without login or payment
+        run: node "$RUNNER_TEMP/seren-browser/public-seren-browser-qa.mjs"
