@@ -1,0 +1,43 @@
+name: P0 SEREN complimentary publication
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Explicit public sample release and verified remaining free-tier storage and operation capacity
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - 'wellbeing/publish-public-seren-sample.py'
+      - 'wellbeing/test_public_seren_publication.py'
+      - '.github/workflows/seren-public-sample-publication.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wellbeing-resource-provisioning
+  cancel-in-progress: false
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s wellbeing -p test_public_seren_publication.py
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: contract
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      RESOURCE_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: test "$CONFIRM" = ONE_KIND_MOMENT_PUBLIC_RELEASE_FREE_HEADROOM_VERIFIED
+      - run: |
+          python3 -m pip install boto3==1.40.76
+          command -v ffmpeg && command -v ffprobe
+      - run: python3 wellbeing/publish-public-seren-sample.py
