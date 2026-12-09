@@ -116,3 +116,12 @@ console.log('PASS: customer billing help, no duplicate-payment instruction, no c
  assert.match(read('member-welcome.html'),/member-welcome\.js\?v=3/);
  console.log('PASS: personalised welcome lifecycle, verified free versus unknown membership, stale response denial and existing sign-out destination');
  }
+
+// Direct guest discovery keeps both established conversion paths available.
+assert.match(page,/href="\/wellbeing-start\.html">Explore wellbeing/);
+assert.match(page,/href="\/seren-sample\.html">Try a complimentary reflection with SEREN/);
+assert.match(read('wellbeing-start.html'),/href="\/seren-sample\.html"/);
+assert.match(read('seren-sample.html'),/href="\/wellbeing-start\.html#membership"/);
+assert.match(read('seren-sample.html'),/No account or payment is needed/);
+assert.doesNotMatch(page,/href="\/#wellbeing-showcase"/);
+console.log('PASS: direct guest Wellbeing and SEREN discovery with existing membership handoff');
