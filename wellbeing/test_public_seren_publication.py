@@ -26,3 +26,11 @@ class Contract(unittest.TestCase):
         self.assertIn('if inspect:',src)
         self.assertLess(src.index('if inspect:'),src.index('publish(client,source)'))
         self.assertIn('return',src[src.index('if inspect:'):src.index('publish(client,source)')])
+
+    def test_public_read_only_probe(self):
+        import inspect
+        src=inspect.getsource(m.main)
+        branch=src[src.index('if inspect:'):src.index('publish(client,source)')]
+        self.assertIn('verify_public(opener,source)',branch)
+        self.assertNotIn('put_object',branch)
+        self.assertIn('return',branch)
