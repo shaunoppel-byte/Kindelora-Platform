@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {campaignCounts} from '../functions/_lib/campaign-counts.mjs';
+test('campaign aggregates combine canonical and html variants without inventing missing counts',()=>{assert.deepEqual(campaignCounts([{dimensions:{requestPath:'/discover-tiktok'},count:5},{dimensions:{requestPath:'/discover-tiktok.html'},count:2}]),{tiktok:7,facebook:null,instagram:null,whatsapp:null});});
+test('reject unrelated, duplicate or invalid rows',()=>{for(const rows of [[{dimensions:{requestPath:'/private'},count:1}],[{dimensions:{requestPath:'/discover-tiktok'},count:-1}],Array(2).fill({dimensions:{requestPath:'/discover-tiktok'},count:1})])assert.throws(()=>campaignCounts(rows));});
