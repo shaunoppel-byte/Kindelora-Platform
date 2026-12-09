@@ -116,3 +116,25 @@ console.log('PASS: customer billing help, no duplicate-payment instruction, no c
  assert.match(read('member-welcome.html'),/member-welcome\.js\?v=3/);
  console.log('PASS: personalised welcome lifecycle, verified free versus unknown membership, stale response denial and existing sign-out destination');
  }
+
+// Direct guest discovery keeps both established conversion paths available.
+assert.match(page,/href="\/wellbeing-start\.html">Explore wellbeing/);
+assert.match(page,/href="\/seren-sample\.html">Try a complimentary reflection with SEREN/);
+assert.match(read('wellbeing-start.html'),/href="\/seren-sample\.html"/);
+assert.match(read('seren-sample.html'),/href="\/wellbeing-start\.html#membership"/);
+assert.match(read('seren-sample.html'),/No account or payment is needed/);
+assert.doesNotMatch(page,/href="\/#wellbeing-showcase"/);
+console.log('PASS: direct guest Wellbeing and SEREN discovery with existing membership handoff');
+
+ // Match the actual PNG header and keep metadata consistent with the acquisition preview.
+ {
+ const png=fs.readFileSync(new URL('../'+decodeURIComponent(new URL(image).pathname.slice(1)),import.meta.url));
+ assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ for(const [key,value] of [['og:image:secure_url',image],['og:image:type','image/png'],['og:image:width',String(png.readUInt32BE(16))],['og:image:height',String(png.readUInt32BE(20))]]){
+  assert.equal((page.match(new RegExp('property="'+key+'"','g'))||[]).length,1,key);
+  assert.ok(page.includes('property="'+key+'" content="'+value+'"'),key);
+ }
+ const alt=page.match(/property="og:image:alt" content="([^"]+)"/)[1];
+ assert.ok(page.includes('name="twitter:image:alt" content="'+alt+'"'));
+ console.log('PASS: Join preview dimensions match the actual image; secure URL, type and accessible metadata');
+ }
