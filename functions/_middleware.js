@@ -22,6 +22,11 @@ export async function onRequest(context) {
   // Repeated encoding is ambiguous across proxies; deny instead of passing
   // a potentially protected path through to the static asset handler.
   if (/%(?:2f|5c|25|00)/i.test(path)) return new Response('Invalid request path.', {status: 400, headers: {'Cache-Control':'no-store, private'}});
+  // Exact legacy campaign aliases only; no user-controlled redirect target or query forwarding.
+  const campaign = /^\/discover\/(tiktok|facebook|instagram|whatsapp)(?:\/index\.html|\/)?$/.exec(path);
+  if (campaign && ['GET','HEAD'].includes(context.request.method)) {
+    return new Response(null,{status:302,headers:{Location:'/discover-'+campaign[1]+'.html','Cache-Control':'no-store'}});
+  }
   // Public, non-sensitive readiness endpoint. Never exposes member data or secrets.
   // Merchant activation was confirmed by the founder on 2026-11-19. Checkout remains disabled until server-side payment and entitlement verification exist.
   if (path === '/api/plus/status') {
