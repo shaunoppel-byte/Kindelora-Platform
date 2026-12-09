@@ -22,6 +22,13 @@ try {
    assert.equal(await player.evaluate(a=>a.paused),true);
    assert.ok(await page.locator('a[href="/wellbeing-start.html#membership"]').isVisible());
    console.log('PASS:',name,'real anonymous audio playback and membership link');
+   for(const path of ['/','/wellbeing-start.html',...['tiktok','facebook','instagram','whatsapp'].map(c=>'/discover-'+c+'.html')]){
+    const res=await page.goto(origin+path,{waitUntil:'domcontentloaded'});assert.equal(res.status(),200);
+    const link=page.locator('a[href="/seren-sample.html"]').first();
+    await link.waitFor({state:'visible',timeout:15000});
+    assert.ok(await link.isVisible(),path+' sample CTA');
+    console.log('PASS:',name,path,'complimentary sample CTA');
+   }
   } finally {await context.close();}
  }
 } finally {await browser.close();}
