@@ -45,7 +45,7 @@ test('owner cannot submit price, unexpected or duplicate parameters',async()=>{
 });
 test('checkout contains hidden private comparison and original payment handler remains separate',async()=>{
  const [html,checkout,preview,sw]=await Promise.all(['plus-checkout.html','plus-checkout.js','plus-trial-preview.js','sw.js'].map(x=>readFile(new URL('../'+x,import.meta.url),'utf8')));
- assert.match(html,/id="trial-owner-preview" hidden/);assert.match(html,/7 days FREE/);assert.match(html,/Subscribe now/);assert.match(html,/plus-checkout\.js\?v=20261129-recovery/);
+ assert.match(html,/id="trial-owner-preview" hidden/);assert.doesNotMatch(html,/Private owner preview|free-trial option is not yet available|Read-only comparison|7 days FREE/);assert.match(preview,/7 days FREE/);assert.match(preview,/Subscribe now/);assert.ok(preview.indexOf("d.trialCheckoutReady!==false")<preview.indexOf("panel.innerHTML"));assert.match(html,/plus-checkout\.js\?v=20261129-recovery/);
  assert.match(checkout,/JSON\.stringify\(\{plan:selected\}\)/);
  assert.match(preview,/\/api\/member\/trial-quote/);assert.doesNotMatch(preview,/method:\s*['"]POST|form\.submit|merchant_key/);
  assert.match(sw,/url\.pathname\.startsWith\("\/api\/"\)/);
