@@ -11,3 +11,23 @@ test('flat campaign routes mirror the canonical acquisition page',()=>{const exp
 test('P0 verified SEREN sample is discoverable without changing checkout or adding telemetry',()=>{const h=read('wellbeing-start.html'),home=read('index.html');assert.match(h,/href="\/seren-sample.html">Listen to SEREN · Free/);assert.match(h,/href="\/seren-sample.html">Listen free · 2 min/);assert.match(home,/href="\/seren-sample.html">Listen to SEREN · Complimentary experience/);assert.doesNotMatch(h,/<audio|<script|<form/);});
 
 test('P0 registration guidance explains original tab plan recovery and safe alternative',()=>{const h=read('plus-account.html'),account=read('plus-account.js'),delivery=read('functions/_lib/member-verification-delivery.js');const guidance=h.split('id="registration-next-steps"')[1].split('</div>')[0];assert.match(guidance,/return to this original tab and sign in/);assert.match(guidance,/another device or closed this tab/);assert.match(guidance,/href="#membership-plans"/);assert.match(guidance,/Creating an account is free/);assert.match(account,/const checkoutPlan=new URLSearchParams\(location.search\).get\('checkoutPlan'\)/);assert.ok(account.includes("'/plus-checkout.html?plan='+checkoutPlan"));assert.ok(delivery.includes("'/plus-account.html?verify='"));assert.match(h,/href="\/plus-checkout.html\?plan=monthly"/);assert.match(h,/href="\/plus-checkout.html\?plan=annual"/);});
+
+test('P0 public share previews are branded, truthful and use existing same-origin art',()=>{
+ const image='https://kindelora.pages.dev/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png';
+ assert.ok(fs.statSync('assets/Lavender Lake Sunrise Serenity-5.png').size<5*1024*1024);
+ const png=fs.readFileSync('assets/Lavender Lake Sunrise Serenity-5.png');
+ assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ assert.equal(png.readUInt32BE(16),1648);assert.equal(png.readUInt32BE(20),928);
+ for(const path of ['wellbeing-start.html','seren-sample.html',...['tiktok','facebook','instagram','whatsapp'].flatMap(c=>['discover-'+c+'.html','discover/'+c+'/index.html'])]){
+  const h=read(path).split('</head>')[0];
+  const fields={};for(const m of h.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)">/g)){assert.ok(!(m[1] in fields),'duplicate '+m[1]+' in '+path);fields[m[1]]=m[2];}
+  assert.equal(fields['og:type'],'website');assert.equal(fields['og:site_name'],'KINDELORA');
+  assert.equal(fields['og:image'],image);assert.equal(fields['og:image:secure_url'],image);assert.equal(fields['og:image:type'],'image/png');
+  assert.equal(fields['og:image:width'],'1648');assert.equal(fields['og:image:height'],'928');
+  assert.ok(fields['og:image:alt']);assert.equal(fields['twitter:card'],'summary_large_image');assert.equal(fields['twitter:image'],image);
+  assert.equal(fields['twitter:title'],fields['og:title']);assert.equal(fields['twitter:description'],fields['og:description']);assert.equal(fields['twitter:image:alt'],fields['og:image:alt']);
+  assert.match(fields['og:description'],/complimentary/);assert.match(fields['og:description'],/No account or payment needed/);
+  assert.doesNotMatch(Object.values(fields).join(' '),/free trial|7.day|guaranteed|cure/i);
+  assert.equal(fields['og:url'],undefined,'do not replace channel identity with a shared social URL');
+ }
+});
