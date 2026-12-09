@@ -32,3 +32,48 @@ test('P0 public share previews are branded, truthful and use existing same-origi
   assert.equal(fields['og:url'],undefined,'do not replace channel identity with a shared social URL');
  }
 });
+
+
+test('SEREN sample provides accessible text even without JavaScript',()=>{
+ const h=read('seren-sample.html');
+ assert.match(h,/class="skip" href="#main"/);
+ assert.match(h,/<main id="main">/);
+ assert.match(h,/id="sample-status" role="status">Enjoy the quiet text reflection below\./);
+ assert.match(h,/<audio[^>]*hidden/);
+ assert.match(h,/href="\/wellbeing-start\.html#membership"/);
+});
+
+function sampleHarness(){
+ const vm=require('node:vm');let resolve,reject,timeout,error,options,cleared=false;
+ const status={textContent:''},player={hidden:true,addEventListener(n,fn){assert.equal(n,'error');error=fn;},removeAttribute(n){assert.equal(n,'src');delete this.src;}};
+ vm.runInNewContext(read('assets/js/seren-public-sample.js'),{
+  document:{getElementById(id){return id==='sample-player'?player:status;}},
+  AbortController,
+  setTimeout(fn,ms){assert.equal(ms,8000);timeout=fn;return 1;},
+  clearTimeout(id){assert.equal(id,1);cleared=true;},
+  fetch(url,opt){assert.equal(url,'/api/public/seren-sample');options=opt;return new Promise((ok,fail)=>{resolve=ok;reject=fail;});}
+ });
+ return {status,player,options,resolve,reject,timeout,error,cleared:()=>cleared};
+}
+const settleSample=()=>new Promise(resolve=>setImmediate(resolve));
+const sampleResponse=(ok=true,type='audio/mpeg')=>({ok,headers:{get:()=>type}});
+test('SEREN availability is anonymous, bounded and ignores a late successful response',async()=>{
+ const h=sampleHarness();
+ assert.equal(h.options.method,'HEAD');assert.equal(h.options.credentials,'omit');assert.equal(h.options.cache,'no-store');
+ assert.match(h.status.textContent,/Checking/);assert.equal(h.player.hidden,true);
+ h.timeout();assert.equal(h.options.signal.aborted,true);assert.match(h.status.textContent,/quiet text reflection/);
+ h.resolve(sampleResponse());await settleSample();assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);
+});
+test('SEREN valid response enables only the public sample; playback errors restore text fallback',async()=>{
+ const h=sampleHarness();h.resolve(sampleResponse());await settleSample();
+ assert.equal(h.cleared(),true);assert.equal(h.player.hidden,false);assert.equal(h.player.src,'/api/public/seren-sample');
+ h.timeout();assert.equal(h.player.hidden,false);
+ h.error();assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);assert.match(h.status.textContent,/quiet text reflection/);
+});
+test('SEREN bad status, invalid content type and network rejection stay fail-closed',async()=>{
+ for(const mode of ['status','type','network']){
+  const h=sampleHarness();
+  if(mode==='network')h.reject(Error('offline'));else h.resolve(sampleResponse(mode!=='status',mode==='type'?'text/html':'audio/mpeg'));
+  await settleSample();assert.equal(h.cleared(),true);assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);assert.match(h.status.textContent,/quiet text reflection/);
+ }
+});
