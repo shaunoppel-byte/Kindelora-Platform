@@ -19,3 +19,10 @@ class Contract(unittest.TestCase):
         self.assertEqual(m.SOURCE,"approved/audio/daily-calm-01.mp3")
         self.assertEqual(m.TARGET,"public-samples/one-kind-moment-v1.mp3")
         self.assertNotEqual(m.SOURCE,m.TARGET)
+
+    def test_inspection_returns_before_publication(self):
+        import inspect
+        src=inspect.getsource(m.main)
+        self.assertIn('if inspect:',src)
+        self.assertLess(src.index('if inspect:'),src.index('publish(client,source)'))
+        self.assertIn('return',src[src.index('if inspect:'):src.index('publish(client,source)')])
