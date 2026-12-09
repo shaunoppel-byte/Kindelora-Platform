@@ -1,16 +1,19 @@
 'use strict';
 (()=>{
- const by=id=>document.getElementById(id),panel=by('trial-owner-preview'),button=by('trial-preview-review');
- if(!panel||!button)return;
+ const by=id=>document.getElementById(id),panel=by('trial-owner-preview');
+ if(!panel)return;
+ const endpoint='/api/member/trial-quote';
+ const options={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
+ fetch(endpoint+'?capability=1',options).then(async r=>{if(!r.ok)return;const d=await r.json();if(d.ok!==true||d.previewOnly!==true||d.trialCheckoutReady!==false)return;
+ panel.innerHTML="<div class=\"eyebrow\">Membership planning</div><h2 id=\"trial-preview-heading\">Your membership. Your choice.</h2><p>Compare proposed membership options for planning purposes only. This estimate does not activate a trial.</p><div class=\"plans\"><div class=\"plan\"><strong>7 days FREE</strong><span>Secure card authorisation required when launched.</span><p class=\"tiny\" id=\"trial-preview-trial\">Review estimated recurring amount.</p></div><div class=\"plan\"><strong>Subscribe now</strong><span>Existing immediate subscription.</span><p class=\"tiny\" id=\"trial-preview-immediate\">Review estimated initial and recurring amount.</p></div></div><button id=\"trial-preview-review\" class=\"primary\" type=\"button\">Preview selected plan</button><p class=\"tiny\" id=\"trial-preview-status\" role=\"status\" aria-live=\"polite\">Estimates only. No payment or membership change.</p>";
+ const button=by('trial-preview-review');if(!button)return;
  const status=by('trial-preview-status'),trial=by('trial-preview-trial'),immediate=by('trial-preview-immediate');
  let generation=0,expiryTimer;
  const plan=()=>by('annual')?.getAttribute('aria-pressed')==='true'?'annual':'monthly';
  const money=n=>new Intl.NumberFormat('en-ZA',{style:'currency',currency:'ZAR'}).format(n/100);
- const clear=()=>{generation++;clearTimeout(expiryTimer);button.disabled=false;trial.textContent='Review estimated recurring amount.';immediate.textContent='Review estimated initial and recurring amount.';status.textContent='Read-only comparison. No card details collected or trial activated.';};
+ const clear=()=>{generation++;clearTimeout(expiryTimer);button.disabled=false;trial.textContent='Review estimated recurring amount.';immediate.textContent='Review estimated initial and recurring amount.';status.textContent='Estimates only. No payment or membership change.';};
  for(const id of ['monthly','annual'])by(id)?.addEventListener('click',clear);
- const endpoint='/api/member/trial-quote';
- const options={credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}};
- fetch(endpoint+'?capability=1',options).then(async r=>{if(!r.ok)return;const d=await r.json();if(d.ok===true&&d.previewOnly===true&&d.trialCheckoutReady===false)panel.hidden=false;}).catch(()=>{});
+ panel.hidden=false;panel.style.removeProperty('display');
  button.addEventListener('click',async()=>{
   const selected=plan(),ticket=++generation;clearTimeout(expiryTimer);button.disabled=true;trial.textContent=immediate.textContent='Checking verified price…';status.textContent='Requesting a non-binding estimate.';
   try{
@@ -27,4 +30,5 @@
   finally{if(ticket===generation)button.disabled=false;}
  });
  window.addEventListener('pagehide',clear);
+ }).catch(()=>{});
 })();
