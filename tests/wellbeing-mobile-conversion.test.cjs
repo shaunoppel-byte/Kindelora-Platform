@@ -45,5 +45,5 @@ test('shared mobile quick navigation contains real destinations and safe-area sp
  assert.match(hub,/id="personal-library"/);
  assert.match(css,/safe-area-inset-bottom/);
  assert.match(css,/position:static/);
- assert.match(home,/Text preview · No audio recording/);
+ assert.match(home,/href="\/seren-sample.html">Listen to SEREN · Complimentary experience/);assert.match(home,/Prefer reading\? The text reflection above is always available\./);assert.match(home,/<details><summary>Begin your quiet moment<\/summary>/);
 });
