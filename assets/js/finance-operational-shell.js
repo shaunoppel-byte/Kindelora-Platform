@@ -175,3 +175,18 @@ panel.prepend(container);
 function filter(){const selected=scope.value;container.hidden=selected!=='all'&&!Object.hasOwn(brands,selected);for(const s of states){s.section.hidden=selected!=='all'&&selected!==s.brand;s.load();}}
 scope.addEventListener('change',filter);filter();
 })();
+
+/* P0 first-customer evidence; candidate counts never certify genuine customer identity. */
+(()=>{'use strict';
+ const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');if(!panel)return;
+ const el=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n;};
+ const section=el('section',''),value=el('p','—'),status=el('p','Awaiting verified source'),refresh=el('button','Refresh first-customer evidence');
+ section.className='card';value.className='metric';status.setAttribute('role','status');refresh.type='button';
+ section.append(el('h2','KINDELORA · First paying customer evidence'),value,status,refresh,el('p','Distinct external verified accounts with current paid-through membership and a linked verified positive PayFast receipt. Known QA prefixes excluded. Owner review must exclude any other test accounts before confirming the milestone.'));
+ panel.after(section);const scope=document.getElementById('business');let generation=0,controller;
+ function clear(){generation++;controller?.abort();value.textContent='—';status.textContent='Awaiting verified source';refresh.disabled=false;}
+ async function load(){clear();if(panel.hidden||document.hidden)return;const ticket=generation;controller=new AbortController();refresh.disabled=true;
+ try{const r=await fetch('/api/member/executive-first-customer',{credentials:'same-origin',cache:'no-store',signal:controller.signal});const d=await r.json();if(!r.ok||d.ok!==true||d.brand!=='KIN'||d.source!=='verified_payment_membership_candidates'||d.manual_customer_classification_required!==true||!Number.isSafeInteger(d.count)||d.count<0||!Number.isFinite(Date.parse(d.asOf)))throw Error();if(ticket!==generation||panel.hidden||document.hidden)return;value.textContent=String(d.count);status.textContent='Payment-backed candidates · '+d.asOf+' · Not a certified genuine customer count';}catch{if(ticket===generation)status.textContent='Unavailable — owner session or verified ledger not available';}finally{if(ticket===generation)refresh.disabled=false;}}
+ function filter(){section.hidden=panel.hidden;if(section.hidden)clear();else load();}
+ refresh.addEventListener('click',load);scope?.addEventListener('change',filter);document.addEventListener('visibilitychange',()=>document.hidden?clear():filter());window.addEventListener('pagehide',clear);window.addEventListener('pageshow',filter);filter();
+})();
