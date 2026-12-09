@@ -81,20 +81,27 @@ def main(inspect=False):
     if existing is not None: verify_copy(existing,source.raw)
     print("Dedicated sample already present:",existing is not None,flush=True)
     if inspect:
+        if existing is not None:
+            verify_public(opener,source)
+        else:
+            print("Public sample not staged; no delivery verification attempted",flush=True)
         print("PASS: read-only publication preflight; no object writes, no release authorization inferred",flush=True)
         return
     phase("conditional sample publication")
     publish(client,source)
     phase("source and configuration preservation")
     require(read_snapshot(client,BUCKET,SOURCE,8_000_000)==source and project()==before,"Source or configuration changed")
+    verify_public(opener,source)
+
+def verify_public(opener,source):
     url=ORIGIN+"/api/public/seren-sample"
     for method,headers,status in (("HEAD",{},200),("GET",{},200),("GET",{"Range":"bytes=0-63"},206)):
         phase("public "+method+(" range" if headers else "")+" verification")
-        with opener.open(urllib.request.Request(url,method=method,headers=headers),timeout=30) as resp:
+        with opener.open(urllib.request.Request(url,method=method,headers={"User-Agent":"KINDELORA-QA/1.0 (+https://kindelora.pages.dev)",**headers}),timeout=30) as resp:
             require(resp.status==status and resp.headers.get_content_type()=="audio/mpeg","Public response invalid")
             raw=resp.read(8_000_001)
             require(raw==(b"" if method=="HEAD" else source.raw if status==200 else source.raw[:64]),"Public byte verification failed")
-    print("PASS: exact public sample HEAD, GET, range, full decode and source preservation; browser and installed app QA still required")
+    print("PASS: exact public sample HEAD, GET and range; browser and installed app QA separate",flush=True)
 if __name__=="__main__":
     try:
         require(sys.argv[1:] in ([],["--inspect"]),"Invalid execution mode")
