@@ -25,6 +25,12 @@ try{
    await page.waitForURL(u=>u.pathname.replace(/\.html$/,'')==='/plus-account'&&u.searchParams.get('checkoutPlan')===plan);
    assert.ok(await page.locator('#login').isVisible());
    assert.ok(await page.locator('#register').isVisible());
+   const guidance=page.locator('#registration-next-steps');
+   assert.ok(await guidance.isVisible());
+   assert.match(await guidance.textContent(),/return to this original tab and sign in/);
+   assert.equal(await guidance.locator('a').getAttribute('href'),'#membership-plans');
+   assert.ok(await page.locator('#membership-plans a[href="/plus-checkout.html?plan=monthly"]').isVisible());
+   assert.ok(await page.locator('#membership-plans a[href="/plus-checkout.html?plan=annual"]').isVisible());
    assert.equal(writes,0,'Unexpected attempted write');
    console.log('PASS:',width+'px',plan,'live offer, selected price, safe sign-in redirect, plan retention and account forms; no submission');
   }finally{await context.close();}
