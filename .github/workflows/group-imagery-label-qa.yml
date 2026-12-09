@@ -1,0 +1,34 @@
+name: Group GP-20 decorative imagery label QA
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan tracked customer-facing source
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,subprocess
+          paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          excluded={'tests','test','ops','scripts','tools','docs','node_modules','vendor','.github','fixtures','database','security'}
+          pattern=re.compile(r'\b(?:ai[\s-]+(?:generated|created|produced|rendered)|generated\s+by\s+ai)\s+(?:illustrative\s+)?(?:imagery|image(?:s)?|portrait(?:s)?|photo(?:graph)?(?:s)?|artwork|visual(?:s)?|illustration(?:s)?)\b',re.I)
+          hits=[];count=0
+          for name in paths:
+              p=pathlib.Path(name)
+              if not name or p.suffix.lower() not in {'.html','.htm','.js','.mjs','.jsx','.tsx','.css','.vue','.svelte','.json'} or any(part.lower() in excluded for part in p.parts) or re.search(r'\.(?:test|spec)\.',name): continue
+              if not p.is_file(): continue
+              count+=1
+              for n,line in enumerate(p.read_text(encoding='utf-8',errors='replace').splitlines(),1):
+                  for match in pattern.finditer(line):
+                      hits.append((name,n,match.group()))
+          print(f'Scanned {count} tracked UI candidate files; {len(hits)} matching phrases.')
+          for name,n,phrase in hits: print(f'{name}:{n}: {phrase}')
+          print('Review each hit in context; preserve required disclosures, provenance and safety. Source scan is not rendered or image-pixel verification.')
+          if hits: raise SystemExit(1)
+          PY
