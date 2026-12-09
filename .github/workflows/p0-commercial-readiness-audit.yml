@@ -5,12 +5,18 @@ on:
       - '.github/workflows/p0-commercial-readiness-audit.yml'
       - 'ops/plus_immediate_checkout_integrity.py'
       - 'scripts/preflight-production-commercial-schema.py'
+      - 'ops/production_commercial_binding.py'
+      - 'ops/test_production_commercial_binding.py'
+      - 'ops/commercial-guest-browser-qa.mjs'
   push:
     branches: [main]
     paths:
       - '.github/workflows/p0-commercial-readiness-audit.yml'
       - 'ops/plus_immediate_checkout_integrity.py'
       - 'scripts/preflight-production-commercial-schema.py'
+      - 'ops/production_commercial_binding.py'
+      - 'ops/test_production_commercial_binding.py'
+      - 'ops/commercial-guest-browser-qa.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,9 +27,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 ops/plus_immediate_checkout_integrity.py static
+      - run: PYTHONPATH=ops python3 -m unittest discover -s ops -p test_production_commercial_binding.py
+      - run: node --check ops/commercial-guest-browser-qa.mjs
   production-config:
     if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: protected-baseline
+    outputs:
+      identity_proof: ${{ steps.binding.outputs.identity_proof }}
     environment: wellbeing-provisioning
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -33,9 +43,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 ops/plus_immediate_checkout_integrity.py
+      - id: binding
+        run: python3 ops/production_commercial_binding.py pages
   production-schema:
     if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: protected-baseline
+    outputs:
+      identity_proof: ${{ steps.binding.outputs.identity_proof }}
     environment: payfast-d1-production
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -49,3 +63,32 @@ jobs:
       - uses: actions/checkout@v4
       - name: Read-only schema and foreign key verification
         run: python3 scripts/preflight-production-commercial-schema.py
+      - id: binding
+        run: python3 ops/production_commercial_binding.py schema
+
+  compare-binding:
+    needs: [production-config, production-schema]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      PAGES_PROOF: ${{ needs.production-config.outputs.identity_proof }}
+      SCHEMA_PROOF: ${{ needs.production-schema.outputs.identity_proof }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/production_commercial_binding.py compare
+  guest-browser:
+    needs: production-config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated browser tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/guest-qa"
+          npm install --prefix "$RUNNER_TEMP/guest-qa" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/guest-qa/node_modules/.bin/playwright" install --with-deps chromium
+          cp ops/commercial-guest-browser-qa.mjs "$RUNNER_TEMP/guest-qa/"
+      - run: node "$RUNNER_TEMP/guest-qa/commercial-guest-browser-qa.mjs"
