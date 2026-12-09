@@ -7,6 +7,9 @@ on:
       - 'finance-design-preview.html'
       - 'assets/js/finance-operational-shell.js'
       - 'ops/first-customer-acceptance.test.mjs'
+      - 'ops/checkout-evidence.test.mjs'
+      - 'functions/_lib/checkout-evidence.mjs'
+      - 'functions/api/member/executive-checkout-evidence.js'
       - '.github/workflows/first-customer-acceptance.yml'
 permissions:
   contents: read
@@ -19,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-default-type=module --test ops/first-customer-acceptance.test.mjs tests/first-customer-evidence.test.mjs
+      - run: node --experimental-default-type=module --test ops/first-customer-acceptance.test.mjs tests/first-customer-evidence.test.mjs ops/checkout-evidence.test.mjs
