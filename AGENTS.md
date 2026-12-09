@@ -15,3 +15,7 @@ Founder directive: Never add redundant customer-facing decorative badges, overla
 
 ## Benefit-led customer-facing terminology (9 December 2026)
 Remove unnecessary AI/model/provider labels from marketing and product UI; prefer accurate benefit-led copy. Do not imply human delivery, human authorship or clinical credentials. Preserve material automated-service disclosures, legal and platform-required notices, internal provenance and operational diagnostics. Review website and installed app parity, including dynamically rendered text, and require regression evidence before merge. See issue #1370 and canonical Group guidance. No changes to protected registration, payment or subscription logic for copy-only work.
+
+
+## GP-22 — Social media artwork and Instagram feed standard
+Apply canonical GP-22 to all current/future applicable promotional artwork: default exactly 1080 × 1080 pixels (1:1 square) for Instagram feed; minimum 54 px safe margins for essential content; approved local brand logo, functional website QR and clear CTA; verify final exported dimensions, mobile readability and crop preview, machine-decode final QR to intended approved live destination, truthful offer/rights/disclosure QA. Record evidence before publication. Other aspect ratios only when explicitly requested. Preserve stricter local safety, legal, commercial and content controls. Track [Group GP-22 #57](https://github.com/shaunoppel-byte/oppel-enterprises-site/issues/57) and #45 in canonical Group repository. No new spend or publication authority.
