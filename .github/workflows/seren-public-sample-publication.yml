@@ -11,6 +11,10 @@ on:
     paths:
       - 'wellbeing/publish-public-seren-sample.py'
       - 'wellbeing/public-seren-browser-qa.mjs'
+      - 'wellbeing-start.html'
+      - 'index.html'
+      - 'discover-*.html'
+      - 'discover/**/index.html'
       - '.github/workflows/seren-public-sample-publication.yml'
   pull_request:
     paths:
