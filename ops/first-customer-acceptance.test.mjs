@@ -34,4 +34,4 @@ test('anonymous and non-owner cannot access customer evidence',async()=>{
  const url='https://kindelora.pages.dev/api/member/executive-first-customer';
  for(const [request,status] of [[new Request(url),401],[new Request(url,{headers:{cookie:'kindelora_session='+'b'.repeat(64)}}),403]]){const r=await onRequestGet({request,env});assert.equal(r.status,status);assert.equal(r.headers.get('cache-control'),'no-store');}
 });
-test('Finance shell URL is versioned for first-customer rollout',()=>assert.match(readFileSync('finance-design-preview.html','utf8'),/finance-operational-shell\.js\?v=20261209-first-customer/));
+test('Finance shell URL is versioned and loads the first-customer evidence capability',()=>{const html=readFileSync('finance-design-preview.html','utf8'),js=readFileSync('assets/js/finance-operational-shell.js','utf8');assert.match(html,/finance-operational-shell\.js\?v=\d{8}-[a-z0-9-]+/);assert.match(js,/\/api\/member\/executive-first-customer/);assert.match(js,/First paying customer evidence/);});

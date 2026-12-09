@@ -190,3 +190,13 @@ scope.addEventListener('change',filter);filter();
  function filter(){section.hidden=panel.hidden;if(section.hidden)clear();else load();}
  refresh.addEventListener('click',load);scope?.addEventListener('change',filter);document.addEventListener('visibilitychange',()=>document.hidden?clear():filter());window.addEventListener('pagehide',clear);window.addEventListener('pageshow',filter);filter();
 })();
+
+(()=>{'use strict';const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');if(!panel)return;
+ const el=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n;};
+ const section=el('section',''),status=el('p','—'),refresh=el('button','Refresh campaign page views'),grid=el('div','');grid.className='stats';refresh.type='button';status.setAttribute('role','status');
+ const values={};for(const c of ['tiktok','facebook','instagram','whatsapp']){const card=el('div','');card.className='card';const v=el('p','—');v.className='metric';values[c]=v;card.append(el('h3',c),v);grid.append(card);}
+ section.append(el('h2','KINDELORA · Campaign page views'),grid,status,refresh,el('p','Rolling seven days. Campaign destinations, not verified referral channels or unique visitors. Missing observations are unavailable. No paid conversion attribution.'));panel.after(section);
+ let generation=0;function clear(){generation++;for(const v of Object.values(values))v.textContent='—';status.textContent='Awaiting source';refresh.disabled=false;}
+ async function load(){clear();section.hidden=panel.hidden;if(section.hidden||document.hidden)return;const ticket=generation;refresh.disabled=true;try{const r=await fetch('/api/member/executive-campaigns',{credentials:'same-origin',cache:'no-store'}),d=await r.json();if(!r.ok||d.ok!==true||d.brand!=='KIN'||d.source!=='cloudflare_campaign_pageviews'||!Number.isFinite(Date.parse(d.asOf))||!Number.isFinite(Date.parse(d.from))||Object.keys(values).some(k=>!(d.counts?.[k]===null||Number.isSafeInteger(d.counts?.[k])&&d.counts[k]>=0)))throw Error();if(ticket!==generation||document.hidden||panel.hidden)return;for(const k of Object.keys(values))values[k].textContent=d.counts[k]===null?'—':String(d.counts[k]);status.textContent='Cloudflare reported page views · '+d.from+' to '+d.asOf;}catch{if(ticket===generation)status.textContent='Unavailable — owner access or provider source not verified';}finally{if(ticket===generation)refresh.disabled=false;}}
+ refresh.addEventListener('click',load);document.getElementById('business')?.addEventListener('change',load);document.addEventListener('visibilitychange',()=>document.hidden?clear():load());window.addEventListener('pagehide',clear);window.addEventListener('pageshow',load);load();
+})();
