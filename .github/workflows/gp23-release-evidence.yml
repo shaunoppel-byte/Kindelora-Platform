@@ -15,4 +15,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/gp23-release-evidence.test.mjs
+      - run: node --test scripts/gp23-release-evidence.test.mjs scripts/gp23-github-snapshot.test.mjs
