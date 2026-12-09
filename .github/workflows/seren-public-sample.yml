@@ -1,0 +1,22 @@
+name: P0 SEREN public sample contract
+on:
+  pull_request:
+    paths:
+      - 'functions/api/public/seren-sample.js'
+      - 'ops/seren-public-sample.test.mjs'
+      - 'seren-sample.html'
+      - 'assets/js/seren-public-sample.js'
+      - '.github/workflows/seren-public-sample.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-default-type=module --test ops/seren-public-sample.test.mjs
+      - run: node --check assets/js/seren-public-sample.js
