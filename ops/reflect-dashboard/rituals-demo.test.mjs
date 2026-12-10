@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRitualDemo} from "./rituals-demo.mjs";
+import {createSignatureExperiences} from "../reflect-signature-experiences.mjs";
+import {start,transition} from "../reflect-review-prototype.mjs";
+function runCases(make,makeSignatures,start,transition){
+ const assert=x=>{if(!x)throw Error("ritual demo assertion")},reject=f=>{let ok=false;try{f()}catch{ok=true}assert(ok)};let n=0;const test=f=>{f();n++};const newDemo=()=>make({makeSignatures,start,transition});const begin=(d,kind="morning",extra={})=>d.begin({kind,confirmed:true,...extra});const sample=(d,v,i=0)=>d.act({type:"sample",revision:v.revision,sample:i});const read=(d,v)=>d.act({type:"read",revision:v.revision,confirmed:true});const approve=(d,v)=>d.act({type:"approve",revision:v.revision,confirmed:true});
+ test(()=>{const d=newDemo();assert(d.snapshot()===null&&d.dates.length===3&&Object.isFrozen(d.dates))});
+ test(()=>{const v=begin(newDemo(),"future-self",{revisitOn:"2027-01-10"});assert(v.revisitOn==="2027-01-10"&&v.prompt===null&&v.text==="")});
+ test(()=>{reject(()=>begin(newDemo(),"future-self",{revisitOn:"2026-12-10"}));reject(()=>begin(newDemo(),"future-self"));reject(()=>begin(newDemo(),"future-self",{revisitOn:"2027-01-11"}))});
+ test(()=>{reject(()=>begin(newDemo(),"morning",{revisitOn:"2027-01-10"}));reject(()=>begin(newDemo(),"night"))});
+ test(()=>{const d=newDemo();reject(()=>d.begin({kind:"morning",confirmed:false}));reject(()=>begin(d,"morning",{showPrompt:"yes"}))});
+ test(()=>{const v=begin(newDemo(),"morning");assert(v.prompt===null&&v.revisitOn===null&&v.title==="A Gentle Beginning")});
+ test(()=>{const v=begin(newDemo(),"evening",{showPrompt:true});assert(v.prompt.includes("appreciate")&&v.title==="A Quiet Ending")});
+ test(()=>{const v=begin(newDemo(),"future-self",{showPrompt:true,revisitOn:"2027-12-10"});assert(v.prompt.includes("future self"))});
+ test(()=>{const d=newDemo(),v=begin(d);reject(()=>read(d,v));reject(()=>approve(d,v))});
+ test(()=>{const d=newDemo(),v=begin(d);reject(()=>sample(d,v,3));reject(()=>d.act({type:"sample",revision:v.revision,sample:"real input"}))});
+ test(()=>{const d=newDemo();let v=sample(d,begin(d));assert(v.phase==="draft"&&v.text.includes("Today"));v=read(d,v);assert(v.phase==="reviewed");v=approve(d,v);assert(v.phase==="approved");v=d.act({type:"finish",revision:v.revision,confirmed:true});assert(v.finished&&v.phase==="handed-off");reject(()=>sample(d,v))});
+ test(()=>{const d=newDemo();const v=sample(d,begin(d));reject(()=>approve(d,v));reject(()=>d.act({type:"finish",revision:v.revision,confirmed:true}));reject(()=>d.act({type:"read",revision:v.revision,confirmed:false}))});
+ test(()=>{const d=newDemo();let v=approve(d,read(d,sample(d,begin(d))));const old=v.revision;v=sample(d,v,1);assert(v.phase==="draft"&&v.revision>old);reject(()=>d.act({type:"approve",revision:old,confirmed:true}))});
+ test(()=>{const d=newDemo();const v=approve(d,read(d,sample(d,begin(d))));reject(()=>d.act({type:"finish",revision:v.revision,confirmed:false}))});
+ test(()=>{const d=newDemo(),old=begin(d);const v=begin(d,"evening");assert(v.revision>old.revision);reject(()=>sample(d,old))});
+ test(()=>{const d=newDemo(),v=begin(d);d.reset();assert(d.snapshot()===null);reject(()=>sample(d,v));assert(begin(d).revision>v.revision)});
+ test(()=>{const d=newDemo();const v=d.list({confirmed:true});assert(v.total===2&&v.items[0].due===false&&!JSON.stringify(v).includes("small joys"))});
+ test(()=>{const d=newDemo();const v=d.list({dueOnly:true,confirmed:true});assert(v.total===1&&v.items[0].due);reject(()=>d.openLetter({id:"letter-2",revision:1,confirmed:true}))});
+ test(()=>{const d=newDemo();reject(()=>d.list({confirmed:false}));reject(()=>d.openLetter({id:"letter-1",revision:1,confirmed:true}));d.list({confirmed:true});reject(()=>d.openLetter({id:"letter-1",revision:2,confirmed:true}));reject(()=>d.openLetter({id:"letter-1",revision:1,confirmed:false}));assert(d.openLetter({id:"letter-1",revision:1,confirmed:true}).text.includes("small joys"))});
+ test(()=>{const d=newDemo();d.list({confirmed:true});assert(d.openLetter({id:"letter-2",revision:1,confirmed:true}).text.includes("curiosity"));d.reset();reject(()=>d.openLetter({id:"letter-2",revision:1,confirmed:true}))});
+ test(()=>{const d=newDemo();d.list({confirmed:true});begin(d);reject(()=>d.openLetter({id:"letter-1",revision:1,confirmed:true}));d.close();assert(d.snapshot()===null);reject(()=>begin(d));reject(()=>d.list({confirmed:true}));reject(()=>d.reset())});
+ test(()=>{const d=newDemo();const v=sample(d,begin(d,"evening"));assert(Object.isFrozen(v)&&v.text.includes("today"));d.close();reject(()=>read(d,v))});
+ return n;
+}
+test("22 fictional future letter and ritual lifecycle cases",()=>assert.equal(runCases(createRitualDemo,createSignatureExperiences,start,transition),22));
