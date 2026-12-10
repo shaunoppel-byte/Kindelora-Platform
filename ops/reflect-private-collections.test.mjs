@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createSyntheticJournalClient as make} from "./reflect-journal-client.mjs";
+import {start,transition} from "./reflect-review-prototype.mjs";
+import {createSyntheticEnvelopeStore as storeFactory} from "./reflect-envelope-store.mjs";
+import {buildSyntheticHistory as buildHistory} from "./reflect-history-preview.mjs";
+import {buildWeeklyPreview} from "./reflect-weekly-preview.mjs";
+import {discoverJournalMemories as discoverMemories} from "./reflect-memory-discovery.mjs";
+import {buildPeriodInsights as buildPeriod} from "./reflect-period-insights.mjs";
+async function runCases({make,storeFactory,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod}){
+ const assert=x=>{if(!x)throw Error("collection fixture failed")};
+ const rejects=async f=>{let ok=false;try{await f()}catch{ok=true}assert(ok)};
+ let n=0;const test=async f=>{await f();n++};
+ const setup=()=>{
+  const auth={authenticated:true,unlocked:true,entitled:true,sessionId:"s",vaultId:"v"},store=storeFactory({readAuthority:()=>auth});
+  const payloads=new Map();let seq=0,last;
+  const sealPayload=async(s,p)=>{last=p;const ciphertext=(++seq).toString(16).padStart(40,"0");payloads.set(ciphertext,{s:JSON.stringify(s),p});return Object.freeze({version:1,algorithm:"AES-256-GCM",...s,iv:"01".repeat(12),ciphertext})};
+  const openPayload=async(s,e)=>{const v=payloads.get(e.ciphertext);if(!v||v.s!==JSON.stringify(s))throw Error("fixture mismatch");return v.p};
+  const j=make({readAuthority:()=>auth,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod});
+  const metadata=()=>({collection:"Family",favorite:true,tags:["Gratitude","Memories"]});
+  const begin=(entryId="a",organisation=metadata(),expectedRecordVersion=0,localDate="2025-12-10")=>j.begin({entryId,organisation,expectedRecordVersion,localDate});
+  const write=async(d,text="Synthetic private words")=>{const r=d.action({type:"edit",text}).draftRevision;d.action({type:"review",revision:r,method:"read",completed:true});d.action({type:"approve",revision:r,confirmed:true});return d.save(r)};
+  const memories=(extra={})=>j.memories({selectedIds:["a"],anchor:"2026-12-10",confirmed:true,...extra});
+  return {auth,store,j,metadata,begin,write,memories,last:()=>last};
+ };
+ await test(async()=>{const x=setup();await x.write(x.begin());const e=await x.j.read("a");assert(e.collection==="Family"&&e.favorite&&e.tags.join(",")==="Gratitude,Memories"&&Object.isFrozen(e.tags));const raw=JSON.parse(x.last());assert(raw.format===2&&raw.organisation.collection==="Family");assert(!JSON.stringify(x.store.get("a")).includes("Family"))});
+ await test(async()=>{const x=setup();const d=x.j.begin({entryId:"a",localDate:"2025-12-10"});await x.write(d);assert(JSON.parse(x.last()).format===1);const e=await x.j.read("a");assert(e.collection==="Uncategorised"&&!e.favorite&&e.tags.length===0)});
+ await test(async()=>{const x=setup();const m=x.metadata(),d=x.begin("a",m);m.collection="Changed";m.tags.push("Changed");await x.write(d);const e=await x.j.read("a");assert(e.collection==="Family"&&e.tags.length===2)});
+ await test(async()=>{const x=setup();for(const m of [{...x.metadata(),collection:" "},{...x.metadata(),tags:["X","x"]},{...x.metadata(),tags:["a\nb"]},{...x.metadata(),favorite:"yes"},{...x.metadata(),other:"secret"},{...x.metadata(),tags:Array(31).fill("a")}])await rejects(()=>x.begin("a",m));assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=setup();const d=x.begin();d.action({type:"edit",text:"sample"});await rejects(()=>d.save(1));assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=setup();await x.write(x.begin());assert((await x.memories({mode:"on-this-day"})).total===1);assert((await x.memories({favoritesOnly:true,collection:"family",tag:"gratitude",query:"PRIVATE"})).total===1)});
+ await test(async()=>{const x=setup();await x.write(x.begin());assert((await x.memories({query:"missing"})).total===0);assert((await x.memories({collection:"Other"})).total===0)});
+ await test(async()=>{const x=setup();await x.write(x.begin());const r=await x.memories();assert(!JSON.stringify(r).includes("Synthetic")&&!JSON.stringify(r).includes("Family")&&!JSON.stringify(r).includes("Gratitude"))});
+ await test(async()=>{const x=setup();await x.write(x.begin());await rejects(()=>x.memories({confirmed:false}));await rejects(()=>x.memories({selectedIds:["a","a"]}));await rejects(()=>x.memories({selectedIds:["missing"]}))});
+ await test(async()=>{const x=setup();await x.write(x.begin());await x.write(x.begin("a",{collection:"Travel",favorite:false,tags:["Trips"]},1));assert((await x.memories({favoritesOnly:true})).total===0&&(await x.memories({collection:"Travel"})).items[0].revision===2)});
+ await test(async()=>{const x=setup();await x.write(x.begin());const a=x.begin("a",x.metadata(),1),b=x.begin("a",x.metadata(),1);await x.write(a,"first");await rejects(()=>x.write(b,"second"));assert((await x.j.read("a")).text==="first")});
+ await test(async()=>{const x=setup();await x.write(x.begin());x.auth.unlocked=false;await rejects(()=>x.memories());x.auth.unlocked=true;await rejects(()=>x.memories())});
+ await test(async()=>{const x=setup();await x.write(x.begin());x.auth.vaultId="other";await rejects(()=>x.memories())});
+ await test(async()=>{const x=setup();await x.write(x.begin());x.auth.entitled=false;assert((await x.memories()).total===1);await rejects(()=>x.begin("b"))});
+ await test(async()=>{const x=setup();await x.write(x.begin());const p=x.memories();x.j.lock();await rejects(()=>p)});
+ await test(async()=>{const x=setup();await x.write(x.begin());const p=x.memories();x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});await rejects(()=>p)});
+ await test(async()=>{const x=setup();await x.write(x.begin());const r=await x.j.period({selectedIds:["a"],anchor:"2025-12-31",period:"year"});assert(r.entryCount===1&&r.activeDays===1&&r.buckets[11].count===1&&!JSON.stringify(r).includes("Family"))});
+ await test(async()=>{const x=setup();await x.write(x.begin());const r=await x.j.reportSource({selectedIds:["a"],weekStart:"2025-12-08"});assert(!JSON.stringify(r).includes("Family")&&!JSON.stringify(r).includes("Synthetic")&&r.entries.length===1)});
+ await test(async()=>{const x=setup();await x.write(x.begin());const r=await x.j.history({ids:["a"],from:"2025-12-01",to:"2025-12-31"});assert(r.timeline.length===1&&!JSON.stringify(r).includes("Family"))});
+ await test(async()=>{const x=setup();await x.write(x.begin());await rejects(()=>x.j.period({selectedIds:["a"],anchor:"2026-12-31",period:"year"}))});
+ return n;
+}
+test("20 private collections integration cases",async()=>assert.equal(await runCases({make,storeFactory,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod}),20));

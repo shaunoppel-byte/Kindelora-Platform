@@ -1,5 +1,5 @@
 // Synthetic integration only; not a deployed vault or trusted authorization boundary.
-export function createSyntheticJournalClient({readAuthority,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview,keyVersion=1}={}){
+export function createSyntheticJournalClient({readAuthority,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod,keyVersion=1}={}){
  const fail=()=>{throw Error("journal operation rejected")};
  const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
  const version=x=>Number.isSafeInteger(x)&&x>=0;
@@ -18,10 +18,20 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
  authority();
  const lock=()=>{closed=true;binding=null;};
  const scope=(a,entryId,revision,k=keyVersion)=>({vaultId:a.vaultId,entryId,revision,keyVersion:k});
+ const defaults=()=>Object.freeze({collection:"Uncategorised",favorite:false,tags:Object.freeze([])});
+ function organise(value){
+  const validLabel=x=>typeof x==="string"&&x.length>0&&x.length<=100&&x===x.trim()&&!/[\u0000-\u001f\u007f]/.test(x);
+  if(!value||Object.keys(value).length!==3||!["collection","favorite","tags"].every(k=>Object.hasOwn(value,k))||!validLabel(value.collection)||typeof value.favorite!=="boolean"||!Array.isArray(value.tags)||value.tags.length>30||!value.tags.every(validLabel))fail();
+  const normalized=value.tags.map(x=>x.normalize("NFKC").toLowerCase());
+  if(new Set(normalized).size!==normalized.length)fail();
+  return Object.freeze({collection:value.collection,favorite:value.favorite,tags:Object.freeze(value.tags.slice())});
+ }
  function parse(raw){
   let p;try{p=JSON.parse(raw)}catch{fail()}
-  if(!p||Object.keys(p).length!==3||p.format!==1||!validDate(p.localDate)||typeof p.text!=="string"||!p.text.trim()||p.text.length>20000)fail();
-  return Object.freeze({localDate:p.localDate,text:p.text});
+  if(!p||!validDate(p.localDate)||typeof p.text!=="string"||!p.text.trim()||p.text.length>20000)fail();
+  if(p.format===1&&Object.keys(p).length===3)return Object.freeze({localDate:p.localDate,text:p.text,...defaults()});
+  if(p.format===2&&Object.keys(p).length===4&&Object.hasOwn(p,"organisation"))return Object.freeze({localDate:p.localDate,text:p.text,...organise(p.organisation)});
+  fail();
  }
  const same=(a,b)=>a&&b&&["version","algorithm","vaultId","entryId","revision","keyVersion","iv","ciphertext"].every(k=>a[k]===b[k]);
  async function read(entryId){
@@ -31,11 +41,13 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   const p=parse(await openPayload(scope(a,entryId,envelope.revision,envelope.keyVersion),envelope));
   authority();
   if(!same(envelope,store.get(entryId)))fail();
-  return Object.freeze({id:entryId,revision:envelope.revision,approvedRevision:envelope.revision,phase:"approved",localDate:p.localDate,text:p.text});
+  return Object.freeze({id:entryId,revision:envelope.revision,approvedRevision:envelope.revision,phase:"approved",localDate:p.localDate,text:p.text,collection:p.collection,favorite:p.favorite,tags:p.tags});
  }
- function begin({entryId,expectedRecordVersion=0,localDate}={}){
+ function begin({entryId,expectedRecordVersion=0,localDate,organisation}={}){
   const a=authority(true);
   if(!id(entryId)||!version(expectedRecordVersion)||!version(expectedRecordVersion+1)||!validDate(localDate))fail();
+  // Bind the entire organisation selection to this draft before any review.
+  const metadata=organisation===undefined?null:organise(organisation);
   let state=start(),busy=false,finished=false;
   const close=()=>{state=null;finished=true;};
   const action=event=>{
@@ -43,14 +55,14 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
    if(finished||busy||event?.type==="handoff")fail();
    if(event?.type==="discard"){close();return Object.freeze({phase:"closed"});}
    state=transition(state,event);
-   return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text,localDate});
+   return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text,localDate,organisation:metadata??defaults()});
   };
   const save=async draftRevision=>{
    authority(true);
    if(finished||busy)fail();
    const approved=transition(state,{type:"handoff",revision:draftRevision});
    // The date is fixed when the draft is opened. Draft revision and record version are distinct.
-   const payload=JSON.stringify({format:1,localDate,text:approved.text});
+   const payload=JSON.stringify(metadata===null?{format:1,localDate,text:approved.text}:{format:2,localDate,text:approved.text,organisation:metadata});
    if(payload.length>20000)fail();
    busy=true;
    try{
@@ -64,11 +76,11 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   };
   return Object.freeze({action,save,discard:close});
  }
- async function collect(ids){
+ async function collect(ids,includePrivate=false){
   authority();
   if(!Array.isArray(ids)||ids.length>100||ids.some(x=>!id(x))||new Set(ids).size!==ids.length)fail();
   const records=[];
-  for(const entryId of ids){const e=await read(entryId);records.push(Object.freeze({id:e.id,revision:e.revision,approvedRevision:e.approvedRevision,phase:e.phase,localDate:e.localDate}));}
+  for(const entryId of ids){const e=await read(entryId);records.push(includePrivate?e:Object.freeze({id:e.id,revision:e.revision,approvedRevision:e.approvedRevision,phase:e.phase,localDate:e.localDate}));}
   authority();
   // Recheck every version after asynchronous decryption. Not a transactional snapshot.
   for(const e of records)if(store.get(e.id).revision!==e.revision)fail();
@@ -90,5 +102,16 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   buildWeeklyPreview({weekStart,entries,selectedIds:selection});
   return Object.freeze({unlocked:true,sessionId:a.sessionId,weekStart,selectedIds:selection,entries});
  }
- return Object.freeze({begin,read,history,weekly,reportSource,lock});
+ async function memories({selectedIds,anchor,query="",favoritesOnly=false,collection=null,tag=null,mode="all",limit=50,confirmed}={}){
+  authority();if(typeof discoverMemories!=="function"||confirmed!==true||!Array.isArray(selectedIds))fail();
+  const selection=Object.freeze(selectedIds.slice());
+  const entries=await collect(selection,true);authority();
+  return discoverMemories({unlocked:true,entries,selectedIds:selection,anchor,query,favoritesOnly,collection,tag,mode,limit});
+ }
+ async function period({selectedIds,anchor,period}={}){
+  authority();if(typeof buildPeriod!=="function"||!Array.isArray(selectedIds))fail();
+  const selection=Object.freeze(selectedIds.slice());const entries=await collect(selection);authority();
+  return buildPeriod({unlocked:true,entries,selectedIds:selection,anchor,period});
+ }
+ return Object.freeze({begin,read,history,weekly,reportSource,memories,period,lock});
 }
