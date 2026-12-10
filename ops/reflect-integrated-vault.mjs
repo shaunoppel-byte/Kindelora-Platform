@@ -40,8 +40,8 @@ export function createIntegratedVault({crypto,db,readAccount,makeStore,makeJourn
   try{connect();return Object.freeze({unlocked:true})}catch{lock();fail()}
  });
  const begin=options=>{
-  requireKey();const d=journal.begin(options);drafts.add(d);
-  return Object.freeze({action:e=>{requireKey();return d.action(e)},save:async r=>{requireKey();try{return await d.save(r)}finally{drafts.delete(d)}},discard:()=>{d.discard();drafts.delete(d)}});
+  requireKey();if(drafts.size>=100)fail();const d=journal.begin(options);drafts.add(d);
+  return Object.freeze({action:e=>{requireKey();return d.action(e)},save:async r=>{requireKey();const receipt=await d.save(r);drafts.delete(d);return receipt},discard:()=>{d.discard();drafts.delete(d)}});
  };
  const read=id=>{requireKey();return journal.read(id)};
  const list=options=>{requireKey();return store.list(options)};
