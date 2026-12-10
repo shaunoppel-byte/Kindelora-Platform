@@ -9,6 +9,8 @@ on:
       - 'functions/_lib/founder-alert*.mjs'
       - 'ops/founder-alert*.mjs'
       - 'ops/founder-alert*.sql'
+      - 'functions/api/internal/founder-alert-scheduler.js'
+      - '.github/workflows/founder-alert-scheduler.yml'
       - 'ops/founder-subscriber-alert*.mjs'
       - 'ops/founder-subscriber-alert*.sql'
       - '.github/workflows/founder-subscriber-alert-qa.yml'
@@ -23,4 +25,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs ops/founder-alert-runner.test.mjs
+      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs ops/founder-alert-runner.test.mjs ops/founder-alert-scheduler.test.mjs
