@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {sendClaimedFounderAlert,queueFounderAlerts} from '../functions/_lib/founder-subscriber-alert-delivery.mjs';
 import {normalizeFounderAlert} from '../functions/_lib/founder-subscriber-alerts.mjs';
 const now=Date.parse('2026-12-10T03:00:00.000Z');
-const env={FOUNDER_ALERTS_ENABLED:'true',FOUNDER_ALERTS_FREE_QUOTA_VERIFIED:'true',FOUNDER_ALERTS_DAILY_LIMIT:'10',FOUNDER_ALERT_TO:'owner@example.test',REGISTRATION_FROM_EMAIL:'notifications@example.test',RESEND_API_KEY:'re_fixture_never_real',DB:{prepare(){throw Error('unexpected database call')}}};
-const row={event_key:'a'.repeat(64),state:'sending',recipient:env.FOUNDER_ALERT_TO,sender:env.REGISTRATION_FROM_EMAIL,first_attempt_ms:now-1000,lease_until_ms:now+120000,attempts:1,subject:'KINDELORA — New Paid PLUS Subscriber!',body:'Synthetic fixture only'};
+const env={FOUNDER_ALERTS_ENABLED:'true',FOUNDER_ALERT_EMAIL_IDENTITY_VERIFIED:'true',FOUNDER_ALERT_BRAND:'KIN',FOUNDER_ALERTS_FREE_QUOTA_VERIFIED:'true',FOUNDER_ALERTS_DAILY_LIMIT:'10',FOUNDER_ALERT_TO:'owner@example.test',FOUNDER_ALERT_FROM:'notifications@example.test',RESEND_API_KEY:'re_fixture_never_real',DB:{prepare(){throw Error('unexpected database call')}}};
+const row={event_key:'a'.repeat(64),state:'sending',recipient:env.FOUNDER_ALERT_TO,sender:env.FOUNDER_ALERT_FROM,first_attempt_ms:now-1000,lease_until_ms:now+120000,attempts:1,subject:'KINDELORA — New Paid PLUS Subscriber!',body:'Synthetic fixture only'};
 test('provider receives a fixed private recipient, immutable payload and deterministic idempotency key',async()=>{
  const requests=[];
  const fake=async(url,options)=>{requests.push({url,headers:options.headers,payload:JSON.parse(options.body),redirect:options.redirect});return {ok:true,status:200,json:async()=>({id:'fixture_accepted_123'})}};
@@ -16,7 +16,7 @@ test('provider receives a fixed private recipient, immutable payload and determi
 });
 test('disabled, stale lease, wrong recipient and expired retry window cannot send',async()=>{
  let called=0;const fake=async()=>{called++;throw Error('unexpected send')};
- for(const options of [{env:{...env,FOUNDER_ALERTS_ENABLED:'false'}},{env:{...env,FOUNDER_ALERTS_FREE_QUOTA_VERIFIED:'false'}},{row:{...row,recipient:'other@example.test'}},{row:{...row,lease_until_ms:now}},{row:{...row,first_attempt_ms:now-12*3600000}},{row:{...row,state:'accepted'}},{row:{...row,attempts:4}}]){
+ for(const options of [{env:{...env,FOUNDER_ALERTS_ENABLED:'false'}},{env:{...env,FOUNDER_ALERTS_FREE_QUOTA_VERIFIED:'false'}},{env:{...env,FOUNDER_ALERT_EMAIL_IDENTITY_VERIFIED:'false'}},{env:{...env,FOUNDER_ALERT_BRAND:'VEL'}},{row:{...row,recipient:'other@example.test'}},{row:{...row,lease_until_ms:now}},{row:{...row,first_attempt_ms:now-12*3600000}},{row:{...row,state:'accepted'}},{row:{...row,attempts:4}}]){
   assert.equal((await sendClaimedFounderAlert({env,row,nowMs:now,fetchImpl:fake,...options})).state,'review');
  }
  assert.equal(called,0);
