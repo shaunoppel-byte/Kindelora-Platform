@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSyntheticEnvelopeStore} from './reflect-envelope-store.mjs';
+function runStoreCases(make){
+ const assert=x=>{if(!x)throw Error("assertion failed")};
+ const rejects=f=>{let ok=false;try{f()}catch{ok=true}assert(ok)};
+ let n=0;const test=f=>{f();n++};
+ const envelope=(entryId="a",revision=1,vaultId="vault-a")=>({version:1,algorithm:"AES-256-GCM",vaultId,entryId,revision,keyVersion:1,iv:"01".repeat(12),ciphertext:"ab".repeat(20)});
+ const setup=(maxRecords=1000)=>{let a={authenticated:true,unlocked:true,entitled:true,vaultId:"vault-a",sessionId:"session-a"};const store=make({readAuthority:()=>a,maxRecords});const put=(entryId="a",expectedRevision=0,e=envelope(entryId,expectedRevision+1,a.vaultId))=>store.put({entryId,expectedRevision,envelope:e});return {a,store,put}};
+ test(()=>{const x=setup();x.put();assert(x.store.get("a").revision===1)});
+ test(()=>{const x=setup();x.put();x.put("a",1);assert(x.store.get("a").revision===2)});
+ test(()=>{const x=setup();x.put();rejects(()=>x.put());assert(x.store.get("a").revision===1)});
+ test(()=>{const x=setup();rejects(()=>x.put("a",2));assert(x.store.list().items.length===0)});
+ test(()=>{const x=setup();rejects(()=>x.put("a",0,envelope("b")))});
+ test(()=>{const x=setup();rejects(()=>x.put("a",0,envelope("a",1,"vault-b")))});
+ test(()=>{const x=setup();x.put();x.a.vaultId="vault-b";rejects(()=>x.store.get("a"));assert(x.store.list().items.length===0);rejects(()=>x.store.remove({entryId:"a",expectedRevision:1,confirmed:true}))});
+ test(()=>{const x=setup();x.put();x.a.vaultId="vault-b";x.put();assert(x.store.get("a").vaultId==="vault-b");x.a.vaultId="vault-a";assert(x.store.get("a").vaultId==="vault-a")});
+ test(()=>{const x=setup();x.put();x.a.authenticated=false;rejects(()=>x.store.get("a"));rejects(()=>x.store.list());rejects(()=>x.put("b"));rejects(()=>x.store.remove({entryId:"a",expectedRevision:1,confirmed:true}))});
+ test(()=>{const x=setup();x.put();x.a.unlocked=false;rejects(()=>x.store.get("a"));rejects(()=>x.store.list());rejects(()=>x.put("b"))});
+ test(()=>{const x=setup();x.put();x.a.entitled=false;rejects(()=>x.put("b"));assert(x.store.get("a").revision===1);assert(x.store.list().items.length===1);x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});assert(x.store.list().items.length===0)});
+ test(()=>{const x=setup();x.put();rejects(()=>x.store.remove({entryId:"a",expectedRevision:1,confirmed:false}));assert(x.store.get("a").revision===1)});
+ test(()=>{const x=setup();x.put();x.put("a",1);rejects(()=>x.store.remove({entryId:"a",expectedRevision:1,confirmed:true}));assert(x.store.get("a").revision===2)});
+ test(()=>{const x=setup();x.put();x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});rejects(()=>x.store.get("a"));rejects(()=>x.put("a",0));rejects(()=>x.put("a",2));assert(x.store.list().items.length===0)});
+ test(()=>{const x=setup();for(const e of [{...envelope(),text:"fixture plaintext"},{...envelope(),iv:"ff"},{...envelope(),ciphertext:"zz".repeat(20)},{...envelope(),version:2},{...envelope(),ciphertext:"ab".repeat(60017)}])rejects(()=>x.put("a",0,e));assert(x.store.list().items.length===0)});
+ test(()=>{const x=setup();const e=envelope();x.put("a",0,e);e.ciphertext="00";assert(x.store.get("a").ciphertext==="ab".repeat(20));assert(Object.isFrozen(x.store.get("a")))});
+ test(()=>{const x=setup();for(const id of ["c","a","b"])x.put(id);const p=x.store.list({limit:2});assert(p.items.map(r=>r.entryId).join(",")==="a,b"&&p.nextAfterId==="b");const q=x.store.list({afterId:p.nextAfterId,limit:2});assert(q.items.length===1&&q.items[0].entryId==="c"&&q.nextAfterId===null)});
+ test(()=>{const x=setup();for(const limit of [0,101,-1,1.5])rejects(()=>x.store.list({limit}));rejects(()=>x.store.list({afterId:"?!"}))});
+ test(()=>{const x=setup(1);x.put();rejects(()=>x.put("b"));x.put("a",1);x.store.remove({entryId:"a",expectedRevision:2,confirmed:true});rejects(()=>x.put("b"))});
+ test(()=>{const x=setup();x.a.sessionId="";rejects(()=>x.store.list())});
+ test(()=>{const store=make({readAuthority:()=>{throw Error("fixture credential")}});let msg;try{store.list()}catch(e){msg=e.message}assert(msg==="vault operation rejected")});
+ return n;
+}
+test('21 storage boundary cases',()=>assert.equal(runStoreCases(createSyntheticEnvelopeStore),21));
