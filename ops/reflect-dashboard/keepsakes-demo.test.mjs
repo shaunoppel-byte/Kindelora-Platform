@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createKeepsakeDemo} from "./keepsakes-demo.mjs";
+import {createKeepsakeController} from "../reflect-keepsake-controller.mjs";
+import {renderApprovedKeepsake} from "../reflect-keepsake-print.mjs";
+async function runCases(make,makeController,renderPrint){
+ const assert=x=>{if(!x)throw Error("keepsake demo assertion")},reject=async f=>{let ok=false;try{await f()}catch{ok=true}assert(ok)};let n=0;const test=async f=>{await f();n++};const newDemo=()=>make({makeController,renderPrint});
+ await test(async()=>{const d=newDemo();assert(d.samples.length===4&&!JSON.stringify(d.samples).includes("quiet morning")&&d.snapshot()===null)});
+ await test(async()=>{const v=await newDemo().begin({selectedIds:["s3","s1"]});assert(v.chapters.length===2&&v.chapters[0].entries[0].localDate==="2026-01-08"&&v.phase==="draft")});
+ await test(async()=>{const v=await newDemo().begin({mode:"year-in-reflection",selectedIds:["s1","s2","s3"]});assert(v.year===2026&&v.title==="My Year in Reflection")});
+ await test(async()=>{await reject(()=>newDemo().begin({mode:"year-in-reflection",selectedIds:["s4"]}))});
+ await test(async()=>{await reject(()=>newDemo().begin({selectedIds:[]}))});
+ await test(async()=>{await reject(()=>newDemo().begin({selectedIds:["s1","s1"]}))});
+ await test(async()=>{await reject(()=>newDemo().begin({selectedIds:["real-member"]}))});
+ await test(async()=>{await reject(()=>newDemo().begin({mode:"unsupported",selectedIds:["s1"]}))});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});await reject(()=>d.approve());await reject(()=>d.prepare({confirmed:true,privacyAcknowledged:true}))});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});assert((await d.review()).phase==="reviewed"&&(await d.approve()).phase==="approved")});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});await d.review();await d.approve();const v=await d.revise();assert(v.revision===2&&v.phase==="draft");await reject(()=>d.prepare({confirmed:true,privacyAcknowledged:true}))});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});await d.review();await d.approve();await reject(()=>d.prepare({confirmed:true}));await reject(()=>d.prepare({privacyAcknowledged:true}));assert(d.snapshot().phase==="approved")});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1","s3"]});await d.review();await d.approve();const p=await d.prepare({confirmed:true,privacyAcknowledged:true});assert(p.markup.includes("MY LIFE STORY")&&p.markup.includes("CHAPTER 2")&&p.markup.includes("small step")&&!p.markup.includes("summer garden")&&d.snapshot()===null);await reject(()=>d.prepare({confirmed:true,privacyAcknowledged:true}))});
+ await test(async()=>{const d=newDemo();await d.begin({mode:"year-in-reflection",selectedIds:["s2"]});await d.review();await d.approve();const p=await d.prepare({confirmed:true,privacyAcknowledged:true});assert(p.markup.includes("MY YEAR IN REFLECTION · 2026")&&p.markup.includes("@page{size:A4")&&p.markup.includes("default-src 'none'"))});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});d.reset();assert(d.snapshot()===null&&d.prepared()===null);assert((await d.begin({selectedIds:["s4"]})).phase==="draft")});
+ await test(async()=>{const d=newDemo();const ids=["s1"];const p=d.begin({selectedIds:ids});ids[0]="s4";const v=await p;assert(v.chapters[0].entries[0].localDate==="2026-01-08")});
+ await test(async()=>{const d=newDemo();const p=d.begin({selectedIds:["s1"]});await reject(()=>d.begin({selectedIds:["s2"]}));await p});
+ await test(async()=>{const d=newDemo();const p=d.begin({selectedIds:["s1"]});d.close();await reject(()=>p);assert(d.snapshot()===null);await reject(()=>d.begin({selectedIds:["s1"]}))});
+ await test(async()=>{const d=newDemo();await d.begin({selectedIds:["s1"]});await d.review();await d.approve();await d.prepare({confirmed:true,privacyAcknowledged:true});d.close();assert(d.prepared()===null);await reject(()=>d.prepare({confirmed:true,privacyAcknowledged:true}))});
+ await test(async()=>{const d=newDemo();const v=await d.begin({selectedIds:["s4"]});assert(Object.isFrozen(v)&&Object.isFrozen(v.chapters)&&Object.isFrozen(v.chapters[0].entries[0]))});
+ return n;
+}
+test("20 fictional keepsake lifecycle cases",async()=>assert.equal(await runCases(createKeepsakeDemo,createKeepsakeController,renderApprovedKeepsake),20));
