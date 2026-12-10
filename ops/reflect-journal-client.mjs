@@ -8,8 +8,9 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
  let binding=null,closed=false;
  function authority(write=false){
   if(closed)fail();
-  let a;try{a=readAuthority()}catch{fail()}
-  if(!a||a.authenticated!==true||a.unlocked!==true||!id(a.sessionId)||!id(a.vaultId)||(write&&a.entitled!==true))fail();
+  let a;try{a=readAuthority()}catch{closed=true;binding=null;fail()}
+  if(!a||a.authenticated!==true||a.unlocked!==true||!id(a.sessionId)||!id(a.vaultId)){closed=true;binding=null;fail()}
+  if(write&&a.entitled!==true)fail();
   const next=JSON.stringify([a.vaultId,a.sessionId]);
   if(binding===null)binding=next;else if(binding!==next){closed=true;fail()}
   return {vaultId:a.vaultId,sessionId:a.sessionId};
