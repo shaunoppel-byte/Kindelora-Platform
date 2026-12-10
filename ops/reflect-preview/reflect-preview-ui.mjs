@@ -41,7 +41,7 @@ export function mountSyntheticPreview(doc,win,controller){
  handle("lock",clear);
  doc.addEventListener("visibilitychange",()=>{if(doc.hidden)clear()});
  win.addEventListener("pagehide",clear);
- render();setStatus("Choose a sample to explore the workflow. No personal information or real microphone access.");
+ if(doc.hidden)clear();else{render();setStatus("Choose a sample to explore the workflow. No personal information or real microphone access.");}
  return Object.freeze({clear});
 }
 export function createPreviewVoice(){
