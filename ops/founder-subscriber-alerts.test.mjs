@@ -32,12 +32,12 @@ test('later cancellation is reported without pretending current status active',(
  assert.match(formatFounderAlert(e).text,/Current recorded status: cancelled/);
 });
 test('source unavailable remains distinct from empty verified source',async()=>{
- const db={prepare(sql){return {bind(){return {async all(){if(sql===sourceQueries.conversion)throw Error('missing schema');return {success:true,results:sql===sourceQueries.initial?[paid]:[]}}}}}};
+ const db={prepare(sql){return {bind(){return {async all(){if(sql===sourceQueries.conversion)throw Error('missing schema');return {success:true,results:sql===sourceQueries.initial?[paid]:[]}}}}}}};
  const x=await collectFounderAlerts(db,ctx);
  assert.equal(x.complete,false);assert.equal(x.sources.find(s=>s.source==='conversion').available,false);assert.equal(x.sources.find(s=>s.source==='trial').available,true);assert.equal(x.sources.find(s=>s.source==='initial').events.length,1);
 });
 test('duplicate source rows fail closed',async()=>{
- const db={prepare(sql){return {bind(){return {async all(){return {success:true,results:sql===sourceQueries.initial?[paid,paid]:[]}}}}}};
+ const db={prepare(sql){return {bind(){return {async all(){return {success:true,results:sql===sourceQueries.initial?[paid,paid]:[]}}}}}}};
  const x=await collectFounderAlerts(db,ctx);assert.equal(x.sources.find(s=>s.source==='initial').available,false);
 });
 test('invalid owner configuration fails before any source query',async()=>{
