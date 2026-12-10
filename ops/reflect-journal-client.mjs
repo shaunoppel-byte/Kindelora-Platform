@@ -1,5 +1,5 @@
 // Synthetic integration only; not a deployed vault or trusted authorization boundary.
-export function createSyntheticJournalClient({readAuthority,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod,keyVersion=1}={}){
+export function createSyntheticJournalClient({readAuthority,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview,discoverMemories,buildPeriod,signatureExperiences,keyVersion=1}={}){
  const fail=()=>{throw Error("journal operation rejected")};
  const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
  const version=x=>Number.isSafeInteger(x)&&x>=0;
@@ -29,8 +29,9 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
  function parse(raw){
   let p;try{p=JSON.parse(raw)}catch{fail()}
   if(!p||!validDate(p.localDate)||typeof p.text!=="string"||!p.text.trim()||p.text.length>20000)fail();
-  if(p.format===1&&Object.keys(p).length===3)return Object.freeze({localDate:p.localDate,text:p.text,...defaults()});
-  if(p.format===2&&Object.keys(p).length===4&&Object.hasOwn(p,"organisation"))return Object.freeze({localDate:p.localDate,text:p.text,...organise(p.organisation)});
+  if(p.format===1&&Object.keys(p).length===3)return Object.freeze({localDate:p.localDate,text:p.text,...defaults(),signature:null});
+  if(p.format===2&&Object.keys(p).length===4&&Object.hasOwn(p,"organisation"))return Object.freeze({localDate:p.localDate,text:p.text,...organise(p.organisation),signature:null});
+  if(p.format===3&&Object.keys(p).length===5&&Object.hasOwn(p,"organisation")&&Object.hasOwn(p,"signature")&&typeof signatureExperiences?.validate==="function")return Object.freeze({localDate:p.localDate,text:p.text,...organise(p.organisation),signature:signatureExperiences.validate(p.signature,p.localDate)});
   fail();
  }
  const same=(a,b)=>a&&b&&["version","algorithm","vaultId","entryId","revision","keyVersion","iv","ciphertext"].every(k=>a[k]===b[k]);
@@ -41,13 +42,15 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   const p=parse(await openPayload(scope(a,entryId,envelope.revision,envelope.keyVersion),envelope));
   authority();
   if(!same(envelope,store.get(entryId)))fail();
-  return Object.freeze({id:entryId,revision:envelope.revision,approvedRevision:envelope.revision,phase:"approved",localDate:p.localDate,text:p.text,collection:p.collection,favorite:p.favorite,tags:p.tags});
+  return Object.freeze({id:entryId,revision:envelope.revision,approvedRevision:envelope.revision,phase:"approved",localDate:p.localDate,text:p.text,collection:p.collection,favorite:p.favorite,tags:p.tags,signature:p.signature});
  }
- function begin({entryId,expectedRecordVersion=0,localDate,organisation}={}){
+ function begin({entryId,expectedRecordVersion=0,localDate,organisation,signature}={}){
   const a=authority(true);
   if(!id(entryId)||!version(expectedRecordVersion)||!version(expectedRecordVersion+1)||!validDate(localDate))fail();
   // Bind the entire organisation selection to this draft before any review.
   const metadata=organisation===undefined?null:organise(organisation);
+  if(signature!==undefined&&(metadata===null||typeof signatureExperiences?.validate!=="function"))fail();
+  const special=signature===undefined?null:signatureExperiences.validate(signature,localDate);
   let state=start(),busy=false,finished=false;
   const close=()=>{state=null;finished=true;};
   const action=event=>{
@@ -55,14 +58,14 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
    if(finished||busy||event?.type==="handoff")fail();
    if(event?.type==="discard"){close();return Object.freeze({phase:"closed"});}
    state=transition(state,event);
-   return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text,localDate,organisation:metadata??defaults()});
+   return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text,localDate,organisation:metadata??defaults(),signature:special});
   };
   const save=async draftRevision=>{
    authority(true);
    if(finished||busy)fail();
    const approved=transition(state,{type:"handoff",revision:draftRevision});
    // The date is fixed when the draft is opened. Draft revision and record version are distinct.
-   const payload=JSON.stringify(metadata===null?{format:1,localDate,text:approved.text}:{format:2,localDate,text:approved.text,organisation:metadata});
+   const payload=JSON.stringify(special!==null?{format:3,localDate,text:approved.text,organisation:metadata,signature:special}:metadata===null?{format:1,localDate,text:approved.text}:{format:2,localDate,text:approved.text,organisation:metadata});
    if(payload.length>20000)fail();
    busy=true;
    try{
@@ -113,5 +116,10 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   const selection=Object.freeze(selectedIds.slice());const entries=await collect(selection);authority();
   return buildPeriod({unlocked:true,entries,selectedIds:selection,anchor,period});
  }
- return Object.freeze({begin,read,history,weekly,reportSource,memories,period,lock});
+ async function signatures({selectedIds,anchor,kind=null,dueOnly=false,confirmed,limit=50}={}){
+  authority();if(typeof signatureExperiences?.discover!=="function"||confirmed!==true||!Array.isArray(selectedIds))fail();
+  const selection=Object.freeze(selectedIds.slice());const entries=await collect(selection,true);authority();
+  return signatureExperiences.discover({unlocked:true,entries,selectedIds:selection,anchor,kind,dueOnly,confirmed,limit});
+ }
+ return Object.freeze({begin,read,history,weekly,reportSource,memories,period,signatures,lock});
 }
