@@ -4,6 +4,7 @@
 // outbox/checkpoint migrations, explicit operator cutover, and free capacity.
 import {collectFounderAlerts} from './founder-subscriber-alerts.mjs';
 import {queueFounderAlerts,dispatchFounderAlert} from './founder-subscriber-alert-delivery.mjs';
+import {reconcileFounderAlertHistory} from './founder-alert-history-replay.mjs';
 const SOURCES=['initial','conversion','trial'];
 const HOUR=3600000,DAY=24*HOUR,LAG=60000,OVERLAP=HOUR;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(x);
@@ -51,6 +52,11 @@ export async function runFounderAlertCycle({env,clock=()=>Date.now(),fetchImpl=f
    scans.push({source:cp.source,state:untilMs===cutoff?'caught_up':'backlog',queued:queued.queued});
   }catch{scans.push({source:cp.source,state:'scan_unavailable',queued:0});}
  }
+ // Separately gated historical sweep, bounded by the normal scan checkpoint.
+ let replay={ok:true,state:'disabled',sources:[]};
+ if(env.FOUNDER_ALERT_HISTORY_REPLAY_ENABLED==='true'){
+  try{replay=await reconcileFounderAlertHistory({env,clock});}catch{replay={ok:false,state:'review_required',sources:[]};}
+ }
  // At most one durable delivery lease per cycle. A source outage does not
  // block delivery of already-queued, independently verified acquisition events.
  let delivery;
@@ -64,6 +70,6 @@ export async function runFounderAlertCycle({env,clock=()=>Date.now(),fetchImpl=f
   if(result.success!==true||!Array.isArray(result.results)||new Set(result.results.map(r=>r.state)).size!==result.results.length||result.results.some(r=>!states.includes(r.state)||!Number.isSafeInteger(r.n)||r.n<0))throw Error('queue_integrity');
   queue=Object.fromEntries(states.map(state=>[state,result.results.find(r=>r.state===state)?.n??0]));
  }catch{return {ok:false,reason:'queue_status_unavailable',scans,delivery};}
- const healthy=scans.every(r=>['caught_up','backlog'].includes(r.state))&&['accepted','no_eligible_event'].includes(delivery)&&queue.review===0;
- return {ok:healthy,reason:healthy?'cycle_completed':'review_required',scans,delivery,queue,backlog:scans.some(s=>s.state==='backlog')||queue.pending+queue.sending+queue.retry>0};
+ const healthy=replay.ok===true&&scans.every(r=>['caught_up','backlog'].includes(r.state))&&['accepted','no_eligible_event'].includes(delivery)&&queue.review===0;
+ return {ok:healthy,reason:healthy?'cycle_completed':'review_required',scans,delivery,queue,replay,backlog:scans.some(s=>s.state==='backlog')||queue.pending+queue.sending+queue.retry>0};
 }

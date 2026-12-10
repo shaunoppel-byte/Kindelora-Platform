@@ -1,7 +1,7 @@
 name: Founder subscriber alert QA
 on:
   push:
-    branches: [feature/founder-subscriber-alerts, feature/founder-alert-runner]
+    branches: [feature/founder-subscriber-alerts, feature/founder-alert-runner, qa/founder-alert-source-integrity]
   pull_request:
     branches: [main]
     paths:
@@ -25,4 +25,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs ops/founder-alert-runner.test.mjs ops/founder-alert-scheduler.test.mjs ops/founder-alert-sqlite.test.mjs
+      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs ops/founder-alert-runner.test.mjs ops/founder-alert-scheduler.test.mjs ops/founder-alert-sqlite.test.mjs ops/founder-alert-source-sqlite.test.mjs
