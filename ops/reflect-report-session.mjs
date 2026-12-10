@@ -31,6 +31,7 @@ export function createReportSession({readSource,buildPreview}={}){
     if(s.binding!==current.binding){current=null;closed=true;fail();}
     if(event.revision!==current.revision)fail();
     switch(event.type){
+      case "check":return view();
       case "edit":
         if(typeof event.text!=="string"||!event.text.trim()||event.text.length>20000)fail();
         current={...current,text:event.text,revision:++serial,phase:"draft"};return view();

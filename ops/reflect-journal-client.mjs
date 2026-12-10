@@ -82,5 +82,13 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   const entries=await collect(selectedIds);authority();
   return buildWeeklyPreview({weekStart,entries,selectedIds});
  }
- return Object.freeze({begin,read,history,weekly,lock});
+ async function reportSource({weekStart,selectedIds}={}){
+  const a=authority();
+  if(!Array.isArray(selectedIds))fail();
+  const selection=Object.freeze(selectedIds.slice());
+  const entries=await collect(selection);authority();
+  buildWeeklyPreview({weekStart,entries,selectedIds:selection});
+  return Object.freeze({unlocked:true,sessionId:a.sessionId,weekStart,selectedIds:selection,entries});
+ }
+ return Object.freeze({begin,read,history,weekly,reportSource,lock});
 }
