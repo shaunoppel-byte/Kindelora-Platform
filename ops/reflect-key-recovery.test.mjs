@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {webcrypto as c} from "node:crypto";
+import {provisionRecovery,recoverVaultKey} from "./reflect-key-recovery.mjs";
+import {seal,open} from "./reflect-vault-envelope.mjs";
+const s={vaultId:"fixture-vault",keyVersion:1},entry={...s,entryId:"fixture-entry",revision:1};
+const fixture=()=>provisionRecovery(c,s);
+test("recover original journal on a fresh key instance",async()=>{const p=await fixture();const e=await seal(c,p.vaultKey,entry,"Fictional memory 🌿");const k=await recoverVaultKey(c,s,p.record,p.recoveryCode);assert.equal(await open(c,k,entry,e),"Fictional memory 🌿");assert.equal(k.extractable,false);assert.equal(p.vaultKey.extractable,false)});
+test("record excludes recovery code and raw key",async()=>{const p=await fixture();assert.equal(p.recoveryCode.length,64);assert.equal(p.record.wrapped.length,96);assert.ok(!JSON.stringify(p.record).includes(p.recoveryCode));assert.deepEqual(Object.keys(p.record).sort(),["iv","keyVersion","vaultId","version","wrapped"])});
+test("independent provisioning produces distinct codes and keys",async()=>{const a=await fixture(),b=await fixture();assert.notEqual(a.recoveryCode,b.recoveryCode);assert.notEqual(a.record.wrapped,b.record.wrapped);await assert.rejects(recoverVaultKey(c,s,a.record,b.recoveryCode))});
+test("wrong vault or version denied even with changed metadata",async()=>{const p=await fixture();for(const changed of [{vaultId:"other",keyVersion:1},{...s,keyVersion:2}]){await assert.rejects(recoverVaultKey(c,changed,p.record,p.recoveryCode));await assert.rejects(recoverVaultKey(c,changed,{...p.record,...changed},p.recoveryCode))}});
+test("tampered IV or ciphertext denied",async()=>{const p=await fixture();for(const f of ["iv","wrapped"]){const v=p.record[f];await assert.rejects(recoverVaultKey(c,s,{...p.record,[f]:(v[0]==="0"?"1":"0")+v.slice(1)},p.recoveryCode))}});
+test("malformed codes and records denied",async()=>{const p=await fixture();for(const code of ["",p.recoveryCode.slice(2),"g".repeat(64),null])await assert.rejects(recoverVaultKey(c,s,p.record,code));for(const r of [{...p.record,version:2},{...p.record,secret:p.recoveryCode},{...p.record,wrapped:"00"}])await assert.rejects(recoverVaultKey(c,s,r,p.recoveryCode))});
+test("invalid provisioning scope denied",async()=>{for(const bad of [{vaultId:"?",keyVersion:1},{...s,keyVersion:0}])await assert.rejects(provisionRecovery(c,bad))});
