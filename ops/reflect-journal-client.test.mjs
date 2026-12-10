@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {webcrypto as crypto} from "node:crypto";
+import {createSyntheticJournalClient as make} from "./reflect-journal-client.mjs";
+import {createSyntheticEnvelopeStore as storeFactory} from "./reflect-envelope-store.mjs";
+import {start,transition} from "./reflect-review-prototype.mjs";
+import {buildSyntheticHistory as buildHistory} from "./reflect-history-preview.mjs";
+import {buildWeeklyPreview} from "./reflect-weekly-preview.mjs";
+import {makeSyntheticKey,seal,open} from "./reflect-vault-envelope.mjs";
+async function runCases({make,storeFactory,start,transition,buildHistory,buildWeeklyPreview,codec}){
+ const assert=x=>{if(!x)throw Error("assertion failed")};
+ const rejects=async f=>{let ok=false;try{await f()}catch{ok=true}assert(ok)};
+ let count=0;const test=async f=>{await f();count++};
+ const setup=async()=>{
+  const a={authenticated:true,unlocked:true,entitled:true,sessionId:"session-a",vaultId:"vault-a"};
+  const store=storeFactory({readAuthority:()=>a});
+  const c=await codec();
+  const makeClient=()=>make({readAuthority:()=>a,store,start,transition,buildHistory,buildWeeklyPreview,sealPayload:c.seal,openPayload:c.open});
+  const client=makeClient();
+  const draft=(id="entry-a",version=0,date="2026-12-10")=>client.begin({entryId:id,expectedRecordVersion:version,localDate:date});
+  const approve=(d,text="Synthetic entry")=>{const x=d.action({type:"edit",text});d.action({type:"review",revision:x.draftRevision,method:"read",completed:true});d.action({type:"approve",revision:x.draftRevision,confirmed:true});return x.draftRevision};
+  const save=async(id="entry-a",version=0,date="2026-12-10",text="Synthetic entry")=>{const d=draft(id,version,date);return d.save(approve(d,text));};
+  return {a,store,c,client,makeClient,draft,approve,save};
+ };
+ await test(async()=>{const x=await setup();const r=await x.save();assert(r.recordVersion===1);const e=await x.client.read("entry-a");assert(e.text==="Synthetic entry"&&e.localDate==="2026-12-10");assert(!JSON.stringify(x.store.get("entry-a")).includes("2026-12-10")&&!JSON.stringify(x.store.get("entry-a")).includes("Synthetic entry"))});
+ await test(async()=>{const x=await setup();const d=x.draft();d.action({type:"edit",text:"first"});const r=x.approve(d,"second");assert(r===2);assert((await d.save(r)).recordVersion===1);assert((await x.client.read("entry-a")).text==="second")});
+ await test(async()=>{const x=await setup();await x.save();await x.save("entry-a",1,"2026-12-11","Updated");const e=await x.client.read("entry-a");assert(e.revision===2&&e.text==="Updated"&&e.localDate==="2026-12-11")});
+ await test(async()=>{const x=await setup();const d=x.draft();d.action({type:"edit",text:"No approval"});await rejects(()=>d.save(1));assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);d.action({type:"edit",text:"Changed"});await rejects(()=>d.save(r));await rejects(()=>d.save(r+1));assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);await d.save(r);await rejects(()=>d.save(r))});
+ await test(async()=>{const x=await setup();const a=x.draft(),b=x.draft(),ra=x.approve(a,"A"),rb=x.approve(b,"B");await a.save(ra);await rejects(()=>b.save(rb));assert((await x.client.read("entry-a")).text==="A")});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);const p=d.save(r);d.discard();await rejects(()=>p);assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);const p=d.save(r);x.client.lock();await rejects(()=>p);assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);const p=d.save(r);x.a.sessionId="session-b";await rejects(()=>p);assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d);const p=d.save(r);x.a.entitled=false;await rejects(()=>p);assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();await x.save();x.a.entitled=false;assert((await x.client.read("entry-a")).text==="Synthetic entry");await rejects(()=>x.draft("new"))});
+ await test(async()=>{const x=await setup();await x.save();x.a.vaultId="vault-b";await rejects(()=>x.client.read("entry-a"));x.a.vaultId="vault-a";await rejects(()=>x.client.read("entry-a"))});
+ await test(async()=>{const x=await setup();await x.save();const p=x.client.read("entry-a");x.client.lock();await rejects(()=>p)});
+ await test(async()=>{const x=await setup();await x.save();await rejects(()=>x.draft("b",0,"2026-02-30"));await rejects(()=>x.draft("b",-1))});
+ await test(async()=>{const x=await setup();const d=x.draft(),r=x.approve(d,"x".repeat(20000));await rejects(()=>d.save(r));assert(x.store.list().items.length===0)});
+ await test(async()=>{const x=await setup();await x.save("a",0,"2026-12-09");await x.save("b",0,"2026-12-10");const h=await x.client.history({ids:["a","b"],from:"2026-12-01",to:"2026-12-31"});assert(h.timeline.map(y=>y.id).join(",")==="b,a"&&!JSON.stringify(h).includes("Synthetic entry"));const w=await x.client.weekly({weekStart:"2026-12-07",selectedIds:["a","b"]});assert(w.entryCount===2&&w.activeDays===2&&!JSON.stringify(w).includes("Synthetic entry"))});
+ await test(async()=>{const x=await setup();await x.save("a");await x.save("b");const w=await x.client.weekly({weekStart:"2026-12-07",selectedIds:["a"]});assert(w.entryCount===1);await rejects(()=>x.client.weekly({weekStart:"2026-12-07",selectedIds:["a","a"]}))});
+ await test(async()=>{const x=await setup();await x.save("a");x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});await rejects(()=>x.client.history({ids:["a"],from:"2026-12-01",to:"2026-12-31"}))});
+ await test(async()=>{const x=await setup();await x.save("a");await rejects(()=>x.client.weekly({weekStart:"2026-12-14",selectedIds:["a"]}));assert((await x.client.weekly({weekStart:"2026-12-07",selectedIds:[]})).entryCount===0)});
+ await test(async()=>{const x=await setup();await x.save("a");const pending=x.client.read("a");x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});await rejects(()=>pending)});
+ return count;
+}
+test("21 synthetic integrated journal lifecycle cases with native Web Crypto",async()=>{
+ const codec=async()=>{const key=await makeSyntheticKey(crypto);return {seal:(s,p)=>seal(crypto,key,s,p),open:(s,e)=>open(crypto,key,s,e)}};
+ assert.equal(await runCases({make,storeFactory,start,transition,buildHistory,buildWeeklyPreview,codec}),21);
+});
