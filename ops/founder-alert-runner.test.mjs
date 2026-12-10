@@ -5,10 +5,11 @@ import {sourceQueries} from '../functions/_lib/founder-subscriber-alerts.mjs';
 
 const now=Date.parse('2026-12-10T09:00:00Z'),start=now-7200000;
 const sources=['initial','conversion','trial'];
-function fixture({unavailable='',casFail='',missing=false,queueFail=false,backlog=false}={}){
+function fixture({unavailable='',casFail='',missing=false,queueFail=false,backlog=false,queueRows=[]}={}){
  const cp=sources.map(source=>({source,cutover_ms:backlog?now-3*86400000:start,next_ms:backlog?now-3*86400000:start,updated_ms:backlog?now-3*86400000:start}));
  const changes=[],outbox=[],reads=[];
  const db={prepare(sql){
+  if(sql.startsWith('SELECT state,COUNT(*)'))return {all:async()=>({success:true,results:queueRows})};
   if(sql.startsWith('SELECT source,cutover_ms'))return {all:async()=>({success:true,results:missing?cp.slice(0,2):cp})};
   const source=sources.find(s=>sourceQueries[s]===sql);
   if(source)return {bind:(...args)=>({all:async()=>{reads.push([source,...args]);if(source===unavailable)throw Error('offline');return {success:true,results:[]};}})};
@@ -53,4 +54,17 @@ test('bounded backlog advancement preserves unprocessed interval',async()=>{
 test('missing transport config does not advance source checkpoints',async()=>{
  const f=fixture();delete f.env.FOUNDER_ALERT_TO;
  const r=await run(f.env);assert.equal(r.ok,false);assert.equal(f.changes.length,0);
+});
+
+test('persistent review queue makes cycle unhealthy even when no eligible send exists',async()=>{
+ const f=fixture({queueRows:[{state:'review',n:1}]}),r=await run(f.env);
+ assert.equal(r.ok,false);assert.equal(r.queue.review,1);assert.equal(r.reason,'review_required');
+});
+test('quota-limited pending rows surface backlog and never imply delivery',async()=>{
+ const f=fixture({queueRows:[{state:'pending',n:2}]}),r=await run(f.env);
+ assert.equal(r.ok,true);assert.equal(r.backlog,true);assert.equal(r.queue.pending,2);assert.equal(r.delivery,'no_eligible_event');
+});
+test('malformed queue status does not report successful cycle',async()=>{
+ const f=fixture({queueRows:[{state:'invalid',n:1}]}),r=await run(f.env);
+ assert.equal(r.ok,false);assert.equal(r.reason,'queue_status_unavailable');
 });
