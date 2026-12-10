@@ -1,11 +1,16 @@
 name: Founder subscriber alert QA
 on:
   push:
-    branches: [feature/founder-subscriber-alerts]
+    branches: [feature/founder-subscriber-alerts, feature/founder-alert-runner]
   pull_request:
     branches: [main]
     paths:
       - 'functions/_lib/founder-subscriber-alert*.mjs'
+      - 'functions/_lib/founder-alert*.mjs'
+      - 'ops/founder-alert*.mjs'
+      - 'ops/founder-alert*.sql'
+      - 'functions/api/internal/founder-alert-scheduler.js'
+      - '.github/workflows/founder-alert-scheduler.yml'
       - 'ops/founder-subscriber-alert*.mjs'
       - 'ops/founder-subscriber-alert*.sql'
       - '.github/workflows/founder-subscriber-alert-qa.yml'
@@ -20,4 +25,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs
+      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs ops/founder-alert-runner.test.mjs ops/founder-alert-scheduler.test.mjs ops/founder-alert-sqlite.test.mjs
