@@ -9,11 +9,11 @@ const validEmail=s=>typeof s==='string'&&s.length<=254&&/^[^\s@<>]+@[^\s@<>]+\.[
 const safeSender=s=>typeof s==='string'&&s.length>=3&&s.length<=254&&!/[\r\n]/.test(s);
 function config(env){
  const limit=Number(env?.FOUNDER_ALERTS_DAILY_LIMIT);
- if(env?.FOUNDER_ALERTS_ENABLED!=='true'||env.FOUNDER_ALERTS_FREE_QUOTA_VERIFIED!=='true'||
+ if(env?.FOUNDER_ALERTS_ENABLED!=='true'||env.FOUNDER_ALERTS_FREE_QUOTA_VERIFIED!=='true'||env.FOUNDER_ALERT_EMAIL_IDENTITY_VERIFIED!=='true'||env.FOUNDER_ALERT_BRAND!=='KIN'||
  !env.DB||typeof env.DB.prepare!=='function'||!validEmail(env.FOUNDER_ALERT_TO)||
- !safeSender(env.REGISTRATION_FROM_EMAIL)||typeof env.RESEND_API_KEY!=='string'||
+ !safeSender(env.FOUNDER_ALERT_FROM)||typeof env.RESEND_API_KEY!=='string'||
  !env.RESEND_API_KEY.startsWith('re_')||!Number.isInteger(limit)||limit<1||limit>50)return null;
- return {db:env.DB,recipient:env.FOUNDER_ALERT_TO,sender:env.REGISTRATION_FROM_EMAIL,key:env.RESEND_API_KEY,limit};
+ return {db:env.DB,recipient:env.FOUNDER_ALERT_TO,sender:env.FOUNDER_ALERT_FROM,key:env.RESEND_API_KEY,limit};
 }
 async function eventHash(key){
  if(typeof key!=='string'||!/^(paid|trial):kin_[A-Za-z0-9_-]{1,128}$/.test(key))throw Error('invalid_event_key');
