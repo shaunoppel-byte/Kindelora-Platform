@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
+import {reconcileFounderAlertHistory} from '../functions/_lib/founder-alert-history-replay.mjs';
 import {collectFounderAlerts} from '../functions/_lib/founder-subscriber-alerts.mjs';
 const DAY=86400000,start=Date.parse('2026-12-01T10:00:00Z'),now=start+8*DAY;
 const iso=n=>new Date(n).toISOString();
@@ -74,4 +75,44 @@ test('missing production candidate schema is unavailable rather than verified ze
  const r=await f.read();assert.equal(r.complete,false);
  assert.equal(r.sources.find(x=>x.source==='conversion').available,false);
  assert.equal(r.sources.find(x=>x.source==='initial').available,true);
+});
+
+function replayFixture(t){
+ const f=setup(t);
+ for(const file of ['founder-subscriber-alerts-schema.sql','founder-alert-checkpoint-schema.sql','founder-alert-replay-schema.sql'])f.sql.exec(readFileSync(new URL(file,import.meta.url),'utf8'));
+ for(const source of ['initial','conversion','trial']){
+  f.run('INSERT INTO founder_alert_scan_checkpoint VALUES(?,?,?,?)',source,start,now-1000,now);
+  f.run('INSERT INTO founder_alert_replay_checkpoint VALUES(?,?,?,?,?,?)',source,start,start,now-1000,0,now);
+ }
+ const db={prepare(q){const stmt=f.sql.prepare(q);return {all:async()=>({success:true,results:stmt.all()}),bind:(...args)=>({all:async()=>({success:true,results:stmt.all(...args)}),run:async()=>({success:true,meta:{changes:Number(stmt.run(...args).changes)}})})}}};
+ const env={DB:db,FOUNDER_ALERT_HISTORY_REPLAY_ENABLED:'true',FOUNDER_ALERT_RUNNER_ENABLED:'true',FOUNDER_ALERTS_ENABLED:'true',FOUNDER_ALERT_BRAND:'KIN',FOUNDER_ALERT_EMAIL_IDENTITY_VERIFIED:'true',FOUNDER_ALERTS_FREE_QUOTA_VERIFIED:'true',FOUNDER_ALERT_OWNER_MEMBER_ID:'owner_fixture',FOUNDER_ALERT_EXCLUDED_MEMBER_IDS_JSON:'["excluded_fixture"]',FOUNDER_ALERT_TO:'owner@example.test',FOUNDER_ALERT_FROM:'alerts@example.test',RESEND_API_KEY:'re_fixture',FOUNDER_ALERTS_DAILY_LIMIT:'10'};
+ return {...f,env,cycle:()=>reconcileFounderAlertHistory({env,clock:()=>now}),count:()=>f.sql.prepare('SELECT COUNT(*) AS n FROM founder_subscriber_alert_outbox').get().n};
+}
+test('historical sweep recovers late record after previous complete generation, dedupes on repetition and never sends',async t=>{
+ const f=replayFixture(t);
+ for(let i=0;i<8;i++)assert.equal((await f.cycle()).ok,true);
+ assert.equal(f.count(),0);
+ f.member('late_member');f.paid('late_member','kin_late_member',{at:start+1000});
+ assert.equal((await f.cycle()).sources[0].state,'generation_started');
+ assert.equal((await f.cycle()).ok,true);assert.equal(f.count(),1);
+ for(let i=0;i<10;i++)assert.equal((await f.cycle()).ok,true);
+ assert.equal(f.count(),1);
+ assert.equal(f.sql.prepare('SELECT state FROM founder_subscriber_alert_outbox').get().state,'pending');
+});
+test('replay never reaches pre-cutover event and missing source retains cursor',async t=>{
+ const f=replayFixture(t);f.member('before_member');f.paid('before_member','kin_before_member',{at:start-1000});
+ f.sql.exec('DROP TABLE plus_trial_verified_conversions');
+ const r=await f.cycle();assert.equal(r.ok,false);assert.equal(f.count(),0);
+ assert.equal(f.sql.prepare("SELECT next_ms FROM founder_alert_replay_checkpoint WHERE source='conversion'").get().next_ms,start);
+ assert.equal(f.sql.prepare("SELECT next_ms FROM founder_alert_replay_checkpoint WHERE source='initial'").get().next_ms,start+DAY);
+});
+test('replay schema rejects arbitrary resets and mismatched cutover fails closed',async t=>{
+ const f=replayFixture(t);assert.throws(()=>f.sql.exec("UPDATE founder_alert_replay_checkpoint SET generation=generation+1"));
+ f.sql.exec("DELETE FROM founder_alert_replay_checkpoint WHERE source='trial'");
+ assert.equal((await f.cycle()).state,'checkpoint_unavailable');
+ assert.equal(f.count(),0);
+});
+test('disabled historical sweep cannot access storage',async()=>{
+ const r=await reconcileFounderAlertHistory({env:{FOUNDER_ALERT_HISTORY_REPLAY_ENABLED:'false',DB:{prepare(){throw Error('must not access');}}}});
+ assert.equal(r.state,'disabled');
 });
