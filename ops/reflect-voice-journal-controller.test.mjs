@@ -11,7 +11,7 @@ async function runCases(make,start,transition){
   const draft={action:event=>{if(discarded)throw Error("closed");state=transition(state,event);return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text})},save:async revision=>{if(discarded)throw Error("closed");state=transition(state,{type:"handoff",revision});saved++;return {recordVersion:1}},discard:()=>{discarded=true;state=null}};
   const makeVoice=()=>{let resolve,reject;const result=new Promise((a,b)=>{resolve=a;reject=b});result.catch(()=>{});const op={resolve,reject,locked:false,stopped:false,options:null};operations.push(op);const handle={result,stop:()=>{op.stopped=true;return result}};return {start:async o=>{op.options=o;return handle},playback:o=>{op.options=o;return handle},lock:()=>{op.locked=true;reject(Error("cancelled"))}}};
   const c=make({draft,makeVoice});const op=()=>operations.at(-1);const opt={lang:"en-US",consent:true,stationary:true};
-  const capture=async(text="spoken")=>{const p=c.capture(opt);await Promise.resolve();op().resolve(text);await p;return c.snapshot()};
+  const capture=async(text="spoken")=>{const p=c.capture(opt);await Promise.resolve();op().resolve(text);const result=await p;assert(result.activity===null);return c.snapshot()};
   const listen=async()=>{const p=c.listen(opt);op().resolve({revision:c.snapshot().draftRevision,completed:true,method:"listen"});await p;return c.snapshot()};
   const read=()=>c.read({revision:c.snapshot().draftRevision,confirmed:true});
   const approve=()=>c.approve({revision:c.snapshot().draftRevision,confirmed:true});

@@ -19,8 +19,9 @@ export function createVoiceJournalController({draft,makeVoice}={}){
    const text=await handle.result;
    current(token);
    if(typeof text!=="string"||!text.trim()||text.length>20000)fail();
-   candidate=text;return snapshot();
+   candidate=text;
   }finally{finish(token)}
+  return snapshot();
  }
  function stopCapture(){ready();if(active?.kind!=="capture"||!active.handle)fail();return active.handle.stop().then(()=>undefined)}
  function acceptTranscript({mode,confirmed}={}){
