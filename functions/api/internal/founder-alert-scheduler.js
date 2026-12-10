@@ -22,7 +22,7 @@ export function createAlertSchedulerHandler({verify=verifyFounderAlertScheduler,
    const result=await run({env});
    if(result?.ok!==true)return reply(503,{ok:false,reason:'cycle_review_required'});
    // Deliberately omit customer, provider, delivery payload and event IDs.
-   return reply(200,{ok:true,cycleCompleted:true,backlog:result.scans.some(s=>s.state==='backlog')});
+   return reply(200,{ok:true,cycleCompleted:true,backlog:result.backlog===true||result.scans.some(s=>s.state==='backlog')});
   }catch{return reply(503,{ok:false,reason:'scheduler_unavailable'});}
  };
 }
