@@ -121,5 +121,10 @@ export function createSyntheticJournalClient({readAuthority,store,sealPayload,op
   const selection=Object.freeze(selectedIds.slice());const entries=await collect(selection,true);authority();
   return signatureExperiences.discover({unlocked:true,entries,selectedIds:selection,anchor,kind,dueOnly,confirmed,limit});
  }
- return Object.freeze({begin,read,history,weekly,reportSource,memories,period,signatures,lock});
+ async function keepsakeSource({selectedIds}={}){
+  const a=authority();if(!Array.isArray(selectedIds))fail();
+  const selection=Object.freeze(selectedIds.slice());const entries=await collect(selection,true);authority();
+  return Object.freeze({unlocked:true,sessionId:a.sessionId,entries:Object.freeze(entries.map(e=>Object.freeze({id:e.id,revision:e.revision,approvedRevision:e.approvedRevision,phase:e.phase,localDate:e.localDate,text:e.text})))});
+ }
+ return Object.freeze({begin,read,history,weekly,reportSource,memories,period,signatures,keepsakeSource,lock});
 }

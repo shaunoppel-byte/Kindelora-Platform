@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createKeepsakeController as make} from "./reflect-keepsake-controller.mjs";
+import {renderApprovedKeepsake as render,serializeApprovedKeepsake as serialize} from "./reflect-keepsake-print.mjs";
+import {createSyntheticJournalClient as makeJournal} from "./reflect-journal-client.mjs";
+import {start,transition} from "./reflect-review-prototype.mjs";
+import {createSyntheticEnvelopeStore as storeFactory} from "./reflect-envelope-store.mjs";
+import {buildSyntheticHistory as buildHistory} from "./reflect-history-preview.mjs";
+import {buildWeeklyPreview} from "./reflect-weekly-preview.mjs";
+async function runCases({make,render,serialize,makeJournal,storeFactory,start,transition,buildHistory,buildWeeklyPreview}){
+ const assert=x=>{if(!x)throw Error("keepsake fixture failed")};const rejects=async f=>{let ok=false;try{await f()}catch{ok=true}assert(ok)};let n=0;const test=async f=>{await f();n++};
+ const setup=async()=>{
+  const auth={authenticated:true,unlocked:true,entitled:true,sessionId:"s",vaultId:"v"},store=storeFactory({readAuthority:()=>auth});
+  const payloads=new Map();let seq=0;
+  const sealPayload=async(s,p)=>{const ciphertext=(++seq).toString(16).padStart(40,"0");payloads.set(ciphertext,{s:JSON.stringify(s),p});return Object.freeze({version:1,algorithm:"AES-256-GCM",...s,iv:"01".repeat(12),ciphertext})};
+  const openPayload=async(s,e)=>{const v=payloads.get(e.ciphertext);if(!v||v.s!==JSON.stringify(s))throw Error("fixture mismatch");return v.p};
+  const j=makeJournal({readAuthority:()=>auth,store,sealPayload,openPayload,start,transition,buildHistory,buildWeeklyPreview});
+  const write=async(id,date,text,version=0)=>{const d=j.begin({entryId:id,localDate:date,expectedRecordVersion:version});const r=d.action({type:"edit",text}).draftRevision;d.action({type:"review",revision:r,method:"read",completed:true});d.action({type:"approve",revision:r,confirmed:true});await d.save(r)};
+  await write("a","2026-01-02","Synthetic memories 🌿\nSecond line");await write("b","2026-12-10","<script>alert(1)</script> & <img src=x onerror=alert(1)>");await write("c","2025-12-10","Excluded private words");
+  const create=(extra={})=>make({readSource:j.keepsakeSource,title:"My selected memories",chapters:[{title:"Beginnings",selectedIds:["a"]},{title:"Little victories",selectedIds:["b"]}],...extra});
+  const c=create();
+  const approve=async(c,revision=1)=>{await c.review({revision,confirmed:true});return c.approve({revision,confirmed:true})};
+  const prepare=(c,extra={})=>c.prepare({revision:1,confirmed:true,privacyAcknowledged:true,purpose:"local-print",...extra});
+  return {auth,store,j,write,create,c,approve,prepare};
+ };
+ await test(async()=>{const x=await setup();const d=await x.c.begin();assert(d.chapters.length===2&&d.chapters[0].entries[0].text.includes("🌿")&&!JSON.stringify(d).includes("Excluded private words")&&Object.isFrozen(d.chapters[0].entries))});
+ await test(async()=>{const x=await setup();const c=x.create({mode:"year-in-reflection",year:2026});assert((await c.begin()).year===2026)});
+ await test(async()=>{const x=await setup();await rejects(()=>x.create({mode:"year-in-reflection",year:2025}).begin())});
+ await test(async()=>{const x=await setup();await rejects(()=>x.create({chapters:[{title:"A",selectedIds:["a","a"]}]}));await rejects(()=>x.create({chapters:[{title:"A",selectedIds:[]}]}));await rejects(()=>x.create({chapters:[{title:"A",selectedIds:["missing"]}]}).begin())});
+ await test(async()=>{const x=await setup();const ch=[{title:"Original",selectedIds:["a"]}];const c=x.create({chapters:ch});ch[0].title="Changed";ch[0].selectedIds.push("c");const d=await c.begin();assert(d.chapters[0].title==="Original"&&d.chapters[0].entries.length===1)});
+ await test(async()=>{const x=await setup();await x.c.begin();await rejects(()=>x.prepare(x.c));await rejects(()=>x.c.approve({revision:1,confirmed:true}));await rejects(()=>x.c.review({revision:1,confirmed:false}))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);await rejects(()=>x.prepare(x.c,{privacyAcknowledged:false}));await rejects(()=>x.prepare(x.c,{purpose:"email"}));const p=await x.prepare(x.c);assert(p.document.phase==="approved");await rejects(()=>x.prepare(x.c))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);const d=await x.c.edit({revision:1,title:"New title",note:"My introduction",chapterTitles:["First","Second"]});assert(d.phase==="draft"&&d.revision===2);await rejects(()=>x.prepare(x.c));await rejects(()=>x.prepare(x.c,{revision:2}));await x.approve(x.c,2);const p=await x.prepare(x.c,{revision:2});assert(p.document.note==="My introduction"&&p.document.chapters[0].title==="First")});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);await x.write("a","2026-01-02","Changed",1);await rejects(()=>x.prepare(x.c));await rejects(()=>x.c.begin())});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});await rejects(()=>x.prepare(x.c))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);await x.write("c","2025-12-10","Changed excluded",1);assert((await x.prepare(x.c)).document.chapters.length===2)});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);x.auth.unlocked=false;await rejects(()=>x.prepare(x.c));x.auth.unlocked=true;await rejects(()=>x.prepare(x.c))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);x.auth.sessionId="new";await rejects(()=>x.prepare(x.c))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);x.auth.entitled=false;assert((await x.prepare(x.c)).purpose==="local-print")});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);const pending=x.prepare(x.c);x.c.lock();await rejects(()=>pending)});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);const html=render(await x.prepare(x.c));assert(html.includes("🌿")&&html.includes("Second line")&&html.includes("&lt;script&gt;")&&!html.includes("<script>")&&!html.includes("<img src=x")&&html.includes("default-src 'none'")&&html.includes("@media print")&&!html.includes("Excluded private words"))});
+ await test(async()=>{const x=await setup();const c=x.create({title:"<Title>",chapters:[{title:"<Chapter>",selectedIds:["a"]}]});await c.begin();await x.approve(c);const html=render(await x.prepare(c));assert(html.includes("&lt;Title&gt;")&&html.includes("&lt;Chapter&gt;")&&!html.includes("<Title>"))});
+ await test(async()=>{const x=await setup();await x.c.begin();await x.approve(x.c);const p=await x.prepare(x.c,{purpose:"portable-json"});const d=JSON.parse(serialize(p));assert(d.version===1&&d.chapters[0].entries[0].text.includes("🌿")&&!JSON.stringify(d).includes("Excluded private words")&&!JSON.stringify(d).includes("selectedIds"));await rejects(()=>render(p))});
+ await test(async()=>{const x=await setup();const d=await x.c.begin();await rejects(()=>render({purpose:"local-print",document:d}));await rejects(()=>serialize({purpose:"portable-json",document:d}))});
+ await test(async()=>{const x=await setup();const c=x.create({mode:"year-in-reflection",year:2026});await c.begin();await x.approve(c);assert(render(await x.prepare(c)).includes("MY YEAR IN REFLECTION · 2026"))});
+ return n;
+}
+test("20 private keepsake lifecycle and render cases",async()=>assert.equal(await runCases({make,render,serialize,makeJournal,storeFactory,start,transition,buildHistory,buildWeeklyPreview}),20));
