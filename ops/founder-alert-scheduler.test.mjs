@@ -16,6 +16,8 @@ const opts={clock:()=>now,fetchImpl:async(url,opt)=>{fetches++;assert.equal(url,
 test('signed dedicated schedule and dispatch accepted, payment workflow and push/PR rejected',async()=>{
  assert.equal(await verifyFounderAlertScheduler(token(),opts),true);
  assert.equal(await verifyFounderAlertScheduler(token({event_name:'workflow_dispatch'}),opts),true);
+ assert.equal(await verifyFounderAlertScheduler(token({event_name:'workflow_dispatch'}),{...opts,requiredEvent:'workflow_dispatch'}),true);
+ assert.equal(await verifyFounderAlertScheduler(token(),{...opts,requiredEvent:'workflow_dispatch'}),false);
  assert.equal(await verifyFounderAlertScheduler(token({sub:'repo:shaunoppel-byte@341908540/Kindelora-Platform@1445369496:ref:refs/heads/main'}),opts),true);
  for(const change of [{aud:'kin-trial-reconciliation-v1'},{workflow_ref:repo+'/.github/workflows/plus-trial-periodic-reconciliation.yml@refs/heads/main'},{event_name:'push'},{event_name:'pull_request'},{event_name:'pull_request_target'},{ref:'refs/heads/preview'},{repository_id:'1'},{repository_owner_id:'1'},{exp:sec},{iat:sec-601},{runner_environment:'self-hosted'}]){
   const before=fetches;assert.equal(await verifyFounderAlertScheduler(token(change),opts),false);assert.equal(fetches,before);

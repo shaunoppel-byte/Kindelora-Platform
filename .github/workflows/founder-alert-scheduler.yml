@@ -1,6 +1,11 @@
 name: Founder alert scheduler
 on:
   workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Optional: APPROVED_GP24_LABELLED_EMAIL_TEST_FREE_CAPACITY_VERIFIED; blank for probe'
+        required: false
+        type: string
   schedule:
     - cron: '7,22,37,52 * * * *'
 permissions:
@@ -15,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
+      FOUNDER_ALERT_TEST_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_GP24_LABELLED_EMAIL_TEST_FREE_CAPACITY_VERIFIED' }}
       FOUNDER_ALERT_RUN_APPROVED: ${{ vars.KIN_FOUNDER_ALERT_FREE_CAPACITY_APPROVED == 'true' && vars.KIN_FOUNDER_ALERT_RELEASE_APPROVED == 'true' }}
     steps:
       - uses: actions/checkout@v4

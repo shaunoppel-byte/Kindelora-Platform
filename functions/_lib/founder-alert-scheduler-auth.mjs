@@ -8,7 +8,7 @@ const decode=s=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes(s)
 const subjects=['repo:'+repo+':ref:refs/heads/main','repo:shaunoppel-byte@341908540/Kindelora-Platform@1445369496:ref:refs/heads/main'];
 // GitHub introduced immutable default subjects on July 15, 2026.
 // Both exact formats are safe because separate signed repository and owner IDs are mandatory.
-export async function inspectFounderAlertScheduler(header,{clock=()=>Date.now(),fetchImpl=fetch}={}){
+export async function inspectFounderAlertScheduler(header,{clock=()=>Date.now(),fetchImpl=fetch,requiredEvent}={}){
  try{
   if(typeof header!=='string'||header.length>12000||!/^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(header))return 'token_format';
   const [h,p,s]=header.slice(7).split('.'),head=decode(h),c=decode(p),now=Math.floor(clock()/1000);
@@ -18,7 +18,7 @@ export async function inspectFounderAlertScheduler(header,{clock=()=>Date.now(),
   if(c.repository!==repo||c.repository_id!=='1445369496'||c.repository_owner_id!=='341908540')return 'repository_identity';
   if(c.workflow_ref!==workflow)return 'workflow_ref';
   if(c.ref!=='refs/heads/main'||c.ref_type!=='branch')return 'branch';
-  if(!['schedule','workflow_dispatch'].includes(c.event_name))return 'event';
+  if(!['schedule','workflow_dispatch'].includes(c.event_name)||(requiredEvent!==undefined&&c.event_name!==requiredEvent))return 'event';
   if(!subjects.includes(c.sub))return 'subject';
   if(c.runner_environment!=='github-hosted'||c.repository_visibility!=='public')return 'runner_or_visibility';
   if(![c.exp,c.iat,c.nbf,now].every(Number.isSafeInteger)||c.exp<=now||c.nbf>now+10||c.iat>now+10||now-c.iat>300||c.exp-c.iat>600||c.exp<=c.iat)return 'token_time';
