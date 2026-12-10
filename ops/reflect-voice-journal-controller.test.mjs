@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createVoiceJournalController} from './reflect-voice-journal-controller.mjs';
+import {start,transition} from './reflect-review-prototype.mjs';
+async function runCases(make,start,transition){
+ const assert=x=>{if(!x)throw Error("assertion failed")};
+ const rejects=async f=>{let ok=false;try{await f()}catch{ok=true}assert(ok)};
+ let n=0;const test=async f=>{await f();n++};
+ const setup=()=>{
+  let state=start(),saved=0,discarded=false,operations=[];
+  const draft={action:event=>{if(discarded)throw Error("closed");state=transition(state,event);return Object.freeze({phase:state.phase,draftRevision:state.revision,text:state.text})},save:async revision=>{if(discarded)throw Error("closed");state=transition(state,{type:"handoff",revision});saved++;return {recordVersion:1}},discard:()=>{discarded=true;state=null}};
+  const makeVoice=()=>{let resolve,reject;const result=new Promise((a,b)=>{resolve=a;reject=b});result.catch(()=>{});const op={resolve,reject,locked:false,stopped:false,options:null};operations.push(op);const handle={result,stop:()=>{op.stopped=true;return result}};return {start:async o=>{op.options=o;return handle},playback:o=>{op.options=o;return handle},lock:()=>{op.locked=true;reject(Error("cancelled"))}}};
+  const c=make({draft,makeVoice});const op=()=>operations.at(-1);const opt={lang:"en-US",consent:true,stationary:true};
+  const capture=async(text="spoken")=>{const p=c.capture(opt);await Promise.resolve();op().resolve(text);await p;return c.snapshot()};
+  const listen=async()=>{const p=c.listen(opt);op().resolve({revision:c.snapshot().draftRevision,completed:true,method:"listen"});await p;return c.snapshot()};
+  const read=()=>c.read({revision:c.snapshot().draftRevision,confirmed:true});
+  const approve=()=>c.approve({revision:c.snapshot().draftRevision,confirmed:true});
+  const save=()=>c.save({revision:c.snapshot().draftRevision,confirmed:true});
+  return {c,op,opt,capture,listen,read,approve,save,saved:()=>saved,discarded:()=>discarded};
+ };
+ await test(async()=>{const x=setup();x.c.edit("written");await x.capture();assert(x.c.snapshot().text==="written"&&x.c.snapshot().candidate==="spoken"&&x.c.snapshot().activity===null&&x.saved()===0)});
+ await test(async()=>{const x=setup();await x.capture();await rejects(()=>x.c.acceptTranscript({mode:"replace",confirmed:false}));assert(x.c.snapshot().candidate==="spoken")});
+ await test(async()=>{const x=setup();x.c.edit("written");await x.capture();x.c.acceptTranscript({mode:"append",confirmed:true});assert(x.c.snapshot().text==="written\nspoken"&&x.c.snapshot().draftRevision===2)});
+ await test(async()=>{const x=setup();x.c.edit("written");await x.capture();x.c.acceptTranscript({mode:"replace",confirmed:true});assert(x.c.snapshot().text==="spoken"&&x.c.snapshot().phase==="draft")});
+ await test(async()=>{const x=setup();x.c.edit("written");await x.capture();x.c.discardTranscript();assert(x.c.snapshot().text==="written"&&x.c.snapshot().candidate===null)});
+ await test(async()=>{const x=setup();x.c.edit("written");await x.capture();await rejects(x.read);await rejects(x.approve);await rejects(x.save);assert(x.saved()===0)});
+ await test(async()=>{const x=setup();x.c.edit("exact 🌿");const p=x.c.listen(x.opt);assert(x.op().options.text==="exact 🌿"&&x.op().options.revision===1);x.op().resolve({revision:1,completed:true,method:"listen"});await p;assert(x.c.snapshot().phase==="reviewed"&&x.saved()===0);await rejects(x.save);x.approve();await x.save();assert(x.saved()===1&&x.c.snapshot().text==="")});
+ await test(async()=>{const x=setup();x.c.edit("first");await x.listen();x.c.edit("second");await rejects(x.approve);await rejects(x.save)});
+ await test(async()=>{const x=setup();x.c.edit("first");const p=x.c.listen(x.opt);x.c.edit("second");await rejects(()=>p);assert(x.c.snapshot().text==="second"&&x.c.snapshot().phase==="draft")});
+ await test(async()=>{const x=setup();x.c.edit("first");const p=x.c.listen(x.opt);x.op().resolve({revision:2,completed:true,method:"listen"});await rejects(()=>p);assert(x.c.snapshot().phase==="draft")});
+ await test(async()=>{const x=setup();x.c.edit("first");const p=x.c.listen(x.opt);x.op().resolve({revision:1,completed:false,method:"listen"});await rejects(()=>p);assert(x.c.snapshot().phase==="draft")});
+ await test(async()=>{const x=setup();x.c.edit("first");const p=x.c.listen(x.opt);x.c.cancelVoice();await rejects(()=>p);assert(x.op().locked&&x.c.snapshot().text==="first")});
+ await test(async()=>{const x=setup();const p=x.c.capture(x.opt);x.c.cancelVoice();await rejects(()=>p);assert(x.op().locked&&x.c.snapshot().candidate===null)});
+ await test(async()=>{const x=setup();const p=x.c.capture(x.opt);await Promise.resolve();const stop=x.c.stopCapture();assert(x.op().stopped);x.op().resolve("finished");await stop;await p;assert(x.c.snapshot().candidate==="finished")});
+ await test(async()=>{const x=setup();const p=x.c.capture(x.opt);await Promise.resolve();await rejects(()=>x.c.capture(x.opt));x.c.lock();await rejects(()=>p);assert(x.discarded()&&x.c.snapshot().text==="")});
+ await test(async()=>{const x=setup();x.c.edit("text");x.read();x.approve();await x.save();await rejects(x.save);assert(x.saved()===1)});
+ await test(async()=>{const x=setup();x.c.edit("text");await rejects(()=>x.c.read({revision:0,confirmed:true}));await rejects(()=>x.c.read({revision:1,confirmed:false}));await rejects(x.approve)});
+ await test(async()=>{const x=setup();x.c.edit("text");x.read();await rejects(()=>x.c.approve({revision:1,confirmed:false}));assert(x.c.snapshot().phase==="reviewed")});
+ await test(async()=>{const x=setup();x.c.edit("x".repeat(20000));await x.capture();await rejects(()=>x.c.acceptTranscript({mode:"append",confirmed:true}));assert(x.c.snapshot().candidate==="spoken"&&x.c.snapshot().text.length===20000)});
+ await test(async()=>{const x=setup();const p=x.c.capture(x.opt);await Promise.resolve();x.op().resolve(" ");await rejects(()=>p);assert(x.c.snapshot().candidate===null)});
+ await test(async()=>{const x=setup();x.c.edit("text");x.read();x.approve();x.c.lock();await rejects(x.save);assert(x.saved()===0&&x.discarded())});
+ return n;
+}
+test('21 voice journal workflow cases',async()=>assert.equal(await runCases(createVoiceJournalController,start,transition),21));
