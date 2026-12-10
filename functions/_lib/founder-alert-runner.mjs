@@ -55,6 +55,15 @@ export async function runFounderAlertCycle({env,clock=()=>Date.now(),fetchImpl=f
  // block delivery of already-queued, independently verified acquisition events.
  let delivery;
  try{delivery=(await dispatchFounderAlert({env,clock,fetchImpl})).state;}catch{delivery='delivery_unconfirmed';}
- const healthy=scans.every(r=>['caught_up','backlog'].includes(r.state))&&['accepted','no_eligible_event'].includes(delivery);
- return {ok:healthy,reason:healthy?'cycle_completed':'review_required',scans,delivery};
+ // A successful HTTP/transport cycle must not hide a dead-letter or a quota-
+ // limited queue. Return only counts; the scheduler exposes no customer data.
+ let queue;
+ try{
+  const result=await db.prepare("SELECT state,COUNT(*) AS n FROM founder_subscriber_alert_outbox GROUP BY state").all();
+  const states=['pending','sending','retry','accepted','review'];
+  if(result.success!==true||!Array.isArray(result.results)||new Set(result.results.map(r=>r.state)).size!==result.results.length||result.results.some(r=>!states.includes(r.state)||!Number.isSafeInteger(r.n)||r.n<0))throw Error('queue_integrity');
+  queue=Object.fromEntries(states.map(state=>[state,result.results.find(r=>r.state===state)?.n??0]));
+ }catch{return {ok:false,reason:'queue_status_unavailable',scans,delivery};}
+ const healthy=scans.every(r=>['caught_up','backlog'].includes(r.state))&&['accepted','no_eligible_event'].includes(delivery)&&queue.review===0;
+ return {ok:healthy,reason:healthy?'cycle_completed':'review_required',scans,delivery,queue,backlog:scans.some(s=>s.state==='backlog')||queue.pending+queue.sending+queue.retry>0};
 }
