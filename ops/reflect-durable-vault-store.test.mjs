@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {webcrypto as c} from "node:crypto";
+import {createDurableVaultStore} from "./reflect-durable-vault-store.mjs";
+import {provisionRecovery,recoverVaultKey} from "./reflect-key-recovery.mjs";
+import {seal,open} from "./reflect-vault-envelope.mjs";
+const schema=readFileSync(new URL("./reflect-storage-reference.sql",import.meta.url),"utf8");
+function fixture(t,maxRecords=1000){
+ const dir=mkdtempSync(join(tmpdir(),"reflect-fixture-")),path=join(dir,"vault.sqlite");
+ let db=new DatabaseSync(path);db.exec(schema);
+ const auth={authenticated:true,unlocked:true,entitled:true,vaultId:"v",sessionId:"s"};
+ let store=createDurableVaultStore({db,readAuthority:()=>auth,maxRecords});
+ t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true})});
+ const reopen=()=>{db.close();db=new DatabaseSync(path);store=createDurableVaultStore({db,readAuthority:()=>auth,maxRecords});return store};
+ const another=(a)=>createDurableVaultStore({db,readAuthority:()=>a,maxRecords});
+ const scope=(entryId="a",revision=1,vaultId=auth.vaultId)=>({vaultId,entryId,revision,keyVersion:1});
+ const write=async(p,id="a",expectedRevision=0,text="Fictional memory 🌿")=>store.put({entryId:id,expectedRevision,envelope:await seal(c,p.vaultKey,scope(id,expectedRevision+1),text)});
+ const provision=()=>provisionRecovery(c,{vaultId:auth.vaultId,keyVersion:1});
+ return {auth,scope,write,provision,reopen,another,get store(){return store},get db(){return db}};
+}
+test("native encrypted entry survives close, reopen and recovery",async t=>{const x=fixture(t),p=await x.provision();x.store.saveRecovery(p.record);await x.write(p);x.auth.unlocked=false;const s=x.reopen();assert.throws(()=>s.get("a"));const record=s.getRecovery();const k=await recoverVaultKey(c,x.scope(),record,p.recoveryCode);x.auth.unlocked=true;assert.equal(await open(c,k,x.scope(),s.get("a")),"Fictional memory 🌿");assert.equal(k.extractable,false)});
+test("stale revision and replay denied",async t=>{const x=fixture(t),p=await x.provision();await x.write(p);await assert.rejects(x.write(p));await x.write(p,"a",1,"new");await assert.rejects(x.write(p,"a",1));assert.equal(await open(c,p.vaultKey,x.scope("a",2),x.store.get("a")),"new")});
+test("tombstone survives reopen and prevents recreation",async t=>{const x=fixture(t),p=await x.provision();await x.write(p);assert.throws(()=>x.store.remove({entryId:"a",expectedRevision:0,confirmed:true}));x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});x.reopen();assert.throws(()=>x.store.get("a"));await assert.rejects(x.write(p));assert.equal(x.db.prepare("SELECT ciphertext FROM reflect_envelopes").get().ciphertext,null)});
+test("cross-vault data and recovery denial",async t=>{const x=fixture(t),p=await x.provision();x.store.saveRecovery(p.record);await x.write(p);const other=x.another({...x.auth,vaultId:"other"});assert.throws(()=>other.get("a"));assert.throws(()=>other.getRecovery());assert.throws(()=>other.saveRecovery(p.record));assert.throws(()=>other.put({entryId:"a",expectedRevision:0,envelope:x.store.get("a")}));assert.equal(other.list().items.length,0)});
+test("session changes invalidate existing adapter",async t=>{const x=fixture(t),p=await x.provision();await x.write(p);x.auth.sessionId="new";assert.throws(()=>x.store.get("a"));x.auth.sessionId="s";assert.throws(()=>x.store.get("a"))});
+test("cancelled subscription retains read and deletion but not new writes",async t=>{const x=fixture(t),p=await x.provision();await x.write(p);x.auth.entitled=false;assert.equal(x.store.get("a").revision,1);await assert.rejects(x.write(p,"b"));x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});assert.equal(x.store.list().items.length,0)});
+test("recovery record cannot be overwritten or include raw code",async t=>{const x=fixture(t),p=await x.provision();assert.throws(()=>x.store.saveRecovery({...p.record,recoveryCode:p.recoveryCode}));x.store.saveRecovery(p.record);assert.throws(()=>x.store.saveRecovery(p.record));assert.deepEqual(x.store.getRecovery(),p.record);assert.ok(!JSON.stringify(x.db.prepare("SELECT * FROM reflect_recovery_records").get()).includes(p.recoveryCode))});
+test("unauthenticated or explicitly closed adapter denied",async t=>{const x=fixture(t),p=await x.provision();x.store.saveRecovery(p.record);x.auth.authenticated=false;assert.throws(()=>x.store.getRecovery());x.auth.authenticated=true;assert.throws(()=>x.store.getRecovery());const s=x.reopen();s.lock();assert.throws(()=>s.getRecovery())});
+test("bounded pagination and quota includes tombstones",async t=>{const x=fixture(t,2),p=await x.provision();await x.write(p,"b");await x.write(p,"a");await assert.rejects(x.write(p,"c"));const first=x.store.list({limit:1});assert.equal(first.nextAfterId,"a");assert.equal(x.store.list({afterId:"a",limit:1}).items[0].entryId,"b");x.store.remove({entryId:"a",expectedRevision:1,confirmed:true});await assert.rejects(x.write(p,"c"))});
+test("wrong recovery code and tampered encrypted row fail actual crypto",async t=>{const x=fixture(t),p=await x.provision();x.store.saveRecovery(p.record);await x.write(p);await assert.rejects(recoverVaultKey(c,x.scope(),x.store.getRecovery(),"00".repeat(32)));const e=x.store.get("a");x.db.prepare("UPDATE reflect_envelopes SET ciphertext=? WHERE vault_id=? AND entry_id=?").run((e.ciphertext[0]==="0"?"1":"0")+e.ciphertext.slice(1),"v","a");await assert.rejects(open(c,p.vaultKey,x.scope(),x.store.get("a")))});
