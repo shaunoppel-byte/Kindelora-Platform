@@ -1,0 +1,23 @@
+name: Founder subscriber alert QA
+on:
+  push:
+    branches: [feature/founder-subscriber-alerts]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'functions/_lib/founder-subscriber-alert*.mjs'
+      - 'ops/founder-subscriber-alert*.mjs'
+      - 'ops/founder-subscriber-alert*.sql'
+      - '.github/workflows/founder-subscriber-alert-qa.yml'
+permissions:
+  contents: read
+jobs:
+  founder-subscriber-alert-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test ops/founder-subscriber-alerts.test.mjs ops/founder-subscriber-alert-delivery.test.mjs
