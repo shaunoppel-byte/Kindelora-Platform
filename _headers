@@ -37,3 +37,20 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.unsplash.com; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://www.payfast.co.za https://payment.payfast.io
   Cache-Control: no-store
   Referrer-Policy: no-referrer
+
+# REFLECT legacy device-local editor: no network transmission or cached document.
+
+/wellbeing/reflect
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Cache-Control: no-store, private
+  Referrer-Policy: no-referrer
+
+/wellbeing/reflect.html
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+  Cache-Control: no-store, private
+  Referrer-Policy: no-referrer
+
+/wellbeing/reflect-local.mjs
+  Cache-Control: no-store

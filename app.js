@@ -110,15 +110,7 @@ document.getElementById("test-app-notification").addEventListener("click",async(
 document.querySelectorAll("img[data-fallback]").forEach(image=>{image.addEventListener("error",()=>{if(image.src!==new URL(image.dataset.fallback,location.origin).href){image.src=image.dataset.fallback;}})});
 
 
-// Optional, device-local reflection: never transmitted or silently synced.
-(function(){
-const kind=document.getElementById("reflection-kind"),entry=document.getElementById("reflection-text"),status=document.getElementById("reflection-status");
-if(!kind||!entry||!status)return;
-const key="kindelora-private-reflection-v1";
-try{const saved=JSON.parse(localStorage.getItem(key)||"null");if(saved&&["intention","gratitude","action"].includes(saved.kind)&&typeof saved.text==="string"){kind.value=saved.kind;entry.value=saved.text.slice(0,500);status.textContent="Your previously saved reflection has been restored from this device."}}catch(e){}
-document.getElementById("reflection-save").addEventListener("click",()=>{const text=entry.value.trim();if(!text){status.textContent="Write a thought first, or leave this moment blank. There is no pressure.";return}try{localStorage.setItem(key,JSON.stringify({kind:kind.value,text:text.slice(0,500)}));const verify=JSON.parse(localStorage.getItem(key)||"null");status.textContent=verify&&verify.text===text.slice(0,500)?"Saved and verified on this device. Your words should remain here when you return in this browser.":"The browser could not verify your saved reflection. Please copy your words before leaving."}catch(e){status.textContent="This browser cannot save locally. Your words were not saved."}});
-document.getElementById("reflection-clear").addEventListener("click",()=>{try{localStorage.removeItem(key)}catch(e){}entry.value="";kind.value="intention";status.textContent="Your saved reflection has been cleared from this browser."});
-})();
+// The existing device-local reflection has moved to /wellbeing/reflect.html.
 
 
 (function(){
