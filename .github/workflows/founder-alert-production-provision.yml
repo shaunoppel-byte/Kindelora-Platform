@@ -1,0 +1,45 @@
+name: GP-24 production D1 schema only
+on:
+  pull_request:
+    paths:
+      - 'ops/founder_alert_production_provision.py'
+      - 'ops/test_founder_alert_production_provision.py'
+      - '.github/workflows/founder-alert-production-provision.yml'
+  push:
+    branches: [main, feature/gp24-d1-schema-provision]
+    paths:
+      - 'ops/founder_alert_production_provision.py'
+      - 'ops/test_founder_alert_production_provision.py'
+      - '.github/workflows/founder-alert-production-provision.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'APPROVED_GP24_SCHEMA_ONLY_BACKUP_AND_FREE_CAPACITY_VERIFIED (only after backup and capacity verified)'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: kin-gp24-production-d1-schema
+  cancel-in-progress: false
+jobs:
+  schema-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s ops -p 'test_founder_alert_production_*.py' -v
+  provision:
+    if: github.repository == 'shaunoppel-byte/Kindelora-Platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'APPROVED_GP24_SCHEMA_ONLY_BACKUP_AND_FREE_CAPACITY_VERIFIED'
+    needs: schema-contract
+    environment: wellbeing-provisioning
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_API_TOKEN }}
+      D1_TOKEN: ${{ secrets.WELLBEING_PROVISIONING_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ops/founder_alert_production_provision.py
