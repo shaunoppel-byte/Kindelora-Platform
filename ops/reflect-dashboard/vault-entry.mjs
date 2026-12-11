@@ -1,0 +1,10 @@
+import {createVaultOnboardingDemo,createFictionalVaultFactory} from "./vault-demo.mjs";
+import {createIntegratedVault} from "../reflect-integrated-vault.mjs";
+const demo=createVaultOnboardingDemo({makeVault:createFictionalVaultFactory(createIntegratedVault)}),$=id=>document.getElementById(id);
+let busy=false,closed=false;
+function render(){const s=demo.snapshot();for(const phase of ["welcome","confirm","unlocked","locked"])$(phase+"-panel").hidden=s.phase!==phase;$("vault-phase").textContent=({welcome:"Sample setup",confirm:"Sample confirmation",unlocked:"Fictional vault unlocked",locked:"Fictional vault locked",closed:"Sample closed"})[s.phase];$("sample-code").textContent=s.sampleCode||"";$("ack").checked=s.acknowledged;
+ $("prepare").disabled=busy||closed||s.phase!=="welcome";$("ack").disabled=busy||closed||s.phase!=="confirm";$("confirm").disabled=busy||closed||s.phase!=="confirm"||!s.acknowledged;$("cancel").disabled=busy||closed||s.phase!=="confirm";$("lock").disabled=busy||closed||s.phase!=="unlocked";$("recover").disabled=busy||closed||s.phase!=="locked";$("close").disabled=closed}
+async function run(fn){if(busy||closed)return;busy=true;render();try{await fn();if(!closed)$("status").textContent="Fictional sample updated."}catch{if(!closed)$("status").textContent="Sample unavailable. Close and reload to try again."}finally{busy=false;render()}}
+$("prepare").onclick=()=>run(()=>demo.prepare());$("ack").onchange=()=>{const confirmed=$("ack").checked;run(()=>demo.acknowledge({confirmed}))};$("confirm").onclick=()=>run(()=>demo.confirm());$("cancel").onclick=()=>run(()=>demo.cancel());$("lock").onclick=()=>run(()=>demo.lock());$("recover").onclick=()=>run(()=>demo.recover({confirmed:true}));
+function close(){if(closed)return;closed=true;demo.close();render();$("status").textContent="Sample cleared. Reload to start again."}
+$("close").onclick=close;window.addEventListener("pagehide",close);document.addEventListener("visibilitychange",()=>{if(document.hidden)close()});if(document.hidden)close();else{render();$("status").textContent="Explore the fictional setup when ready."}
