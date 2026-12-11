@@ -1,23 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('REFLECT signature visual preserves six optional prompts and two rituals, no data capture',()=>{
  const html=read('wellbeing/reflect.html');
- assert.equal((html.match(/<details>/g)||[]).length,8);
+ assert.equal((html.match(/<details(?:\s[^>]*)?>/g)||[]).length,8);
  assert.doesNotMatch(html,/<(?:form|input|textarea|script)\b/i);
  assert.match(html,/does not accept or save your words, record audio/);
  assert.match(html,/personalised keepsakes are not available/);
  assert.match(html,/href="#moments"/);
  assert.match(html,/href="\/wellbeing\/reflect-keepsake.html"/);
- assert.match(html,/rf-journal-still/);
+ assert.match(html,/reflect-signature-hero\.webp/);
+ assert.doesNotMatch(html,/rf-journal-still/);
+ for(const id of ['free-reflection','moments','rituals','legacy']){assert.ok(html.includes('href="#'+id+'"'));assert.ok(html.includes('id="'+id+'"'));}
  assert.doesNotMatch(html,/reflect-grow\.svg/);
 });
 test('discovery cards use identical signature artwork and local versioned styling',()=>{
  for(const p of ['index.html','wellbeing/member-hub.html','wellbeing-start.html']){
   const h=read(p);
-  assert.match(h,/reflect-phase1\.css\?v=2/);
-  assert.match(h,/class="rf-launch-art"><img src="\/assets\/Sunlit%20Forest%20Path%20Through%20Verdant%20Woods-3\.png"/);
+  assert.match(h,/reflect-phase1\.css\?v=3/);
+  assert.match(h,/class="rf-launch-art"><img src="\/assets\/reflect-signature-hero\.webp"/);
   assert.match(h,/href="\/wellbeing\/reflect\.html"/);
  }
  assert.match(read('my-kindelora.html'),/href="\/wellbeing\/reflect\.html"/);
@@ -27,3 +30,5 @@ test('discovery cards use identical signature artwork and local versioned stylin
  assert.match(css,/\.rf-evening\{background-image:/);
  assert.match(css,/@media print/);
 });
+
+test('founder-approved WebP hero is present and matches the exact optimised asset',()=>{const image=readFileSync(new URL('../assets/reflect-signature-hero.webp',import.meta.url));assert.equal(image.length,104148);assert.equal(image.subarray(0,4).toString(),'RIFF');assert.equal(image.subarray(8,12).toString(),'WEBP');assert.equal(createHash('sha256').update(image).digest('hex'),'4eb89f8be089f5c83730f10b4d247974955a1da4457d959f306d2ff25e273e32');});
