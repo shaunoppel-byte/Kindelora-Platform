@@ -1,0 +1,75 @@
+{
+  "base": "c7d4dd5bc800c2121fda1cba70abd71d1e683a1a",
+  "correction": "622873bc6f8583bfc47a594ca47df6e5b97a54aa",
+  "reflect": "3658adcccbfab544ef78bb1769848c9fe7af40e1",
+  "reviewStatus": "preliminary exact-source review, not complete applicability or job manifest",
+  "reviewed": 8,
+  "remaining": 262,
+  "entries": [
+    {
+      "path": ".github/workflows/affirmation-library.yml",
+      "baseBlob": "93e586bf47c94f17fdb84c70e3566107702de104",
+      "correctionBlob": "93e586bf47c94f17fdb84c70e3566107702de104",
+      "reflectBlob": "93e586bf47c94f17fdb84c70e3566107702de104",
+      "baseTrigger": "on:\n  pull_request:\n    paths:\n      - 'affirmations/**'\n      - 'tests/affirmation-library*.test.cjs'\n      - 'index.html'\n      - '.github/workflows/affirmation-library.yml'\n  push:\n    branches: [main]\n    paths:\n      - 'affirmations/**'\n      - 'tests/affirmation-library.test.cjs'\n      - '.github/workflows/affirmation-library.yml'",
+      "preliminaryReview": "PR path-filtered"
+    },
+    {
+      "path": ".github/workflows/gp23-release-evidence.yml",
+      "baseBlob": "2683dc59188f91c6166bb229939d363ec62b81c7",
+      "correctionBlob": "2683dc59188f91c6166bb229939d363ec62b81c7",
+      "reflectBlob": "2683dc59188f91c6166bb229939d363ec62b81c7",
+      "baseTrigger": "on:\n  push:\n    branches: [governance/gp23-solo-founder-release, main]\n  pull_request:\n    branches: [main]",
+      "preliminaryReview": "PR targeting main, unfiltered"
+    },
+    {
+      "path": ".github/workflows/member-production-safe-probes.yml",
+      "baseBlob": "ec7cfad4200320ebfe66e578888afe97eee2ff1c",
+      "correctionBlob": "c4a723774a8fae79f21ef77c87fe0fd56ce84e6e",
+      "reflectBlob": "ec7cfad4200320ebfe66e578888afe97eee2ff1c",
+      "baseTrigger": "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '29 */4 * * *'\n  pull_request:\n    paths:\n      - 'scripts/test-member-production-negative-paths.mjs'\n      - '.github/workflows/member-production-safe-probes.yml'",
+      "preliminaryReview": "PR path-filtered",
+      "correctionTrigger": "on:\n  workflow_dispatch:\n  schedule:\n    - cron: '29 */4 * * *'\n  pull_request:\n    paths:\n      - 'scripts/test-member-production-negative-paths.mjs'\n      - '.github/workflows/member-production-safe-probes.yml'\n      - 'scripts/member-checkout-status-contract.mjs'\n      - 'scripts/member-checkout-status-contract.test.mjs'"
+    },
+    {
+      "path": ".github/workflows/p0-secure-login-contract.yml",
+      "baseBlob": "dcd6d3d6669823cddc62fd0334d1c323547a47ac",
+      "correctionBlob": "dcd6d3d6669823cddc62fd0334d1c323547a47ac",
+      "reflectBlob": "dcd6d3d6669823cddc62fd0334d1c323547a47ac",
+      "baseTrigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR unfiltered"
+    },
+    {
+      "path": ".github/workflows/payfast-itn-server-validation.yml",
+      "baseBlob": "8328720070b423110dd0d1d4453c390a82d09bb3",
+      "correctionBlob": "8328720070b423110dd0d1d4453c390a82d09bb3",
+      "reflectBlob": "8328720070b423110dd0d1d4453c390a82d09bb3",
+      "baseTrigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR unfiltered"
+    },
+    {
+      "path": ".github/workflows/static-qa.yml",
+      "baseBlob": "8100e101506647549d599bd32657a6f64e7783f6",
+      "correctionBlob": "8100e101506647549d599bd32657a6f64e7783f6",
+      "reflectBlob": "8100e101506647549d599bd32657a6f64e7783f6",
+      "baseTrigger": "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]",
+      "preliminaryReview": "PR targeting main, unfiltered"
+    },
+    {
+      "path": ".github/workflows/wellbeing-production-release.yml",
+      "baseBlob": "6e4fe10b447b503774506403d3effe4fa2e80bb9",
+      "correctionBlob": "6e4fe10b447b503774506403d3effe4fa2e80bb9",
+      "reflectBlob": "6e4fe10b447b503774506403d3effe4fa2e80bb9",
+      "baseTrigger": "on:\n  push:\n    branches: [main]\n    paths:\n      - 'wellbeing/consolidated-production-release.py'\n      - 'wellbeing/temporary-production-qa.py'\n      - 'wellbeing/verify-production-staging-evidence.py'\n      - 'wellbeing/production-release-qa.mjs'\n      - 'wellbeing/temporary-production-qa.test.mjs'\n      - 'wellbeing/test_consolidated_production_release.py'\n      - 'wellbeing/test_temporary_production_qa.py'\n      - '.github/workflows/wellbeing-production-release.yml'\n  workflow_dispatch:\n    inputs:\n      release_mode:\n        description: Stage privately or activate after all QA prerequisites\n        required: true\n        type: choice\n        options:\n          - stage-only\n          - activate\n          - activate-temporary-qa\n        default: stage-only\n      installed_staging_run_id:\n        description: Exact successful installed App acceptance run ID\n        required: true\n        type: string\n        default: '47292304696'\n      confirmation:\n        description: Confirm approved production release and verified free-tier capacity\n        required: true\n        type: string",
+      "preliminaryReview": "push/manual only"
+    },
+    {
+      "path": ".github/workflows/zero-cost-guard.yml",
+      "baseBlob": "06b25296e6528dae5b4fcfd1f0481385311f620c",
+      "correctionBlob": "06b25296e6528dae5b4fcfd1f0481385311f620c",
+      "reflectBlob": "06b25296e6528dae5b4fcfd1f0481385311f620c",
+      "baseTrigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR unfiltered"
+    }
+  ]
+}
