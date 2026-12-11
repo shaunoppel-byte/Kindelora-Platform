@@ -1,0 +1,847 @@
+{
+  "source": "5a9bc7310bb235e7a707e57d2ea123c94387b921",
+  "base": "c7d4dd5bc800c2121fda1cba70abd71d1e683a1a",
+  "correction": "622873bc6f8583bfc47a594ca47df6e5b97a54aa",
+  "reflect": "3658adcccbfab544ef78bb1769848c9fe7af40e1",
+  "verifiedRegistered": 100,
+  "correctionRegistered": 93,
+  "reflectRegistered": 99,
+  "registrationEvidence": [
+    {
+      "path": "quality/gp23-registered-priority-workflows-1389.json",
+      "blob": "77dd4c32919528427c28eb052b8b639a72b74298"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-01.json",
+      "blob": "cdbf4e0193b8fc3e105a4601f4c06e5fd9d87866"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-02.json",
+      "blob": "eb24b26655e83ad38bf69b8d70ca0951215b99ef"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-03.json",
+      "blob": "67f801e019c8827b10c3ed6e9054ffe148656d72"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-04.json",
+      "blob": "adf172b43757a818521c9ccfb928b1ddce9c4ea1"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-05.json",
+      "blob": "459f5196375adbe6680b33e2fa0ec070365612d9"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-06.json",
+      "blob": "603b300b035bcb362ff81a544d2ae5cdd531c440"
+    },
+    {
+      "path": "quality/gp23-registered-workflows-07.json",
+      "blob": "3ec8b72d28fa0a63b82cb715e7cdf6640a84baec"
+    }
+  ],
+  "expected": [
+    {
+      "path": ".github/workflows/affirmation-editorial-evidence.yml",
+      "id": 421234999,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "report"
+    },
+    {
+      "path": ".github/workflows/affirmation-library.yml",
+      "id": 409227066,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "verify"
+    },
+    {
+      "path": ".github/workflows/approved-farewell-contract.yml",
+      "id": 425791898,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "approved-farewell"
+    },
+    {
+      "path": ".github/workflows/calendar-smoke.yml",
+      "id": 409026049,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "calendar-smoke"
+    },
+    {
+      "path": ".github/workflows/cinematic-journey.yml",
+      "id": 411264767,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "journey-contract"
+    },
+    {
+      "path": ".github/workflows/finance-access-policy.yml",
+      "id": 421483580,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "finance-rbac"
+    },
+    {
+      "path": ".github/workflows/finance-assistant-qa.yml",
+      "id": 421502348,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "assistant"
+    },
+    {
+      "path": ".github/workflows/finance-contracted-mrr.yml",
+      "id": 437071186,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "test"
+    },
+    {
+      "path": ".github/workflows/finance-invoice-number.yml",
+      "id": 421466101,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "invoice-number"
+    },
+    {
+      "path": ".github/workflows/finance-pdf-validation.yml",
+      "id": 432550704,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "pdf"
+    },
+    {
+      "path": ".github/workflows/finance-preview-qa.yml",
+      "id": 421475662,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "finance-preview"
+    },
+    {
+      "path": ".github/workflows/finance-reporting-qa.yml",
+      "id": 421495944,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "report-contract"
+    },
+    {
+      "path": ".github/workflows/free-visual-qa.yml",
+      "id": 417190874,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "visual-qa"
+    },
+    {
+      "path": ".github/workflows/gp23-release-evidence.yml",
+      "id": 447564156,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "gp23-evidence-regression"
+    },
+    {
+      "path": ".github/workflows/group-imagery-label-qa.yml",
+      "id": 446545267,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "scan"
+    },
+    {
+      "path": ".github/workflows/journey-metrics.yml",
+      "id": 436949436,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "metrics"
+    },
+    {
+      "path": ".github/workflows/member-d1-migration-contract.yml",
+      "id": 424270355,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "member-d1-migration"
+    },
+    {
+      "path": ".github/workflows/member-favourites-security.yml",
+      "id": 432440042,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "api"
+    },
+    {
+      "path": ".github/workflows/member-favourites-sql.yml",
+      "id": 432461274,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "schema"
+    },
+    {
+      "path": ".github/workflows/member-production-safe-probes.yml",
+      "id": 425057742,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": false,
+      "expectedJob": "production-safe-probes"
+    },
+    {
+      "path": ".github/workflows/member-resend-timeout.yml",
+      "id": 425855593,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "resend-timeout"
+    },
+    {
+      "path": ".github/workflows/motivational-monday-contract.yml",
+      "id": 416485661,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "static-contract"
+    },
+    {
+      "path": ".github/workflows/p0-checkout-post-failclosed.yml",
+      "id": 425709610,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "checkout-post-guard"
+    },
+    {
+      "path": ".github/workflows/p0-live-provider-reference-length.yml",
+      "id": 430985420,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "regression"
+    },
+    {
+      "path": ".github/workflows/p0-login-crypto-stage-logs.yml",
+      "id": 425707387,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "crypto-stage"
+    },
+    {
+      "path": ".github/workflows/p0-login-legacy-contract.yml",
+      "id": 425705571,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "legacy-login"
+    },
+    {
+      "path": ".github/workflows/p0-login-missing-account-kdf.yml",
+      "id": 425721058,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "login-kdf"
+    },
+    {
+      "path": ".github/workflows/p0-login-readiness.yml",
+      "id": 425696753,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "login-readiness"
+    },
+    {
+      "path": ".github/workflows/p0-member-login-handler-integration.yml",
+      "id": 425721926,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "member-login"
+    },
+    {
+      "path": ".github/workflows/p0-member-verification-handler-integration.yml",
+      "id": 425724884,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "verification-handler"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-atomic-insert.yml",
+      "id": 425720428,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "atomic-insert"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-atomic-trigger.yml",
+      "id": 425718927,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "atomic-trigger"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-itn-envelope.yml",
+      "id": 425711756,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "envelope"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-ledger-atomic.yml",
+      "id": 425715708,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "ledger-atomic"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-ledger-schema.yml",
+      "id": 425714932,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "ledger-schema"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-ledger-commit.yml",
+      "id": 425716800,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "ledger-batch"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-merchant-gate.yml",
+      "id": 425713401,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "merchant-gate"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-payment-decision.yml",
+      "id": 425710466,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-payment-decision"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-quote.yml",
+      "id": 425696604,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "quote-security"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-replay-state.yml",
+      "id": 425711127,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "replay-state"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-sandbox-server-confirm.yml",
+      "id": 425712492,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-confirmation"
+    },
+    {
+      "path": ".github/workflows/p0-payfast-trigger-rollback.yml",
+      "id": 425724967,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "rollback"
+    },
+    {
+      "path": ".github/workflows/p0-production-readonly-smoke.yml",
+      "id": 425692985,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "public-readonly-smoke"
+    },
+    {
+      "path": ".github/workflows/p0-recovery-csp.yml",
+      "id": 425740191,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "recovery-csp"
+    },
+    {
+      "path": ".github/workflows/p0-recovery-readiness.yml",
+      "id": 425741976,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "readiness"
+    },
+    {
+      "path": ".github/workflows/p0-sandbox-itn-orchestrator.yml",
+      "id": 425714169,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "orchestrator"
+    },
+    {
+      "path": ".github/workflows/p0-secure-login-contract.yml",
+      "id": 425690729,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "secure-login"
+    },
+    {
+      "path": ".github/workflows/payfast-authenticated-sandbox-checkout.yml",
+      "id": 425909416,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "authenticated-sandbox-checkout"
+    },
+    {
+      "path": ".github/workflows/payfast-checkout-diagnostics.yml",
+      "id": 425929505,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "checkout-diagnostics"
+    },
+    {
+      "path": ".github/workflows/payfast-cloudflare-source-allowlist.yml",
+      "id": 425857487,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "source-gate"
+    },
+    {
+      "path": ".github/workflows/payfast-d1-batch-success.yml",
+      "id": 425820565,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "batch"
+    },
+    {
+      "path": ".github/workflows/payfast-d1-migration.yml",
+      "id": 425836491,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "migration"
+    },
+    {
+      "path": ".github/workflows/payfast-d1-schema-readiness.yml",
+      "id": 425834488,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "readiness"
+    },
+    {
+      "path": ".github/workflows/payfast-itn-server-validation.yml",
+      "id": 425849282,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "server-validation"
+    },
+    {
+      "path": ".github/workflows/payfast-itn-signature-payload.yml",
+      "id": 425850946,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "signature-payload"
+    },
+    {
+      "path": ".github/workflows/payfast-itn-signature-verification.yml",
+      "id": 425854716,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "md5-signature"
+    },
+    {
+      "path": ".github/workflows/payfast-launch-preflight.yml",
+      "id": 425880961,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "preflight"
+    },
+    {
+      "path": ".github/workflows/payfast-ledger-stage-contract.yml",
+      "id": 425803517,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "guard"
+    },
+    {
+      "path": ".github/workflows/payfast-provider-confirmed-sandbox-pipeline.yml",
+      "id": 425849863,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "provider-confirmation"
+    },
+    {
+      "path": ".github/workflows/payfast-renewal-real-sql.yml",
+      "id": 431714915,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "renewal"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-checkout-orchestration.yml",
+      "id": 425899254,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-checkout"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-fx-migration.yml",
+      "id": 425866014,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "fx-migration"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-integration-gap.yml",
+      "id": 425802421,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "guard"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-itn-route.yml",
+      "id": 425882010,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-itn"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-ledger-commit.yml",
+      "id": 425810898,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "atomic"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-order-builder.yml",
+      "id": 425804651,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "order"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-order-quote-commit.yml",
+      "id": 425869693,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "order-quote"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-order-sql.yml",
+      "id": 425806390,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sql"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-order-status.yml",
+      "id": 425900521,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-status"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-paid-immutability.yml",
+      "id": 425847288,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "integrity"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-persisted-itn-pipeline.yml",
+      "id": 425841660,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "integration"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-persisted-order.yml",
+      "id": 425838615,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "persisted-order"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-persisted-quote.yml",
+      "id": 425865764,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "persisted-quote"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-redirect.yml",
+      "id": 425870943,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "redirect"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-replay-db-state.yml",
+      "id": 425839808,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "replay-state"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-schema.yml",
+      "id": 425808363,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "schema"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-sql-triggers.yml",
+      "id": 425812822,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "triggers"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-sqlite.yml",
+      "id": 425809424,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sqlite"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-trusted-fx.yml",
+      "id": 425903599,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "trusted-fx"
+    },
+    {
+      "path": ".github/workflows/payfast-sandbox-verified-member.yml",
+      "id": 425842671,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "member-gate"
+    },
+    {
+      "path": ".github/workflows/payfast-schema-readiness-route.yml",
+      "id": 425835657,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "readiness-route"
+    },
+    {
+      "path": ".github/workflows/payfast-trusted-fx-runtime.yml",
+      "id": 425930633,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "trusted-fx"
+    },
+    {
+      "path": ".github/workflows/perfect10-customer-browser.yml",
+      "id": 445970262,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "browser"
+    },
+    {
+      "path": ".github/workflows/plus-checkout-guard.yml",
+      "id": 421233202,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "checkout-guard"
+    },
+    {
+      "path": ".github/workflows/plus-entitlement-route.yml",
+      "id": 425833409,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "status"
+    },
+    {
+      "path": ".github/workflows/plus-entitlement-schema.yml",
+      "id": 425830850,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "entitlement"
+    },
+    {
+      "path": ".github/workflows/plus-plan-contract.yml",
+      "id": 425795988,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "plans"
+    },
+    {
+      "path": ".github/workflows/plus-preflight-runtime.yml",
+      "id": 425794895,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "preflight"
+    },
+    {
+      "path": ".github/workflows/plus-sandbox-test-ui.yml",
+      "id": 429012110,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "sandbox-ui"
+    },
+    {
+      "path": ".github/workflows/plus-validate-plan.yml",
+      "id": 425801073,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "validation"
+    },
+    {
+      "path": ".github/workflows/premium-static-security.yml",
+      "id": 421181089,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "premium-static"
+    },
+    {
+      "path": ".github/workflows/public-analytics-privacy.yml",
+      "id": 437230858,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "privacy"
+    },
+    {
+      "path": ".github/workflows/registration-turnstile-timeout.yml",
+      "id": 425884951,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "turnstile"
+    },
+    {
+      "path": ".github/workflows/static-qa.yml",
+      "id": 406695771,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "validate"
+    },
+    {
+      "path": ".github/workflows/traffic-window.yml",
+      "id": 438227147,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "traffic-window"
+    },
+    {
+      "path": ".github/workflows/verified-plus-identity-qa.yml",
+      "id": 443322306,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "browser"
+    },
+    {
+      "path": ".github/workflows/wellbeing-access-security.yml",
+      "id": 435745271,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "security"
+    },
+    {
+      "path": ".github/workflows/wellbeing-lake-waves-qa.yml",
+      "id": 442969856,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "verify"
+    },
+    {
+      "path": ".github/workflows/wellbeing-tests.yml",
+      "id": 434867967,
+      "state": "active",
+      "expectedCorrectionPR": false,
+      "expectedReflectPR": true,
+      "expectedJob": "unit"
+    },
+    {
+      "path": ".github/workflows/zero-cost-guard.yml",
+      "id": 409637700,
+      "state": "active",
+      "expectedCorrectionPR": true,
+      "expectedReflectPR": true,
+      "expectedJob": "zero-cost-guard"
+    }
+  ],
+  "releaseEligible": false,
+  "limitations": "GitHub registered active state and workflow ID snapshot only. Expected trigger and job inventory still requires technical review, exact-head CI and actual trusted gate enforcement. No production authorization."
+}
