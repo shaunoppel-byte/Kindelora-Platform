@@ -4,11 +4,17 @@ export function createLocalVoice({Recognition,SpeechUtterance,synthesis,setTimer
  const language=x=>typeof x==="string"&&/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/.test(x);
  const consent=o=>o?.consent===true&&o.stationary===true&&language(o.lang);
  let active=null,closed=false;
- const lock=()=>{closed=true;active?.cancel();active=null;};
+ const probes=new Set();
+ const lock=()=>{closed=true;for(const cancel of [...probes])cancel();active?.cancel();active=null;};
  const requireIdle=o=>{if(closed||active||!consent(o)||typeof setTimer!=="function"||typeof clearTimer!=="function")fail()};
  async function available(lang){
-  if(closed||!language(lang)||typeof Recognition?.available!=="function")return false;
-  try{return (await Recognition.available({langs:[lang],processLocally:true}))==="available"&&!closed}catch{return false}
+  if(closed||!language(lang)||typeof Recognition?.available!=="function"||typeof setTimer!=="function"||typeof clearTimer!=="function")return false;
+  return new Promise(resolve=>{
+   let done=false,timer=null;
+   const finish=value=>{if(done)return;done=true;probes.delete(cancel);if(timer!==null)try{clearTimer(timer)}catch{}resolve(value===true&&!closed)};
+   const cancel=()=>finish(false);probes.add(cancel);
+   try{timer=setTimer(cancel,15000);Promise.resolve(Recognition.available({langs:[lang],processLocally:true})).then(x=>finish(x==="available"),cancel)}catch{cancel()}
+  })
  }
  async function start(o){
   requireIdle(o);o=Object.freeze({lang:o.lang,consent:true,stationary:true});
