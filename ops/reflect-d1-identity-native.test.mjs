@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync,mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {webcrypto} from "node:crypto";
+import {createD1IdentityStore} from "./reflect-d1-identity-store.mjs";
+import {createVaultIdentityBroker,createIdentityCrypto} from "./reflect-vault-identity-broker.mjs";
+const schema=readFileSync(new URL("./reflect-identity-reference.sql",import.meta.url),"utf8");
+const issuer="https://member.example.invalid",audience="https://vault.example.invalid",verifier="v".repeat(43),transactionId="a".repeat(64);
+function fixture(t){
+ const dir=mkdtempSync(join(tmpdir(),"reflect-id-")),path=join(dir,"vault.sqlite"),db=new DatabaseSync(path);db.exec(schema);const other=new DatabaseSync(path);
+ t.after(()=>{other.close();db.close();rmSync(dir,{recursive:true,force:true})});
+ const shim=c=>({prepare:q=>({bind:(...args)=>({run:async()=>({success:true,meta:{changes:Number(c.prepare(q).run(...args).changes)}}),first:async()=>c.prepare(q).get(...args)??null})})});
+ let time=1000;const clock=()=>time,auth={authenticated:true,subject:"fictional-member",vaultId:"fictional-vault",mainSessionId:"source-session",entitled:true,expiresAt:2000000};
+ const crypto=createIdentityCrypto(webcrypto),store=c=>createD1IdentityStore({db:shim(c),clock,issuer,audience});
+ const make=c=>createVaultIdentityBroker({store:store(c),authenticateMain:async()=>auth,refreshIdentity:async()=>auth,...crypto,clock,issuer,audience});
+ const a=make(db),b=make(other),issue=async()=>a.issue({mainContext:{},challenge:await crypto.challengeFor(verifier),transactionId,audience}),redeem=(broker,code,extra={})=>broker.redeem({code,verifier,transactionId,audience,...extra}),login=async()=>redeem(b,(await issue()).code);
+ return {db,other,a,b,auth,issue,redeem,login,store,crypto,advance:n=>time+=n};
+}
+test("real crypto handoff persists across connections; raw tokens absent",async t=>{const x=fixture(t),p=await x.issue();assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_handoffs").get().n,1);const row=x.db.prepare("SELECT * FROM reflect_handoffs").get();assert.ok(!JSON.stringify(row).includes(p.code));const s=await x.redeem(x.b,p.code);assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_handoffs").get().n,0);assert.ok(!JSON.stringify(x.db.prepare("SELECT * FROM reflect_vault_sessions").get()).includes(s.token));assert.equal((await x.a.authority({token:s.token,audience})).subject,x.auth.subject)});
+test("wrong verifier, audience or transaction does not consume",async t=>{const x=fixture(t),p=await x.issue();for(const extra of [{verifier:"w".repeat(43)},{audience:issuer},{transactionId:"b".repeat(64)}])await assert.rejects(x.redeem(x.b,p.code,extra));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_handoffs").get().n,1);await x.redeem(x.b,p.code)});
+test("competing redemptions across two connections succeed once",async t=>{const x=fixture(t),p=await x.issue(),r=await Promise.allSettled([x.redeem(x.a,p.code),x.redeem(x.b,p.code)]);assert.equal(r.filter(v=>v.status==="fulfilled").length,1);assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_vault_sessions").get().n,1);await assert.rejects(x.redeem(x.b,p.code))});
+test("expired handoff denied at exact boundary",async t=>{const x=fixture(t),p=await x.issue();x.advance(60000);await assert.rejects(x.redeem(x.b,p.code));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_vault_sessions").get().n,0)});
+test("session revoke visible to independent connection",async t=>{const x=fixture(t),s=await x.login();await x.a.revoke({token:s.token,audience});await x.a.revoke({token:s.token,audience});await assert.rejects(x.b.authority({token:s.token,audience}));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_vault_sessions").get().n,0)});
+test("session expiry and entitlement refresh",async t=>{const x=fixture(t),s=await x.login();x.auth.entitled=false;assert.equal((await x.a.authority({token:s.token,audience})).entitled,false);x.advance(900000);await assert.rejects(x.b.authority({token:s.token,audience}))});
+test("revoked source identity consumes handoff without creating session",async t=>{const x=fixture(t),p=await x.issue();x.auth.authenticated=false;await assert.rejects(x.redeem(x.b,p.code));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_handoffs").get().n,0);assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_vault_sessions").get().n,0)});
+test("duplicate session ID and digest cannot replace record",async t=>{const x=fixture(t),s=await x.login(),h=await x.crypto.digestToken("session",s.token),store=x.store(x.db),r=await store.getSession(h);assert.equal(await store.putSession({...r,subject:"other"}),false);assert.equal(await store.putSession({...r,tokenHash:"f".repeat(64)}),false);assert.deepEqual(await store.getSession(h),r)});
+test("raw secret fields and invalid scope rejected",async t=>{const x=fixture(t),s=await x.login(),store=x.store(x.db),h=await x.crypto.digestToken("session",s.token),r=await store.getSession(h);await assert.rejects(store.putSession({...r,token:s.token}));await assert.rejects(store.putSession({...r,audience:issuer}));await assert.rejects(store.putSession({...r,expiresAt:99999999}));await assert.rejects(store.getSession("invalid"))});
