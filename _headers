@@ -37,3 +37,17 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.unsplash.com; connect-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://www.payfast.co.za https://payment.payfast.io
   Cache-Control: no-store
   Referrer-Policy: no-referrer
+
+# REFLECT public text-only pages: no submission, scripts or external requests.
+/wellbeing/reflect
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+/wellbeing/reflect.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+/wellbeing/reflect-keepsake
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
+/wellbeing/reflect-keepsake.html
+  Cache-Control: no-store
+  Referrer-Policy: no-referrer
