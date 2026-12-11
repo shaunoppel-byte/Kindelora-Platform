@@ -39,14 +39,14 @@ export function createVaultIdentityBroker({store,authenticateMain,refreshIdentit
   const expiresAt=Math.min(a.expiresAt,t+900000);if(expiresAt<=t)fail();
   const session=Object.freeze({tokenHash,sessionId,issuer,audience,subject:a.subject,vaultId:a.vaultId,mainSessionId:a.mainSessionId,expiresAt});
   if(await store.putSession(session)!==true)fail();
-  try{await fresh(session);if(!scope(session))fail()}catch{await store.revokeSession(tokenHash);fail()}
+  try{const current=await fresh(session);if(current.expiresAt<=now()||!scope(session))fail()}catch{await store.revokeSession(tokenHash);fail()}
   return Object.freeze({token,expiresAt});
  });
  const authority=safe(async({token,audience:target}={})=>{
   requireAudience(target);const d=await hash("session",token),r=await store.getSession(d);
   if(!scope(r)||r.tokenHash!==d||!opaque(r.sessionId))fail();
   const a=await fresh(r),again=await store.getSession(d);
-  if(!scope(again)||again.tokenHash!==d||again.sessionId!==r.sessionId||again.expiresAt!==r.expiresAt||!match(again,r))fail();
+  if(a.expiresAt<=now()||!scope(again)||again.tokenHash!==d||again.sessionId!==r.sessionId||again.expiresAt!==r.expiresAt||!match(again,r))fail();
   return Object.freeze({authenticated:true,subject:a.subject,vaultId:a.vaultId,sessionId:r.sessionId,entitled:a.entitled});
  });
  const revoke=safe(async({token,audience:target}={})=>{requireAudience(target);const d=await hash("session",token);await store.revokeSession(d);return Object.freeze({revoked:true})});
