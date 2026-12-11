@@ -1,0 +1,61 @@
+import {decideTrustedGate} from './gp23-trusted-gate-decision.mjs';
+import {createHash} from 'node:crypto';
+
+// Trusted worker candidate, no credentials or HTTP server. Dependencies MUST be owner-controlled:
+// collect() obtains fresh authenticated evidence from GitHub and an independently reviewed inventory;
+// createCheck()/updateCheck() use only the scoped App installation token for this repository.
+// No PR-supplied code, no merge capability. A single writer must be enforced by the host.
+export const PRODUCTION_GATE=Object.freeze({repository:'shaunoppel-byte/Kindelora-Platform',appId:6168033,context:'GP-23 / full release gate'});
+const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
+const positive=x=>Number.isSafeInteger(x)&&x>0;
+const fingerprint=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
+function normalized(s,e,g){
+ // Sort keys and arrays deterministically so API order changes do not masquerade as evidence drift.
+ const canonical=x=>Array.isArray(x)?x.map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
+ return fingerprint(canonical({head:s.head,base:s.base,observedHead:s.observedHead,observedBase:s.observedBase,open:s.open,draft:s.draft,mergeable:s.mergeable,upToDate:s.upToDate,rulesVerified:s.rulesVerified,noBypass:s.noBypass,inventoryComplete:s.inventoryComplete,files:s.files,required:s.required,runs:s.rawRuns?.map(r=>[r.id,r.workflow_id,r.path,r.check_suite_id,r.event,r.head_sha,r.status,r.conclusion,r.run_attempt]),checks:s.rawChecks?.filter(c=>c.name!==g.context).map(c=>[c.id,c.name,c.app?.id,c.check_suite?.id,c.head_sha,c.status,c.conclusion]),evidence:e,gate:g}));
+}
+export async function publishTrustedReleaseCheck({prNumber,collect,createCheck,updateCheck}={}){
+ const fail=reason=>({published:false,eligible:false,reason});
+ if(!positive(prNumber)||typeof collect!=='function'||typeof createCheck!=='function'||typeof updateCheck!=='function')return fail('invalid trusted dependencies');
+ const gate={...PRODUCTION_GATE,prNumber};
+ let first,check;
+ const current=async()=>{
+  const x=await collect(prNumber);
+  if(!x||!x.snapshot||!x.evidence)throw Error('missing trusted snapshot');
+  const {snapshot:s,evidence:e}=x;
+  if(!sha(s.head)||!sha(s.base)||e.repository!==gate.repository||e.prNumber!==prNumber||e.head!==s.head||e.base!==s.base||s.observedHead!==s.head||s.observedBase!==s.base||!Array.isArray(s.rawChecks))throw Error('unbound trusted snapshot');
+  return x;
+ };
+ const confirm=(c,head,conclusion)=>positive(c?.id)&&c.name===gate.context&&c.app?.id===gate.appId&&c.head_sha===head&&c.status==='completed'&&c.conclusion===conclusion;
+ const invalidate=async()=>{
+  if(!check||!positive(check.id))return false;
+  try {return confirm(await updateCheck(check.id,{status:'completed',conclusion:'failure',output:{title:'Release blocked',summary:'Evidence changed or could not be verified; fresh evaluation required.'}}),first.snapshot.head,'failure');}catch{return false;}
+ };
+ try{
+  first=await current();
+  const decision=decideTrustedGate({...first,gate});
+  const own=first.snapshot.rawChecks.filter(c=>c.name===gate.context);
+  if(own.length>1||own.some(c=>c.app?.id!==gate.appId||c.head_sha!==first.snapshot.head||!positive(c.id)))return fail('ambiguous or spoofed check');
+  if(own.length===1){check=own[0];}
+  const second=await current();
+  const d2=decideTrustedGate({...second,gate});
+  if(normalized(first.snapshot,first.evidence,gate)!==normalized(second.snapshot,second.evidence,gate)){
+   const revoked=await invalidate();
+   return {...fail('evidence moved before publication'),revoked};
+  }
+  const eligible=decision.eligible===true&&d2.eligible===true;
+  const conclusion=eligible?'success':'failure';
+  const payload={status:'completed',conclusion,output:{title:eligible?'Full release gate passed':'Full release gate blocked',summary:eligible?'Trusted exact-revision CI, scope and release evidence reconciled.':'One or more required release controls were not verified.'}};
+  const returned=check?await updateCheck(check.id,payload):await createCheck({name:gate.context,head_sha:first.snapshot.head,...payload});
+  if(!confirm(returned,first.snapshot.head,conclusion)||check&&returned.id!==check.id)return {...fail('publisher returned unexpected identity'),revoked:await invalidate()};
+  check=returned;
+  const third=await current();
+  const d3=decideTrustedGate({...third,gate});
+  if(normalized(second.snapshot,second.evidence,gate)!==normalized(third.snapshot,third.evidence,gate)||eligible&&d3.eligible!==true){
+   return {...fail('evidence moved after publication'),revoked:await invalidate()};
+  }
+  return {published:true,eligible,checkId:check.id,head:first.snapshot.head,base:first.snapshot.base};
+ }catch{
+  return {...fail('trusted collection or publication failed'),revoked:await invalidate()};
+ }
+}
