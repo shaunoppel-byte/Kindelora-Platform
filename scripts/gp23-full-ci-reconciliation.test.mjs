@@ -480,6 +480,311 @@ const cases=[
       ]
     },
     true
+  ],
+  [
+    "null envelope",
+    null,
+    false
+  ],
+  [
+    "null workflow",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        }
+      ],
+      "runs": [
+        null
+      ],
+      "checks": [
+        {
+          "id": 2,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    false
+  ],
+  [
+    "null expected",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        null
+      ],
+      "runs": [
+        {
+          "id": 1,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        {
+          "id": 2,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    false
+  ],
+  [
+    "null check",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "id": 1,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        null
+      ]
+    },
+    false
+  ],
+  [
+    "null extra",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "id": 1,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        {
+          "id": 2,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "extraChecks": [
+        null
+      ]
+    },
+    false
+  ],
+  [
+    "invalid run id",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "id": 0,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        {
+          "id": 2,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    false
+  ],
+  [
+    "invalid check id",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "id": 1,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        {
+          "id": 0,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    false
+  ],
+  [
+    "duplicate suite",
+    {
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "inventoryVerified": true,
+      "expected": [
+        {
+          "workflowId": 10,
+          "jobs": [
+            "validate"
+          ]
+        },
+        {
+          "workflowId": 11,
+          "jobs": [
+            "build"
+          ]
+        }
+      ],
+      "runs": [
+        {
+          "id": 1,
+          "workflow_id": 10,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 3,
+          "workflow_id": 11,
+          "check_suite_id": 20,
+          "event": "pull_request",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      "checks": [
+        {
+          "id": 2,
+          "name": "validate",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "id": 4,
+          "name": "build",
+          "check_suite": {
+            "id": 20
+          },
+          "app": {
+            "id": 15368
+          },
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    false
   ]
 ];
 for(const [name,input,want] of cases)test(name,()=>assert.equal(reconcileApplicableCI(input).eligible,want));
