@@ -11,7 +11,7 @@ export function createLocalVoice({Recognition,SpeechUtterance,synthesis,setTimer
   try{return (await Recognition.available({langs:[lang],processLocally:true}))==="available"&&!closed}catch{return false}
  }
  async function start(o){
-  requireIdle(o);
+  requireIdle(o);o=Object.freeze({lang:o.lang,consent:true,stationary:true});
   if(typeof Recognition!=="function")fail();
   let resolve,reject,finished=false,rec=null,timer=null,stopRequested=false,text="";
   const result=new Promise((ok,no)=>{resolve=ok;reject=no});result.catch(()=>{});
@@ -21,7 +21,10 @@ export function createLocalVoice({Recognition,SpeechUtterance,synthesis,setTimer
   const stop=()=>{if(finished)return result;if(!rec||stopRequested)return result;stopRequested=true;clearTimer(timer);timer=setTimer(cancel,10000);try{rec.stop()}catch{cancel()}return result};
   const handle=Object.freeze({cancel,stop,result});active=handle;
   try{
-   if(!await available(o.lang)||closed||finished)fail();
+   timer=setTimer(cancel,15000);
+   const ready=await Promise.race([available(o.lang),result.then(()=>false,()=>false)]);
+   if(!ready||closed||finished)fail();
+   clearTimer(timer);timer=null;
    rec=new Recognition();
    if(!("processLocally" in rec))fail();
    rec.processLocally=true;
