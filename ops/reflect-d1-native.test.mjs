@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync,mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createD1CiphertextStore} from "./reflect-d1-ciphertext-store.mjs";
+const schema=readFileSync(new URL("./reflect-storage-reference.sql",import.meta.url),"utf8");
+function fixture(t,maxRecords=1000){
+ const dir=mkdtempSync(join(tmpdir(),"reflect-d1-native-")),path=join(dir,"vault.sqlite");
+ let db=new DatabaseSync(path);db.exec(schema);
+ t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true})});
+ let afterWrite=null;
+ const shim={prepare:sql=>({bind:(...args)=>({run:async()=>{const r=db.prepare(sql).run(...args);afterWrite?.();return {success:true,meta:{changes:Number(r.changes)}}},first:async()=>db.prepare(sql).get(...args)??null,all:async()=>({success:true,results:db.prepare(sql).all(...args)})})})};
+ const account=v=>({authenticated:true,subject:"subject-"+v,vaultId:v,sessionId:"session-"+v,entitled:true});
+ const store=auth=>createD1CiphertextStore({db:shim,readAuthority:async()=>auth,maxRecords});
+ const envelope=(v,id,revision=1,byte="ab")=>({version:1,algorithm:"AES-256-GCM",vaultId:v,entryId:id,revision,keyVersion:1,iv:"01".repeat(12),ciphertext:byte.repeat(20)});
+ const recovery=(v,byte="ab")=>({version:1,vaultId:v,keyVersion:1,iv:"02".repeat(12),wrapped:byte.repeat(48)});
+ const a=account("a"),b=account("b"),sa=store(a),sb=store(b);
+ const put=(s,v,id,expectedRevision=0,byte="ab")=>s.put({entryId:id,expectedRevision,envelope:envelope(v,id,expectedRevision+1,byte)});
+ return {a,b,sa,sb,store,put,envelope,recovery,get db(){return db},reopen(){db.close();db=new DatabaseSync(path)},afterWrite:f=>afterWrite=f};
+}
+test("wrapped key required before first record",async t=>{const x=fixture(t);await assert.rejects(x.put(x.sa,"a","entry"));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_envelopes").get().n,0);await x.sa.saveRecovery(x.recovery("a"));assert.equal((await x.put(x.sa,"a","entry")).revision,1)});
+test("duplicate recovery cannot replace original",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await assert.rejects(x.sa.saveRecovery(x.recovery("a","cd")));assert.deepEqual(await x.sa.getRecovery(),x.recovery("a"))});
+test("persisted ciphertext and recovery survive database reopen",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await x.put(x.sa,"a","entry");x.sa.lock();x.reopen();const s=x.store(x.a);assert.deepEqual(await s.get("entry"),x.envelope("a","entry"));assert.deepEqual(await s.getRecovery(),x.recovery("a"))});
+test("tenant isolation with identical record IDs",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await x.put(x.sa,"a","entry");await assert.rejects(x.sb.get("entry"));await assert.rejects(x.sb.getRecovery());await assert.rejects(x.sb.remove({entryId:"entry",expectedRevision:1,confirmed:true}));await x.sb.saveRecovery(x.recovery("b","cd"));await x.put(x.sb,"b","entry",0,"cd");assert.equal((await x.sa.get("entry")).ciphertext,"ab".repeat(20));assert.equal((await x.sb.get("entry")).ciphertext,"cd".repeat(20))});
+test("competing revision writes yield one success",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await x.put(x.sa,"a","entry");const results=await Promise.allSettled([x.put(x.sa,"a","entry",1,"cd"),x.put(x.store(x.a),"a","entry",1,"ef")]);assert.equal(results.filter(r=>r.status==="fulfilled").length,1);assert.equal((await x.sa.get("entry")).revision,2);await assert.rejects(x.put(x.sa,"a","entry",1))});
+test("competing create at quota admits only one",async t=>{const x=fixture(t,1);await x.sa.saveRecovery(x.recovery("a"));const results=await Promise.allSettled([x.put(x.sa,"a","one"),x.put(x.store(x.a),"a","two")]);assert.equal(results.filter(r=>r.status==="fulfilled").length,1);assert.equal((await x.sa.list()).items.length,1)});
+test("tombstone clears ciphertext and blocks resurrection",async t=>{const x=fixture(t,1);await x.sa.saveRecovery(x.recovery("a"));await x.put(x.sa,"a","entry");await x.sa.remove({entryId:"entry",expectedRevision:1,confirmed:true});assert.deepEqual({...x.db.prepare("SELECT revision,deleted,key_version,iv,ciphertext FROM reflect_envelopes").get()},{revision:2,deleted:1,key_version:null,iv:null,ciphertext:null});await assert.rejects(x.sa.get("entry"));await assert.rejects(x.put(x.sa,"a","entry"));await assert.rejects(x.put(x.sa,"a","entry",2));await assert.rejects(x.put(x.sa,"a","new"));assert.equal((await x.sa.list()).items.length,0)});
+test("metadata pagination excludes other tenants and ciphertext",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await x.sb.saveRecovery(x.recovery("b"));for(const id of ["z","a","A","b"])await x.put(x.sa,"a",id);await x.put(x.sb,"b","B");const first=await x.sa.list({limit:2});assert.deepEqual(first.items.map(r=>r.entryId),["A","a"]);assert.equal(first.nextAfterId,"a");const second=await x.sa.list({limit:2,afterId:first.nextAfterId});assert.deepEqual(second.items.map(r=>r.entryId),["b","z"]);assert.equal(second.nextAfterId,null);assert.ok(!JSON.stringify(first).includes("ciphertext"))});
+test("cancelled membership can read recover delete, not write",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));await x.put(x.sa,"a","entry");x.a.entitled=false;assert.equal((await x.sa.get("entry")).revision,1);assert.equal((await x.sa.getRecovery()).keyVersion,1);await assert.rejects(x.put(x.sa,"a","new"));await x.sa.remove({entryId:"entry",expectedRevision:1,confirmed:true});assert.equal((await x.sa.list()).items.length,0)});
+test("session switch closes the store before next SQL operation",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));x.a.sessionId="other";await assert.rejects(x.put(x.sa,"a","entry"));x.a.sessionId="session-a";await assert.rejects(x.sa.getRecovery());assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_envelopes").get().n,0)});
+test("late revocation rejects receipt but does not roll back committed SQL",async t=>{const x=fixture(t);await x.sa.saveRecovery(x.recovery("a"));x.afterWrite(()=>{x.a.authenticated=false});await assert.rejects(x.put(x.sa,"a","entry"));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_envelopes").get().n,1);await assert.rejects(x.sa.list())});
+test("schema rejects invalid stored ciphertext",async t=>{const x=fixture(t);assert.throws(()=>x.db.prepare("INSERT INTO reflect_envelopes VALUES (?,?,1,0,1,?,?)").run("a","bad","01".repeat(12),"plaintext"));assert.equal(x.db.prepare("SELECT count(*) n FROM reflect_envelopes").get().n,0)});
