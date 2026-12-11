@@ -1,0 +1,106 @@
+{
+  "base": "c7d4dd5bc800c2121fda1cba70abd71d1e683a1a",
+  "correction": "622873bc6f8583bfc47a594ca47df6e5b97a54aa",
+  "reflect": "3658adcccbfab544ef78bb1769848c9fe7af40e1",
+  "reviewStatus": "preliminary exact-source trigger extraction; not a reviewed applicability manifest",
+  "selection": "next 12 historically observed paths alphabetically excluding batch 01",
+  "reviewed": 12,
+  "entries": [
+    {
+      "path": ".github/workflows/affirmation-editorial-evidence.yml",
+      "baseBlob": "f36bcc1c3cb234b1654d6f1562ca8fb3f4612b99",
+      "correctionBlob": "f36bcc1c3cb234b1654d6f1562ca8fb3f4612b99",
+      "reflectBlob": "f36bcc1c3cb234b1654d6f1562ca8fb3f4612b99",
+      "trigger": "on:\n  push:\n    paths:\n      - 'affirmation-library.js'\n      - 'quality/affirmation-artwork-remediation.json'\n      - 'scripts/report-affirmation-editorial-evidence.mjs'\n      - '.github/workflows/affirmation-editorial-evidence.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/approved-farewell-contract.yml",
+      "baseBlob": "28f82090d75b5ccce8a8defc68f189566f1e7a05",
+      "correctionBlob": "28f82090d75b5ccce8a8defc68f189566f1e7a05",
+      "reflectBlob": "28f82090d75b5ccce8a8defc68f189566f1e7a05",
+      "trigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/calendar-smoke.yml",
+      "baseBlob": "c47e1e24adc965812c4f85b7425f85c40f90fbc2",
+      "correctionBlob": "c47e1e24adc965812c4f85b7425f85c40f90fbc2",
+      "reflectBlob": "c47e1e24adc965812c4f85b7425f85c40f90fbc2",
+      "trigger": "on:\n  pull_request:\n    types: [opened, synchronize, reopened]\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/cinematic-journey.yml",
+      "baseBlob": "6b80c94d0e90aae189ee116ae3a36f88b995a543",
+      "correctionBlob": "6b80c94d0e90aae189ee116ae3a36f88b995a543",
+      "reflectBlob": "6b80c94d0e90aae189ee116ae3a36f88b995a543",
+      "trigger": "on:\n  pull_request:\n    paths:\n      - 'welcome.html'\n      - 'index.html'\n      - 'affirmation-library.html'\n      - 'cinematic-brand.css'\n      - 'scripts/check-cinematic-journey.cjs'\n      - '.github/workflows/cinematic-journey.yml'\n  push:\n    branches: [main]\n    paths:\n      - 'welcome.html'\n      - 'index.html'\n      - 'affirmation-library.html'\n      - 'cinematic-brand.css'\n      - 'scripts/check-cinematic-journey.cjs'\n      - '.github/workflows/cinematic-journey.yml'",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-access-policy.yml",
+      "baseBlob": "7feb3c57b090a5ebc70d1022f69c1da76b1fcf90",
+      "correctionBlob": "7feb3c57b090a5ebc70d1022f69c1da76b1fcf90",
+      "reflectBlob": "7feb3c57b090a5ebc70d1022f69c1da76b1fcf90",
+      "trigger": "on:\n  push:\n    paths:\n      - 'lib/finance/authorization.mjs'\n      - 'scripts/test-finance-authorization.mjs'\n      - '.github/workflows/finance-access-policy.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-assistant-qa.yml",
+      "baseBlob": "c61f6a9c9ef7636f4d64a9be7a3c862b2f802efd",
+      "correctionBlob": "c61f6a9c9ef7636f4d64a9be7a3c862b2f802efd",
+      "reflectBlob": "c61f6a9c9ef7636f4d64a9be7a3c862b2f802efd",
+      "trigger": "on:\n  push:\n    paths:\n      - 'lib/finance/assistant-queries.mjs'\n      - 'scripts/test-finance-assistant.mjs'\n      - '.github/workflows/finance-assistant-qa.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-contracted-mrr.yml",
+      "baseBlob": "4710e639e98e62a3b80cb59865cf4667450c06f8",
+      "correctionBlob": "4710e639e98e62a3b80cb59865cf4667450c06f8",
+      "reflectBlob": "4710e639e98e62a3b80cb59865cf4667450c06f8",
+      "trigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-invoice-number.yml",
+      "baseBlob": "7e390551c495d36a3cbddd856a349b8c2641ba28",
+      "correctionBlob": "7e390551c495d36a3cbddd856a349b8c2641ba28",
+      "reflectBlob": "7e390551c495d36a3cbddd856a349b8c2641ba28",
+      "trigger": "on:\n  push:\n    paths:\n      - 'lib/finance/**'\n      - 'scripts/test-finance-invoice-number.mjs'\n      - '.github/workflows/finance-invoice-number.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-pdf-validation.yml",
+      "baseBlob": "4089e6ed7a4e51b5cda96d01152de87fc4201880",
+      "correctionBlob": "4089e6ed7a4e51b5cda96d01152de87fc4201880",
+      "reflectBlob": "4089e6ed7a4e51b5cda96d01152de87fc4201880",
+      "trigger": "on:\n  pull_request:\n  push:\n    branches: [main]",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-preview-qa.yml",
+      "baseBlob": "ab15388b6b161c1ac5ab8a263308301afadec924",
+      "correctionBlob": "ab15388b6b161c1ac5ab8a263308301afadec924",
+      "reflectBlob": "ab15388b6b161c1ac5ab8a263308301afadec924",
+      "trigger": "on:\n  push:\n    paths:\n      - 'finance-design-preview.html'\n      - 'assets/js/finance-design-preview.js'\n      - 'assets/js/finance-reporting-preview.js'\n      - 'assets/js/finance-reporting-engine.js'\n      - 'assets/js/finance-assistant-engine.js'\n      - 'assets/js/finance-assistant-preview.js'\n      - 'assets/js/finance-analytics-preview.js'\n      - 'functions/_middleware.js'\n      - 'scripts/test-finance-preview.mjs'\n      - 'scripts/test-simulated-commerce.mjs'\n      - 'scripts/fixtures/simulated-commerce.mjs'\n      - '.github/workflows/finance-preview-qa.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/finance-reporting-qa.yml",
+      "baseBlob": "1daa711aa510912a87ea3b8bfcb0cb7e42b5d69d",
+      "correctionBlob": "1daa711aa510912a87ea3b8bfcb0cb7e42b5d69d",
+      "reflectBlob": "1daa711aa510912a87ea3b8bfcb0cb7e42b5d69d",
+      "trigger": "on:\n  push:\n    paths:\n      - 'lib/finance/reporting.mjs'\n      - 'scripts/test-finance-reporting.mjs'\n      - '.github/workflows/finance-reporting-qa.yml'\n  pull_request:\n  workflow_dispatch:",
+      "preliminaryReview": "PR trigger present; review filters"
+    },
+    {
+      "path": ".github/workflows/free-visual-qa.yml",
+      "baseBlob": "e62bd7ffc15a03dffd8257b0875ec132a1095220",
+      "correctionBlob": "e62bd7ffc15a03dffd8257b0875ec132a1095220",
+      "reflectBlob": "e62bd7ffc15a03dffd8257b0875ec132a1095220",
+      "trigger": "on:\n  workflow_dispatch:\n    inputs:\n      base_url:\n        description: \"Cloudflare preview URL or production URL\"\n        required: false\n        default: \"https://kindelora.pages.dev\"\n  schedule:\n    - cron: \"20 5 * * 0\"\n  pull_request:\n    paths:\n      - \"index.html\"\n      - \"affirmations/artwork/**\"\n      - \"tests/test_live_affirmation_gallery.py\"\n      - \".github/workflows/free-visual-qa.yml\"",
+      "preliminaryReview": "PR trigger present; review filters"
+    }
+  ]
+}
