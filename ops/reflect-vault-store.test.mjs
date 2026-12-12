@@ -1,0 +1,22 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openSyntheticStore} from './reflect-vault-store.mjs';
+const resolve=s=>({a:{authenticated:true,accountId:'alice',canWrite:true},b:{authenticated:true,accountId:'bob',canWrite:true},cancelled:{authenticated:true,accountId:'alice',canWrite:false}}[s]);
+const envelope=(revision=1,byte=42)=>({version:1,revision,iv:Array(12).fill(byte),ciphertext:Array(17).fill(byte)});
+function fixture(t) {const dir=mkdtempSync(join(tmpdir(),'reflect-synthetic-'));const path=join(dir,'vault.db');let db=openSyntheticStore(path,resolve);t.after(()=>{db.close();rmSync(dir,{recursive:true,force:true});});return {get db(){return db;},reopen(){db.close();db=openSyntheticStore(path,resolve);},path};}
+test('durable encrypted entry survives close and reopen',t=>{const f=fixture(t);f.db.save('a','entry',0,envelope());f.reopen();assert.deepEqual(f.db.read('a','entry'),envelope());});
+test('account isolation and export scoping',t=>{const {db}=fixture(t);db.save('a','entry',0,envelope());assert.equal(db.read('b','entry'),null);assert.deepEqual(db.exportEncrypted('b'),[]);db.save('b','entry',0,envelope(1,7));assert.deepEqual(db.read('a','entry'),envelope());assert.deepEqual(db.read('b','entry'),envelope(1,7));});
+test('unknown session denied for every operation',t=>{const {db}=fixture(t);for(const action of [()=>db.save('unknown','entry',0,envelope()),()=>db.read('unknown','entry'),()=>db.exportEncrypted('unknown'),()=>db.remove('unknown','entry',1)])assert.throws(action,/Access denied/);});
+test('cancellation preserves read export delete, not write',t=>{const {db}=fixture(t);db.save('a','entry',0,envelope());assert.deepEqual(db.read('cancelled','entry'),envelope());assert.equal(db.exportEncrypted('cancelled').length,1);assert.throws(()=>db.save('cancelled','entry',1,envelope(2)),/Access denied/);db.remove('cancelled','entry',1);assert.equal(db.read('a','entry'),null);});
+test('identical retry is idempotent',t=>{const {db}=fixture(t);assert.equal(db.save('a','entry',0,envelope()).replayed,false);assert.equal(db.save('a','entry',0,envelope()).replayed,true);assert.equal(db.exportEncrypted('a').length,1);});
+test('conflicting same revision rejected',t=>{const {db}=fixture(t);db.save('a','entry',0,envelope());assert.throws(()=>db.save('a','entry',0,envelope(1,7)),/Revision conflict/);});
+test('revision advances and stale retry cannot overwrite',t=>{const {db}=fixture(t);db.save('a','entry',0,envelope(3));db.save('a','entry',3,envelope(5));assert.throws(()=>db.save('a','entry',0,envelope(3)),/Revision conflict/);assert.deepEqual(db.read('a','entry'),envelope(5));});
+test('second database connection cannot overwrite newer revision',t=>{const f=fixture(t),other=openSyntheticStore(f.path,resolve);try{f.db.save('a','entry',0,envelope());other.save('a','entry',1,envelope(2));assert.throws(()=>f.db.save('a','entry',1,envelope(3)),/Revision conflict/);}finally{other.close();}});
+test('delete prevents resurrection even after reopen',t=>{const f=fixture(t);f.db.save('a','entry',0,envelope());f.db.remove('a','entry',1);f.reopen();assert.equal(f.db.read('a','entry'),null);assert.deepEqual(f.db.exportEncrypted('a'),[]);assert.throws(()=>f.db.save('a','entry',1,envelope(2)),/Entry deleted/);});
+test('stale or foreign delete rejected',t=>{const {db}=fixture(t);db.save('a','entry',0,envelope(2));assert.throws(()=>db.remove('a','entry',1),/Revision conflict/);assert.throws(()=>db.remove('b','entry',2),/Revision conflict/);assert.deepEqual(db.read('a','entry'),envelope(2));});
+test('plaintext fields rejected',t=>{const {db}=fixture(t);assert.throws(()=>db.save('a','entry',0,{...envelope(),text:'synthetic private text'}),/Invalid encrypted envelope/);assert.deepEqual(db.exportEncrypted('a'),[]);});
+test('malformed and sparse envelope rejected',t=>{const {db}=fixture(t);const e=envelope();delete e.iv[0];assert.throws(()=>db.save('a','entry',0,e),/Invalid encrypted envelope/);assert.throws(()=>db.save('a','entry',0,{...envelope(),ciphertext:[1]}),/Invalid encrypted envelope/);});
+test('invalid identifier and nonadvancing revision rejected',t=>{const {db}=fixture(t);assert.throws(()=>db.save('a','../bad',0,envelope()),/Invalid entry/);assert.throws(()=>db.save('a','entry',1,envelope()),/Revision must advance/);});
