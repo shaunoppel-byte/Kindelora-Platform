@@ -125,3 +125,26 @@
 @media(prefers-reduced-motion:reduce){.rf-page details{transition:none}}
 }
 @media(forced-colors:active){.rf-journal-cover,.rf-book-cover{forced-color-adjust:auto}.rf-hero-art::after,.rf-launch-art::after{display:none}.rf-page .rf-cta,.rf-launch-card .rf-cta{border:2px solid ButtonText;box-shadow:none}}
+
+/* Approved visual reference layout: introduction only; no changes to other pages or print. */
+@media screen {
+.rf-reflect-intro .rf-hero-copy .rf-kicker{justify-content:center;text-align:center;letter-spacing:.18em}
+.rf-reflect-intro .rf-hero-copy .rf-kicker::after{content:"";width:24px;height:1px;background:#d8b772;flex:0 0 24px}
+.rf-reflect-intro .rf-hero-copy{text-align:center;background:radial-gradient(ellipse at 50% 0,#294b37 0%,transparent 58%),linear-gradient(160deg,#102f25,#061e1a)}
+.rf-reflect-intro .rf-hero-copy h1{color:#fff1d2;text-shadow:0 2px 6px #0005}
+.rf-reflect-intro .rf-hero-copy h1 span{color:#f2c877}
+.rf-reflect-intro .rf-hero-copy>p:not(.rf-kicker):not(.rf-lead):not(.rf-small){margin-inline:auto}
+.rf-reflect-intro .rf-hero-copy .rf-cta{width:min(100%,360px);min-height:54px;background:linear-gradient(120deg,#ffdf94,#dca343);border:2px solid #ffe6ae;box-shadow:0 5px 24px #e6b75d35;color:#142e25}
+.rf-reflect-intro .rf-moment-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:22px 0 16px}
+.rf-reflect-intro .rf-moment-nav a{min-width:0;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:8px 3px;text-decoration:none;color:#fff4db;font:600 .76rem/1.35 system-ui,sans-serif;overflow-wrap:normal}
+.rf-reflect-intro .rf-moment-icon{width:37px;height:37px;display:grid;place-items:center;border:1px solid #e6c27a;border-radius:10px;font:1.45rem/1 Georgia,serif;color:#f2cd88;background:#09271e}
+.rf-reflect-intro #free-reflection{scroll-margin-top:16px}
+@media(max-width:680px){
+.rf-reflect-intro .rf-hero-art{aspect-ratio:5/3}
+.rf-reflect-intro .rf-hero-copy{padding:24px 18px 26px}
+.rf-reflect-intro .rf-hero-copy .rf-kicker::after{width:16px;flex-basis:16px}
+.rf-reflect-intro .rf-moment-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.rf-reflect-intro .rf-moment-nav a{min-height:72px;font-size:.81rem}
+}
+}
+@media(forced-colors:active){.rf-reflect-intro .rf-moment-icon{border:1px solid CanvasText;color:LinkText}}
