@@ -3,8 +3,9 @@ import {provisionRecovery,recoverKey} from '../reflect-recovery.mjs';
 import {sealApprovedEntry,openEntry} from '../reflect-vault-envelope.mjs';
 import {start,transition} from '../reflect-review-prototype.mjs';
 import {datedId,validDay,encodeDated,decodeEntry} from './timeline.mjs';
+import {sealRecording,openRecording} from './recording-envelope.mjs';
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
-export function createJournalClient({account,transport,active}){
+export function createJournalClient({account,transport,active,recordings}){
  if(!id(account)||typeof transport!=='function'||typeof active!=='function')throw Error('Unavailable');
  let key=null,draft=null,entry=null,day=null,pending=null,setup=null,busy=false,generation=0,controller=null;
  const state=()=>({locked:!key,busy,phase:pending?'retry':draft?.phase??(setup?'setup':'idle'),day});
@@ -14,7 +15,11 @@ export function createJournalClient({account,transport,active}){
  function editReady(){ready();if(!key||!draft||pending)throw Error('Draft unavailable');}
  async function run(fn){ready();busy=true;const g=generation,c=new AbortController();controller=c;try{return await fn(g,c.signal);}finally{busy=false;controller=null;}}
  async function call(body,g,signal){check(g);const response=await transport(body,signal);check(g);if(response?.status===401||response?.status===403){lock();throw Error('Access unavailable');}if(response?.status!==200)throw Error('Request not confirmed');const payload=await response.json();check(g);if(!payload||!Object.hasOwn(payload,'result'))throw Error('Invalid response');return payload.result;}
+ function recordingReady(record,op){if(!key||draft||pending||!id(record)||typeof recordings?.[op]!=='function')throw Error('Recording unavailable');}
  return Object.freeze({state,lock,
+  async saveRecording(record,{text,audio}={},confirmed=false,externalSignal){return run(async(g,s)=>{recordingReady(record,'create');if(confirmed!==true||externalSignal?.aborted)throw Error('Approval required');const envelope=await sealRecording(key,account,record,{text,audio,approved:true});check(g);if(externalSignal?.aborted)throw Error('Recording cancelled');const result=await recordings.create(record,envelope,externalSignal?AbortSignal.any([s,externalSignal]):s);check(g);if(externalSignal?.aborted||result?.created!==true)throw Error('Recording not confirmed');return {record,created:true};});},
+  async readRecording(record){return run(async(g,s)=>{recordingReady(record,'read');const e=await recordings.read(record,s);check(g);if(e===null)return null;const result=await openRecording(key,account,record,e);try{check(g);return result;}catch(e){result.audio.fill(0);throw e;}});},
+  async deleteRecording(record,confirmed=false){return run(async(g,s)=>{recordingReady(record,'remove');if(confirmed!==true)throw Error('Confirmation required');const result=await recordings.remove(record,s);check(g);if(result?.deleted!==true)throw Error('Deletion not confirmed');return result;});},
   async beginSetup(vault){return run(async g=>{if(key||setup||!id(vault))throw Error('Setup unavailable');const p=await provisionRecovery(account,vault,1);try{check(g);setup={vault,record:p.record};return p.secret;}catch(e){p.secret.fill(0);throw e;}});},
   async confirmSetup(secret){return run(async(g,s)=>{if(!setup||key)throw Error('Setup unavailable');const p=setup,k=await recoverKey(secret,account,p.vault,1,p.record);check(g);const r=await call({operation:'setup',vault:p.vault,record:p.record},g,s);if(r?.created!==true||typeof r.replayed!=='boolean')throw Error('Setup not confirmed');setup=null;key=k;});},
   async restore(secret){return run(async(g,s)=>{if(key||setup)throw Error('Restore unavailable');const r=await call({operation:'restore'},g,s);const k=await recoverKey(secret,account,r?.vault,r?.epoch,r?.record);check(g);key=k;});},
