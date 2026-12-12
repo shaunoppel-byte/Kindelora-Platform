@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createHandoff,handoffSchema,proof} from './handoff.mjs';
+const audience='https://vault.example.invalid',verifier='a'.repeat(64);
+function fixture(t){const sql=new DatabaseSync(':memory:');sql.exec(handoffSchema);t.after(()=>sql.close());let clock=1000,active=true;const db={prepare:q=>({bind:(...args)=>({run:async()=>({success:true,meta:{changes:sql.prepare(q).run(...args).changes}}),first:async()=>sql.prepare(q).get(...args)??null})})};const make=(opts={})=>createHandoff({db,audience,enabled:true,now:()=>clock,verifyActive:async()=>active,...opts});const x=make();return {x,sql,make,advance:n=>clock+=n,revoke:()=>active=false,issue:async(subject='alice')=>x.issue({subject,challenge:await proof(verifier),origin:audience}),consume:(code,over={})=>x.consume({code,verifier,origin:audience,...over})};}
+test('one-time exchange stores hash not code and consumes exactly once',async t=>{const f=fixture(t),code=await f.issue();const row=f.sql.prepare('SELECT * FROM reflect_handoff').get();assert.equal(row.code_hash,await proof(code));assert.notEqual(row.code_hash,code);assert.deepEqual(await f.consume(code),{subject:'alice'});await assert.rejects(f.consume(code));});
+test('wrong proof or audience rejected, valid redemption still possible',async t=>{const f=fixture(t),code=await f.issue();await assert.rejects(f.consume(code,{verifier:'b'.repeat(64)}));await assert.rejects(f.consume(code,{origin:'https://other.invalid'}));assert.equal((await f.consume(code)).subject,'alice');});
+test('expired code denied at exact deadline',async t=>{const f=fixture(t),code=await f.issue();f.advance(60000);await assert.rejects(f.consume(code));});
+test('concurrent redemptions yield only one success',async t=>{const f=fixture(t),code=await f.issue();const r=await Promise.allSettled([f.consume(code),f.consume(code)]);assert.equal(r.filter(x=>x.status==='fulfilled').length,1);});
+test('revoked member cannot redeem and code is burned',async t=>{const f=fixture(t),code=await f.issue();f.revoke();await assert.rejects(f.consume(code));assert.equal(f.sql.prepare('SELECT count(*) n FROM reflect_handoff').get().n,0);await assert.rejects(f.issue());});
+test('QA identity and disabled exchange denied',async t=>{const f=fixture(t);await assert.rejects(f.issue('wellbeing-prod-qa-1'));assert.throws(()=>f.make({enabled:false}));});
