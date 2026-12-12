@@ -1,0 +1,36 @@
+{
+  "name": "kindelora-reflect-source-staging",
+  "main": "source-worker.mjs",
+  "compatibility_date": "2026-12-12",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "REFLECT_STAGING_ENABLED": "false",
+    "REFLECT_STAGING_INVENTORY": "{\"environment\":\"staging\",\"vaultName\":\"kindelora-reflect-staging\",\"memberName\":\"kindelora-reflect-member-staging\",\"referenceName\":\"kindelora-reflect-source-ref-staging\",\"vaultId\":\"f670da2f-3f95-4421-baef-84549a2e80aa\",\"memberId\":\"7bd24ce0-7d25-4121-8b83-ab02f9650e91\",\"referenceId\":\"8d37aa61-d7fd-4eca-b6ae-d414b2b30b72\"}",
+    "REFLECT_SOURCE_ORIGIN": "https://member.example.invalid",
+    "REFLECT_VAULT_ORIGIN": "https://vault.example.invalid"
+  },
+  "d1_databases": [
+    {
+      "binding": "REFLECT_MEMBER_DB",
+      "database_name": "kindelora-reflect-member-staging",
+      "database_id": "7bd24ce0-7d25-4121-8b83-ab02f9650e91"
+    },
+    {
+      "binding": "REFLECT_REFERENCE_DB",
+      "database_name": "kindelora-reflect-source-ref-staging",
+      "database_id": "8d37aa61-d7fd-4eca-b6ae-d414b2b30b72"
+    }
+  ],
+  "services": [
+    {
+      "binding": "REFLECT_ISSUANCE",
+      "service": "kindelora-reflect-vault-staging",
+      "entrypoint": "ReflectIssuance"
+    }
+  ]
+}
