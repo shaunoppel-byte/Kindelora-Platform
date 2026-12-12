@@ -1,0 +1,15 @@
+from playwright.sync_api import sync_playwright,expect
+from pathlib import Path
+root=Path(__file__).parent
+# Test DOM wiring with explicit mock controller/recovery. No browser crypto claim.
+mock='''function createRecoverySession(){return {beginSetup:async()=>new Uint8Array(32).fill(7),confirmSetup:async()=>{},lock(){}}}function createWritingController(){let text='',saved='',phase='locked';return {restore:async s=>{if(s[0]!==7)throw Error('wrong');phase='idle'},lock(){text='';phase='locked'},begin(){phase='writing';text=''},edit(t){text=t;phase='writing'},review(){phase='review';return text},approve(){if(phase!=='review')throw Error('review');phase='approved'},async save(){if(phase!=='approved')throw Error('approve');saved=text;entries.set('fake',{revision:1});phase='idle'},async read(){return {text:saved}},discard(){text='';phase='idle'}}}'''
+html=(root/'reflect-browser-fixture.html').read_text().replace("script-src 'self'","script-src 'unsafe-inline'")
+module='\n'.join(l for l in (root/'reflect-browser-fixture.mjs').read_text().splitlines() if not l.startswith('import ')).replace('crypto.randomUUID()',"'synthetic-entry'")
+html=html.replace('<script type="module" src="./reflect-browser-fixture.mjs"></script>', '<script>'+mock+'\n'+module+'</script>')
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+ for w,h in [(320,640),(393,852),(1440,900)]:
+  context=b.new_context(viewport={'width':w,'height':h},service_workers='block');page=context.new_page();unexpected=[];errors=[]
+  page.on('pageerror',lambda e: errors.append(str(e)));page.route('**/*',lambda r:(unexpected.append(r.request.url),r.abort()));page.set_content(html)
+  page.click('#start');expect(page.locator('#recoveryCode')).to_have_text('07'*32);code=page.locator('#recoveryCode').inner_text();page.fill('#secret',code);page.click('#confirm');expect(page.locator('#idle')).to_be_visible();page.click('#newEntry');expect(page.locator('#reviewButton')).to_be_disabled();page.fill('#draft','Fictional <script>sample</script> 🌿');page.click('#reviewButton');expect(page.locator('#reviewText')).to_have_text('Fictional <script>sample</script> 🌿');page.click('#edit');page.fill('#draft','Corrected fictional memory 🌿');page.click('#reviewButton');page.click('#approve');expect(page.locator('#idle')).to_be_visible();page.click('#retrieve');expect(page.locator('#savedText')).to_have_text('Corrected fictional memory 🌿');page.click('#lock');expect(page.locator('#savedText')).to_have_text('');expect(page.locator('#draft')).to_have_value('');page.fill('#secret','0'*64);page.click('#restore');expect(page.locator('#status')).to_have_text('Action unavailable. Check your sample and try again.');page.fill('#secret',code);page.click('#restore');expect(page.locator('#idle')).to_be_visible();page.click('#retrieve');expect(page.locator('#savedText')).to_have_text('Corrected fictional memory 🌿');assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1');assert not unexpected,unexpected;assert not errors,errors;print(f'{w}x{h}: DOM fixture PASS');context.close()
+ b.close()
