@@ -21,7 +21,7 @@ CREATE TABLE reflect_entry (
          typeof(ciphertext)='blob' AND length(ciphertext) BETWEEN 17 AND 60016))
 );
 
-CREATE TABLE reflect_handoff_v2(code_hash TEXT PRIMARY KEY,subject TEXT NOT NULL,source_ref TEXT NOT NULL,challenge TEXT NOT NULL,audience TEXT NOT NULL,expires INTEGER NOT NULL);
-CREATE TABLE reflect_session(token_hash TEXT PRIMARY KEY,subject TEXT NOT NULL,source_ref TEXT NOT NULL,audience TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE TABLE reflect_handoff_v2(code_hash TEXT PRIMARY KEY NOT NULL CHECK(length(code_hash)=64 AND code_hash NOT GLOB '*[^0-9a-f]*'),subject TEXT NOT NULL,source_ref TEXT NOT NULL CHECK(length(source_ref)=64 AND source_ref NOT GLOB '*[^0-9a-f]*'),challenge TEXT NOT NULL CHECK(length(challenge)=64 AND challenge NOT GLOB '*[^0-9a-f]*'),audience TEXT NOT NULL,expires INTEGER NOT NULL CHECK(typeof(expires)='integer' AND expires BETWEEN 1 AND 9007199254740991));
+CREATE TABLE reflect_session(token_hash TEXT PRIMARY KEY NOT NULL CHECK(length(token_hash)=64 AND token_hash NOT GLOB '*[^0-9a-f]*'),subject TEXT NOT NULL,source_ref TEXT NOT NULL CHECK(length(source_ref)=64 AND source_ref NOT GLOB '*[^0-9a-f]*'),audience TEXT NOT NULL,expires INTEGER NOT NULL CHECK(typeof(expires)='integer' AND expires BETWEEN 1 AND 9007199254740991));
 CREATE INDEX reflect_session_expiry ON reflect_session(expires);
 CREATE INDEX reflect_handoff_v2_expiry ON reflect_handoff_v2(expires);
