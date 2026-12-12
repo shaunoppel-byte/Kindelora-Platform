@@ -1,0 +1,11 @@
+<section class="reflection-library" aria-labelledby="library-title">
+ <div class="library-hero"><p class="library-kicker">KINDELORA · REFLECT</p><h2 id="library-title">My Reflection Library</h2><p>Keep the words that matter. Return to your own reflections, at your own pace.</p></div>
+ <div data-library="body">
+  <div class="library-save"><h3>Keep this moment</h3><p>Save the approved recording and its exact narration together. This does not download a copy.</p><label><input type="checkbox" data-library="saveConsent" disabled>Save this recording to my private library.</label><button type="button" data-library="save" disabled>Save recording</button></div>
+  <div class="library-grid">
+   <div><h3>Your saved recordings</h3><p class="library-note">Open one recording at a time. These items are not ordered by date.</p><button type="button" data-library="refresh">Open / refresh library</button><div class="library-list" data-library="list"></div><button type="button" data-library="next" disabled>Load more</button></div>
+   <div data-library="selected" hidden><h3>Return to your words</h3><p class="library-transcript" data-library="text"></p><audio id="library-audio" preload="none"></audio><div class="library-actions"><button type="button" data-library="play">Play</button><button type="button" data-library="pause">Pause</button><label>Speed <select data-library="speed"><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select></label></div><div class="library-delete"><label><input type="checkbox" data-library="deleteConsent">Permanently delete this saved recording and narration.</label><button type="button" data-library="remove" disabled>Delete recording</button></div></div>
+  </div>
+ </div>
+ <p data-library="status" role="status" aria-live="polite"></p>
+</section>
