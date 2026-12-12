@@ -9,7 +9,7 @@ import {verifyMemberPlusAccess} from '../../functions/_lib/plus-trial-member-acc
 import {createSourceAuthority,sourceReferenceSchema} from './source-authority.mjs';
 import {createVaultSessions,sessionSchema} from './vault-session.mjs';
 import {createBoundSourceHandoff,createVaultHttp} from './vault-http.mjs';
-import {createJournalService} from './service.mjs';
+import {createStagingJournalService} from './service.mjs';
 import {provisionRecovery,recoverKey} from '../reflect-recovery.mjs';
 import {sealApprovedEntry,openEntry} from '../reflect-vault-envelope.mjs';
 import {proof} from './handoff.mjs';
@@ -25,13 +25,15 @@ async function fixture(t){
  const access=subject=>verifyMemberPlusAccess({env,verifiedIdentitySubject:subject,now:new Date(clock).toISOString()});
  const source=createBoundSourceHandoff({enabled:true,sourceOrigin,vaultOrigin:origin,ready,member,verifyMemberPlusAccess:({verifiedIdentitySubject})=>access(verifiedIdentitySubject),hasVault:async subject=>Boolean(vault.prepare('SELECT owner FROM reflect_vault WHERE owner=?').get(subject)),sourceReference:authority.sourceReference,sessions});
  const api=createVaultHttp({origin,sessions,now:()=>clock,enabled:true});
- const service=createJournalService({vaultDb,memberDb:env.DB,origin,enabled:true,authenticate:api.authenticate,verifyEntitlement:async subject=>{const a=await access(subject);return {subject,verified:a.entitled===true,entitled:a.entitled===true};}});
+ const inventory={environment:'staging',vaultName:'kindelora-reflect-staging',vaultId:'00000000-0000-4000-8000-000000000001',memberId:'00000000-0000-4000-8000-000000000002',referenceId:'00000000-0000-4000-8000-000000000003'};
+ const options={vaultDb,origin,inventory,enabled:true,authenticate:api.authenticate,verifyEntitlement:async subject=>{const a=await access(subject);return {subject,verified:a.entitled===true,entitled:a.entitled===true};}};
+ const service=createStagingJournalService(options);
  const request=(base,path,body={},headers={})=>new Request(base+path,{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body:JSON.stringify(body)});
  const issue=async(bearer=token)=>source(request(sourceOrigin,'/api/member/reflect-handoff',{challenge:await proof(verifier)},{cookie:'kindelora_session='+bearer}),env);
  const login=async(bearer=token)=>{const a=await issue(bearer);assert.equal(a.status,200);const r=await api.handle(request(origin,'/api/reflect/redeem',{code:(await a.json()).code,verifier}));assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];};
  const send=(cookie,body)=>service(request(origin,'/api/journal',body,{cookie}));
  const cancel=(id=alice)=>members.prepare('UPDATE plus_subscriptions SET status=?,current_period_end=? WHERE customer_id=?').run('cancelled',new Date(clock).toISOString(),id);
- return {members,refs,vault,env,issue,login,send,cancel,request};
+ return {members,refs,vault,env,issue,login,send,cancel,request,options};
 }
 async function setup(f,cookie,id=alice){const p=await provisionRecovery(id,'vault',1);assert.equal((await f.send(cookie,{operation:'setup',vault:'vault',record:p.record})).status,200);return p;}
 const seal=(p,id=alice,revision=1)=>sealApprovedEntry(p.key,id,'entry',{phase:'approved',approval:revision,review:'read',revision,text});
@@ -40,3 +42,6 @@ test('expired cancelled subscriber can re-enter and read/export/delete but canno
 test('other authenticated member cannot retrieve or delete owner data; caller supplied owner rejected',async t=>{const f=await fixture(t),a=await f.login(),b=await f.login(otherToken),p=await setup(f,a),q=await setup(f,b,bob);try{assert.equal((await f.send(a,{operation:'create',entry:'entry',envelope:await seal(p)})).status,200);assert.equal((await (await f.send(b,{operation:'read',entry:'entry'})).json()).result,null);assert.notEqual((await f.send(b,{operation:'delete',entry:'entry',expected:1})).status,200);assert.equal((await f.send(b,{operation:'read',entry:'entry',owner:alice})).status,400);assert.equal(f.vault.prepare('SELECT deleted FROM reflect_entry').get().deleted,0);}finally{p.secret.fill(0);q.secret.fill(0);}});
 test('unchanged source logout denies further journal requests',async t=>{const f=await fixture(t),a=await f.login(),p=await setup(f,a);try{const r=await logout({request:f.request(sourceOrigin,'/api/member/logout',{}, {cookie:'kindelora_session='+token}),env:f.env});assert.equal(r.status,200);assert.equal((await f.send(a,{operation:'restore'})).status,401);}finally{p.secret.fill(0);}});
 test('free non-owner denied handoff; unknown entitlement denies writes but preserves existing export',async t=>{const f=await fixture(t),a=await f.login(),p=await setup(f,a);try{f.cancel(bob);assert.equal((await f.issue(otherToken)).status,403);assert.equal((await f.send(a,{operation:'create',entry:'entry',envelope:await seal(p)})).status,200);f.members.exec('DROP TABLE plus_subscriptions');assert.equal((await f.send(a,{operation:'update',entry:'entry',expected:1,envelope:await seal(p,alice,2)})).status,403);assert.equal((await f.send(a,{operation:'export',cursor:'',limit:20})).status,200);}finally{p.secret.fill(0);}});
+
+test('staging inventory must identify distinct databases; no production or unknown configuration',async t=>{const f=await fixture(t);const cookie=await f.login();for(const inventory of [undefined,{...f.options.inventory,environment:'production'},{...f.options.inventory,vaultName:'member-db'},{...f.options.inventory,vaultId:f.options.inventory.memberId},{...f.options.inventory,referenceId:'bad'}]){let called=0;const h=createStagingJournalService({...f.options,inventory,authenticate:async()=>{called++;return null;}});const r=await h(f.request(origin,'/api/journal',{operation:'restore'},{cookie}));assert.equal(r.status,503);assert.equal(called,0);}});
+test('source revocation during entitlement check prevents journal write',async t=>{const f=await fixture(t),cookie=await f.login(),p=await setup(f,cookie);try{const h=createStagingJournalService({...f.options,verifyEntitlement:async subject=>{const result=await f.options.verifyEntitlement(subject);f.members.exec('DELETE FROM member_sessions');return result;}});const r=await h(f.request(origin,'/api/journal',{operation:'create',entry:'entry',envelope:await seal(p)},{cookie}));assert.equal(r.status,401);assert.equal(f.vault.prepare('SELECT count(*) n FROM reflect_entry').get().n,0);}finally{p.secret.fill(0);}});
