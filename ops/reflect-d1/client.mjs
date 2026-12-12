@@ -2,12 +2,13 @@
 import {provisionRecovery,recoverKey} from '../reflect-recovery.mjs';
 import {sealApprovedEntry,openEntry} from '../reflect-vault-envelope.mjs';
 import {start,transition} from '../reflect-review-prototype.mjs';
+import {datedId,validDay,encodeDated,decodeEntry} from './timeline.mjs';
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 export function createJournalClient({account,transport,active}){
  if(!id(account)||typeof transport!=='function'||typeof active!=='function')throw Error('Unavailable');
- let key=null,draft=null,entry=null,pending=null,setup=null,busy=false,generation=0,controller=null;
- const state=()=>({locked:!key,busy,phase:pending?'retry':draft?.phase??(setup?'setup':'idle')});
- function lock(){generation++;controller?.abort();key=null;draft=null;entry=null;pending=null;setup=null;}
+ let key=null,draft=null,entry=null,day=null,pending=null,setup=null,busy=false,generation=0,controller=null;
+ const state=()=>({locked:!key,busy,phase:pending?'retry':draft?.phase??(setup?'setup':'idle'),day});
+ function lock(){generation++;controller?.abort();key=null;draft=null;entry=null;day=null;pending=null;setup=null;}
  function check(g){if(g!==generation||active()!==account){lock();throw Error('Session changed');}}
  function ready(){check(generation);if(busy)throw Error('Operation in progress');}
  function editReady(){ready();if(!key||!draft||pending)throw Error('Draft unavailable');}
@@ -17,12 +18,14 @@ export function createJournalClient({account,transport,active}){
   async beginSetup(vault){return run(async g=>{if(key||setup||!id(vault))throw Error('Setup unavailable');const p=await provisionRecovery(account,vault,1);try{check(g);setup={vault,record:p.record};return p.secret;}catch(e){p.secret.fill(0);throw e;}});},
   async confirmSetup(secret){return run(async(g,s)=>{if(!setup||key)throw Error('Setup unavailable');const p=setup,k=await recoverKey(secret,account,p.vault,1,p.record);check(g);const r=await call({operation:'setup',vault:p.vault,record:p.record},g,s);if(r?.created!==true||typeof r.replayed!=='boolean')throw Error('Setup not confirmed');setup=null;key=k;});},
   async restore(secret){return run(async(g,s)=>{if(key||setup)throw Error('Restore unavailable');const r=await call({operation:'restore'},g,s);const k=await recoverKey(secret,account,r?.vault,r?.epoch,r?.record);check(g);key=k;});},
-  begin(entryId){ready();if(!key||draft||pending||!id(entryId))throw Error('Draft unavailable');entry=entryId;draft=start();},
-  edit(text){editReady();draft=transition(draft,{type:'edit',text});return draft.revision;},
+  begin(entryId){ready();if(!key||draft||pending||!id(entryId)||datedId(entryId))throw Error('Draft unavailable');entry=entryId;day=null;draft=start();},
+  beginDated(value){ready();if(!key||draft||pending||!validDay(value))throw Error('Draft unavailable');entry='d2_'+crypto.randomUUID();day=value;draft=start();return entry;},
+  edit(text){editReady();if(day!==null)encodeDated(day,text);draft=transition(draft,{type:'edit',text});return draft.revision;},
   review(){editReady();draft=transition(draft,{type:'review',revision:draft.revision,method:'read',completed:true});return draft.text;},
   approve(confirmed){editReady();draft=transition(draft,{type:'approve',revision:draft.revision,confirmed});},
-  discard(){editReady();draft=null;entry=null;},
-  async save(){return run(async(g,s)=>{if(!key||(!pending&&draft?.phase!=='approved'))throw Error('Approval required');if(!pending){const e=await sealApprovedEntry(key,account,entry,draft);check(g);pending={operation:'create',entry,envelope:e};draft=null;}const p=pending,r=await call(p,g,s);if(r?.revision!==p.envelope.revision||typeof r.replayed!=='boolean')throw Error('Save not confirmed');pending=null;entry=null;return r;});},
-  async read(entryId){return run(async(g,s)=>{if(!key||draft||pending||!id(entryId))throw Error('Read unavailable');const e=await call({operation:'read',entry:entryId},g,s);if(e===null)return null;const text=await openEntry(key,account,entryId,e.revision,e);check(g);return text;});}
+  discard(){editReady();draft=null;entry=null;day=null;},
+  async save(){return run(async(g,s)=>{if(!key||(!pending&&draft?.phase!=='approved'))throw Error('Approval required');if(!pending){const e=await sealApprovedEntry(key,account,entry,day===null?draft:{...draft,text:encodeDated(day,draft.text)});check(g);pending={operation:'create',entry,envelope:e};draft=null;}const p=pending,r=await call(p,g,s);if(r?.revision!==p.envelope.revision||typeof r.replayed!=='boolean')throw Error('Save not confirmed');pending=null;entry=null;day=null;return r;});},
+  async read(entryId){return run(async(g,s)=>{if(!key||draft||pending||!id(entryId))throw Error('Read unavailable');const e=await call({operation:'read',entry:entryId},g,s);if(e===null)return null;const text=await openEntry(key,account,entryId,e.revision,e);check(g);return decodeEntry(entryId,text).text;});},
+  async list(cursor='',limit=10){return run(async(g,s)=>{if(!key||draft||pending||(cursor!==''&&!id(cursor))||!Number.isSafeInteger(limit)||limit<1||limit>10)throw Error('List unavailable');const page=await call({operation:'export',cursor,limit},g,s);if(!Array.isArray(page)||page.length>limit)throw Error('Invalid page');const entries=[];let prior=cursor;for(const row of page){if(!id(row?.entry)||row.entry<=prior)throw Error('Invalid page');prior=row.entry;const text=await openEntry(key,account,row.entry,row.envelope?.revision,row.envelope);check(g);entries.push(decodeEntry(row.entry,text));}return {entries,nextCursor:page.length===limit?prior:null};});}
  });
 }
