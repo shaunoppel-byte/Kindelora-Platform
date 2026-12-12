@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {createSignedAttestationReader} from './gp23-signed-attestation-reader.mjs';
+const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+const pem=publicKey.export({type:'spki',format:'pem'});
+const now=1780000000000;
+const purpose='oppel-gp23-release-attestation-v1';
+const binding={repository:'shaunoppel-byte/Kindelora-Platform',prNumber:1411,head:'a'.repeat(40),base:'b'.repeat(40)};
+const evidence={...binding,inventoryVerified:true,expected:[{workflowId:1,jobs:['validate']}],review:null,founderApproval:null};
+function signed(overrides={},key=privateKey){const payload=JSON.stringify({purpose,issuedAt:now-1000,expiresAt:now+60000,evidence,...overrides});return {payload,signature:sign(null,Buffer.from(purpose+'\n'+payload),key).toString('base64url')};}
+const reader=(env,opts={})=>createSignedAttestationReader({trustedPublicKey:pem,now:()=>now,loadEnvelope:async()=>env,...opts});
+test('authentic exact-revision evidence is returned without manufacturing approvals',async()=>assert.deepEqual(await reader(signed())(binding),evidence));
+test('payload tampering fails',async()=>{const x=signed();x.payload=x.payload.replace('1411','1412');await assert.rejects(reader(x)(binding));});
+test('foreign signer fails',async()=>assert.rejects(reader(signed({},generateKeyPairSync('ed25519').privateKey))(binding)));
+test('expiry and future issuance fail',async()=>{for(const x of [{expiresAt:now},{issuedAt:now+1},{expiresAt:now+16*60*1000}])await assert.rejects(reader(signed(x))(binding));});
+test('wrong revision, base, repo or PR fails',async()=>{for(const x of [{head:'c'.repeat(40)},{base:'c'.repeat(40)},{prNumber:1412},{repository:'other/repo'}])await assert.rejects(reader(signed({evidence:{...evidence,...x}}))(binding));});
+test('missing independent inventory verification fails',async()=>assert.rejects(reader(signed({evidence:{...evidence,inventoryVerified:false}}))(binding)));
+test('wrong purpose fails despite valid signature',async()=>assert.rejects(reader(signed({purpose:'other'}))(binding)));
+test('unsigned extra envelope or payload fields fail',async()=>{await assert.rejects(reader({...signed(),key:pem})(binding));await assert.rejects(reader(signed({other:true}))(binding));});
+test('malformed signature or oversized payload fails',async()=>{for(const x of [{...signed(),signature:'bad'},{...signed(),payload:'x'.repeat(524289)}])await assert.rejects(reader(x)(binding));});
+test('unavailable trusted store fails closed',async()=>assert.rejects(reader(null,{loadEnvelope:async()=>{throw Error('private data');}})(binding),/Independent release attestation invalid/));
+test('unsupported key type or malformed key rejected',()=>{for(const k of ['invalid',generateKeyPairSync('rsa',{modulusLength:2048}).publicKey.export({type:'spki',format:'pem'})])assert.throws(()=>reader(signed(),{trustedPublicKey:k}));});
+test('invalid binding and clock fail',async()=>{await assert.rejects(reader(signed())({...binding,head:binding.base}));await assert.rejects(reader(signed(),{now:()=>NaN})(binding));});
+test('freshness reevaluated on every read',async()=>{let clock=now;const r=reader(signed(),{now:()=>clock});await r(binding);clock=now+60000;await assert.rejects(r(binding));});
