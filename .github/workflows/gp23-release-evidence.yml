@@ -15,4 +15,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/gp23-release-evidence.test.mjs scripts/gp23-github-snapshot.test.mjs scripts/gp23-check-provenance.test.mjs scripts/gp23-full-ci-reconciliation.test.mjs scripts/gp23-trusted-gate-decision.test.mjs scripts/gp23-trusted-check-publisher.test.mjs scripts/gp23-production-app-client.test.mjs scripts/gp23-attested-evidence-collector.test.mjs
+      - run: node --test scripts/gp23-release-evidence.test.mjs scripts/gp23-github-snapshot.test.mjs scripts/gp23-check-provenance.test.mjs scripts/gp23-full-ci-reconciliation.test.mjs scripts/gp23-trusted-gate-decision.test.mjs scripts/gp23-trusted-check-publisher.test.mjs scripts/gp23-production-app-client.test.mjs scripts/gp23-attested-evidence-collector.test.mjs scripts/gp23-signed-attestation-reader.test.mjs
