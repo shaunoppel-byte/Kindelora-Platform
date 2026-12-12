@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {proof} from './handoff.mjs';
+import {createVaultSessions,sessionSchema} from './vault-session.mjs';
+import {createBoundSourceHandoff,createVaultHttp} from './vault-http.mjs';
+const sourceOrigin='https://member.example.invalid',origin='https://vault.example.invalid',sourceRef='a'.repeat(64),verifier='b'.repeat(64),name='__Host-reflect_session';
+function fixture(t){
+ const sql=new DatabaseSync(':memory:');sql.exec(sessionSchema);t.after(()=>sql.close());let clock=1000,active=true,entitled=true,existing=true,ref=sourceRef,subject='alice';
+ const db={prepare:q=>({bind:(...args)=>({run:async()=>({success:true,meta:{changes:Number(sql.prepare(q).run(...args).changes)}}),first:async()=>sql.prepare(q).get(...args)??null})})};
+ const sessions=createVaultSessions({db,audience:origin,enabled:true,now:()=>clock,verifySourceSession:async()=>({subject:'alice',sourceRef,active,expires:1000000})});
+ const source=createBoundSourceHandoff({enabled:true,sourceOrigin,vaultOrigin:origin,ready:()=>true,member:async()=>({id:subject,email_verified_at:'2026-12-01'}),verifyMemberPlusAccess:async()=>({entitled,reason:entitled?'active':'not_entitled'}),hasVault:async()=>existing,sourceReference:async({subject})=>{assert.equal(subject,'alice');return ref;},sessions});
+ const api=createVaultHttp({origin,sessions,now:()=>clock,enabled:true});
+ const req=(base,path,body={},headers={},method='POST')=>new Request(base+path,{method,headers:{origin:base,'content-type':'application/json',...headers},...(method==='GET'?{}:{body:JSON.stringify(body)})});
+ const issue=async(over={})=>source(req(sourceOrigin,'/api/member/reflect-handoff',{challenge:await proof(verifier),...over}),{});
+ const code=async()=>{const r=await issue();assert.equal(r.status,200);return (await r.json()).code;};
+ const redeem=async(c,over={},headers={})=>api.handle(req(origin,'/api/reflect/redeem',{code:c,verifier,...over},headers));
+ const login=async()=>{const r=await redeem(await code());assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];};
+ const auth=cookie=>api.authenticate(req(origin,'/api/journal',{}, {cookie}));
+ const logout=cookie=>api.handle(req(origin,'/api/reflect/logout',{}, {cookie}));
+ return {sql,sessions,api,req,issue,code,redeem,login,auth,logout,disable:()=>active=false,advance:n=>clock+=n,free:()=>entitled=false,absent:()=>existing=false,badRef:()=>ref='c'.repeat(64),qa:()=>subject='wellbeing-prod-qa-1'};
+}
+test('bound source to redemption to journal auth, host-only secure cookie and no bearer in JSON',async t=>{const f=fixture(t),code=await f.code(),r=await f.redeem(code);assert.equal(r.status,200);assert.deepEqual(await r.json(),{authenticated:true});const c=r.headers.get('set-cookie');assert.match(c,/^__Host-reflect_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=300$/);assert.equal(r.headers.get('cache-control'),'no-store, private');assert.equal(r.headers.get('access-control-allow-origin'),null);assert.equal((await f.auth(c.split(';')[0])).id,'alice');assert.equal((await f.redeem(code)).status,503);});
+test('untrusted source ref and client-supplied reference rejected',async t=>{const f=fixture(t);assert.equal((await f.issue({sourceRef})).status,400);f.badRef();assert.equal((await f.issue()).status,503);assert.equal(f.sql.prepare('SELECT count(*) n FROM reflect_handoff_v2').get().n,0);});
+test('invalid verifier, origin, content type and body do not consume valid code',async t=>{const f=fixture(t),c=await f.code();assert.equal((await f.redeem(c,{verifier:'d'.repeat(64)})).status,503);assert.equal((await f.redeem(c,{}, {origin:sourceOrigin})).status,403);assert.equal((await f.redeem(c,{}, {'content-type':'text/plain'})).status,403);assert.equal((await f.redeem(c,{subject:'bob'})).status,400);assert.equal((await f.redeem(c)).status,200);});
+test('logout revokes server token and clears cookie',async t=>{const f=fixture(t),cookie=await f.login(),r=await f.logout(cookie);assert.equal(r.status,200);assert.equal(r.headers.get('set-cookie'),name+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');assert.equal(await f.auth(cookie),null);assert.equal((await f.logout(cookie)).status,200);});
+test('replacement revokes prior session and issues a different one',async t=>{const f=fixture(t),old=await f.login(),r=await f.redeem(await f.code(),{}, {cookie:old});assert.equal(r.status,200);const fresh=r.headers.get('set-cookie').split(';')[0];assert.notEqual(fresh,old);assert.equal(await f.auth(old),null);assert.ok(await f.auth(fresh));});
+test('auth rejects duplicates, wrong route, source cookie, origin and expired session',async t=>{const f=fixture(t),cookie=await f.login();assert.equal(await f.auth(cookie+'; '+cookie),null);assert.equal(await f.auth('kindelora_session='+ 'a'.repeat(64)),null);assert.equal(await f.api.authenticate(f.req(origin,'/api/other',{}, {cookie})),null);assert.equal(await f.api.authenticate(f.req(origin,'/api/journal',{}, {cookie,origin:sourceOrigin})),null);f.advance(300000);assert.equal(await f.auth(cookie),null);});
+test('source revocation blocks redemption and existing authentication',async t=>{const f=fixture(t),cookie=await f.login(),c=await f.code();f.disable();assert.equal((await f.redeem(c)).status,503);assert.equal(await f.auth(cookie),null);});
+test('free owner retains access but free non-owner and QA cannot obtain code',async t=>{const f=fixture(t);f.free();assert.equal((await f.issue()).status,200);f.absent();assert.equal((await f.issue()).status,403);f.qa();assert.equal((await f.issue()).status,401);});
+test('disabled adapters do not authenticate or issue cookie; invalid logout body rejected',async t=>{const f=fixture(t),cookie=await f.login(),disabled=createVaultHttp({origin,sessions:f.sessions});assert.equal((await disabled.handle(f.req(origin,'/api/reflect/logout',{}, {cookie}))).status,503);assert.equal(await disabled.authenticate(f.req(origin,'/api/journal',{}, {cookie})),null);for(const body of [true,[],{token:'a'.repeat(64)}])assert.equal((await f.api.handle(f.req(origin,'/api/reflect/logout',body,{cookie}))).status,400);assert.ok(await f.auth(cookie));});
