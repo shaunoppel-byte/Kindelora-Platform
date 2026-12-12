@@ -4,7 +4,7 @@ import {ready,member,hash,tokenFrom,originOK,random} from '../../functions/api/m
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x)&&!x.startsWith('wellbeing-prod-qa-');
 const ttl=360000;
-export const sourceReferenceSchema=`CREATE TABLE reflect_source_ref(ref_hash TEXT PRIMARY KEY,subject TEXT NOT NULL,session_hash TEXT NOT NULL,expires INTEGER NOT NULL);
+export const sourceReferenceSchema=`CREATE TABLE reflect_source_ref(ref_hash TEXT PRIMARY KEY NOT NULL CHECK(length(ref_hash)=64 AND ref_hash NOT GLOB '*[^0-9a-f]*'),subject TEXT NOT NULL,session_hash TEXT NOT NULL CHECK(length(session_hash)=64 AND session_hash NOT GLOB '*[^0-9a-f]*'),expires INTEGER NOT NULL CHECK(typeof(expires)='integer' AND expires BETWEEN 1 AND 9007199254740991));
 CREATE INDEX reflect_source_ref_expiry ON reflect_source_ref(expires);`;
 export function createSourceAuthority({env,referenceDb,sourceOrigin,now=Date.now,enabled=false}={}){
  if(enabled!==true||!ready(env)||typeof env.DB?.prepare!=='function'||typeof referenceDb?.prepare!=='function'||referenceDb===env.DB||typeof sourceOrigin!=='string'||!sourceOrigin.startsWith('https://')||new URL(sourceOrigin).origin!==sourceOrigin)throw Error('Source authority unavailable');
