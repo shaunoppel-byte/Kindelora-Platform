@@ -13,6 +13,7 @@ import {createStagingJournalService} from './service.mjs';
 import {provisionRecovery,recoverKey} from '../reflect-recovery.mjs';
 import {sealApprovedEntry,openEntry} from '../reflect-vault-envelope.mjs';
 import {proof} from './handoff.mjs';
+import {createPrivateAuthorityHandler,createPrivateAuthorityClient} from './private-authority.mjs';
 const sourceOrigin='https://member.example.invalid',origin='https://vault.example.invalid',verifier='b'.repeat(64),alice='alice-test',bob='bob-test',token='a'.repeat(64),otherToken='d'.repeat(64);
 const text='Fictional private reflection — a quiet morning.';
 function wrap(sql){const row=r=>r?Object.fromEntries(Object.entries(r).map(([k,v])=>[k,v instanceof Uint8Array?[...v]:v])):null;return {prepare:q=>({bind:(...args)=>{const a=/\?[1-9]/.test(q)?[Object.fromEntries(args.map((x,i)=>['?'+(i+1),x]))]:args;return {run:async()=>({success:true,meta:{changes:Number(sql.prepare(q).run(...a).changes)}}),first:async()=>row(sql.prepare(q).get(...a)),all:async()=>({success:true,results:sql.prepare(q).all(...a).map(row)})};}})};}
@@ -21,12 +22,15 @@ async function fixture(t){
  members.exec('CREATE TABLE members(id TEXT PRIMARY KEY,email_normalized TEXT,email_verified_at TEXT,disabled_at TEXT); CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT); CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT); CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT); CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);');refs.exec(sourceReferenceSchema);vault.exec('PRAGMA foreign_keys=ON');vault.exec(sessionSchema);vault.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
  const clock=Date.now(),env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'fictional-pepper-for-testing-only-0000',DB:wrap(members)},referenceDb=wrap(refs),vaultDb=wrap(vault),expires=new Date(clock+900000).toISOString();
  for(const [id,bearer] of [[alice,token],[bob,otherToken]]){members.prepare('INSERT INTO members VALUES(?,?,?,?)').run(id,id+'@example.invalid','2026-01-01',null);members.prepare('INSERT INTO member_sessions VALUES(?,?,?)').run(await hash(bearer+env.MEMBER_AUTH_PEPPER),id,expires);members.prepare('INSERT INTO plus_customers VALUES(?,?)').run(id,id);members.prepare('INSERT INTO plus_subscriptions VALUES(?,?,?,?)').run(id,'KIN','active',expires);}
- const authority=createSourceAuthority({env,referenceDb,sourceOrigin,now:()=>clock,enabled:true}),sessions=createVaultSessions({db:vaultDb,audience:origin,verifySourceSession:authority.verifySourceSession,now:()=>clock,enabled:true});
+ const authority=createSourceAuthority({env,referenceDb,sourceOrigin,now:()=>clock,enabled:true});
  const access=subject=>verifyMemberPlusAccess({env,verifiedIdentitySubject:subject,now:new Date(clock).toISOString()});
+ const privateHandler=createPrivateAuthorityHandler({verifySourceSession:authority.verifySourceSession,readEntitlement:access,enabled:true});
+ const privateClient=createPrivateAuthorityClient({binding:{fetch:privateHandler},enabled:true});
+ const sessions=createVaultSessions({db:vaultDb,audience:origin,verifySourceSession:privateClient.verifySourceSession,now:()=>clock,enabled:true});
  const source=createBoundSourceHandoff({enabled:true,sourceOrigin,vaultOrigin:origin,ready,member,verifyMemberPlusAccess:({verifiedIdentitySubject})=>access(verifiedIdentitySubject),hasVault:async subject=>Boolean(vault.prepare('SELECT owner FROM reflect_vault WHERE owner=?').get(subject)),sourceReference:authority.sourceReference,sessions});
  const api=createVaultHttp({origin,sessions,now:()=>clock,enabled:true});
  const inventory={environment:'staging',vaultName:'kindelora-reflect-staging',vaultId:'00000000-0000-4000-8000-000000000001',memberId:'00000000-0000-4000-8000-000000000002',referenceId:'00000000-0000-4000-8000-000000000003'};
- const options={vaultDb,origin,inventory,enabled:true,authenticate:api.authenticate,verifyEntitlement:async subject=>{const a=await access(subject);return {subject,verified:a.entitled===true,entitled:a.entitled===true};}};
+ const options={vaultDb,origin,inventory,enabled:true,authenticate:api.authenticate,verifyEntitlement:privateClient.verifyEntitlement};
  const service=createStagingJournalService(options);
  const request=(base,path,body={},headers={})=>new Request(base+path,{method:'POST',headers:{origin:base,'content-type':'application/json',...headers},body:JSON.stringify(body)});
  const issue=async(bearer=token)=>source(request(sourceOrigin,'/api/member/reflect-handoff',{challenge:await proof(verifier)},{cookie:'kindelora_session='+bearer}),env);
