@@ -37,3 +37,23 @@ test('recovery never modifies foreign app check',async()=>{const h=recoveryHarne
 test('recovery denies moved revision before writing',async()=>{const h=recoveryHarness({move:true});assert.equal((await revokeCurrentGate(h.args)).revoked,false);assert.equal(h.writes.length,0);});
 test('recovery denies incomplete inventory',async()=>{const h=recoveryHarness({incomplete:true});assert.equal((await revokeCurrentGate(h.args)).revoked,false);assert.equal(h.writes.length,0);});
 test('unreachable recovery reports failure, never claims revocation',async()=>{const h=recoveryHarness({network:true});assert.equal((await revokeCurrentGate(h.args)).revoked,false);assert.equal(h.writes.length,0);});
+
+test('ambiguous own successes trigger independent recovery',async()=>{
+ const h=harness();const g=PRODUCTION_GATE;
+ for(const id of [998,999])h.state.snapshot.rawChecks.push({id,name:g.context,app:{id:g.appId},head_sha:head,status:'completed',conclusion:'success'});
+ let called=0;h.args.recoverCurrent=async n=>{assert.equal(n,1);called++;return {revoked:true};};
+ const r=await publishTrustedReleaseCheck(h.args);assert.equal(r.eligible,false);assert.equal(r.revoked,true);assert.equal(called,1);assert.equal(h.writes.length,0);
+});
+test('unverified create response triggers independent recovery',async()=>{
+ const h=harness();h.args.createCheck=async()=>({id:999,head_sha:head});let called=0;h.args.recoverCurrent=async()=>{called++;return {revoked:true};};
+ const r=await publishTrustedReleaseCheck(h.args);assert.equal(r.eligible,false);assert.equal(r.revoked,true);assert.equal(called,1);
+});
+test('independent recovery failure is not masked by single-check revocation',async()=>{
+ const h=harness((x,n)=>{if(n===3)x.snapshot.rawRuns[0].run_attempt=2;});
+ h.args.recoverCurrent=async()=>({revoked:false});
+ const r=await publishTrustedReleaseCheck(h.args);assert.equal(r.eligible,false);assert.equal(r.revoked,false);assert.deepEqual(h.writes.map(x=>x.conclusion),['success','failure']);
+});
+test('recovery requests all check records including historical duplicates',async()=>{
+ const h=recoveryHarness();const get=h.args.get;let sawAll=false;h.args.get=async path=>{if(path.includes('check-runs'))sawAll=path.includes('filter=all');return get(path);};
+ assert.equal((await revokeCurrentGate(h.args)).revoked,true);assert.equal(sawAll,true);
+});

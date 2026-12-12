@@ -28,7 +28,7 @@ export async function revokeCurrentGate({prNumber,get,updateCheck}={}){
   if(p.number!==prNumber||p.state!=='open'||p.base?.repo?.full_name!==g.repository||p.head?.repo?.full_name!==g.repository||p.base?.ref!=='main'||!sha(head)||!sha(base))return fail('unbound recovery revision');
   const all=[];let total;
   for(let page=1;page<=10;page++){
-   const q=await get('/commits/'+head+'/check-runs?per_page=100&page='+page);
+   const q=await get('/commits/'+head+'/check-runs?filter=all&per_page=100&page='+page);
    if(!Array.isArray(q.check_runs)||!Number.isSafeInteger(q.total_count)||q.total_count<0||total!==undefined&&total!==q.total_count)return fail('check inventory drift');
    total=q.total_count;all.push(...q.check_runs);
    if(q.check_runs.length<100)break;
@@ -67,33 +67,37 @@ export async function publishTrustedReleaseCheck({prNumber,collect,createCheck,u
   if(!check||!positive(check.id))return false;
   try {return confirm(await updateCheck(check.id,{status:'completed',conclusion:'failure',output:{title:'Release blocked',summary:'Evidence changed or could not be verified; fresh evaluation required.'}}),first.snapshot.head,'failure');}catch{return false;}
  };
+ // Every ambiguous publication or collection failure must attempt independent recovery.
+ const recover=async()=>{
+  let revoked=await invalidate();
+  if(typeof recoverCurrent==='function'){try{revoked=(await recoverCurrent(prNumber))?.revoked===true;}catch{revoked=false;}}
+  return revoked;
+ };
  try{
   first=await current();
   const decision=decideTrustedGate({...first,gate});
   const own=first.snapshot.rawChecks.filter(c=>c.name===gate.context);
-  if(own.length>1||own.some(c=>c.app?.id!==gate.appId||c.head_sha!==first.snapshot.head||!positive(c.id)))return fail('ambiguous or spoofed check');
+  if(own.length>1||own.some(c=>c.app?.id!==gate.appId||c.head_sha!==first.snapshot.head||!positive(c.id)))return {...fail('ambiguous or spoofed check'),revoked:await recover()};
   if(own.length===1){check=own[0];}
   const second=await current();
   const d2=decideTrustedGate({...second,gate});
   if(normalized(first.snapshot,first.evidence,gate)!==normalized(second.snapshot,second.evidence,gate)){
-   const revoked=await invalidate();
+   const revoked=await recover();
    return {...fail('evidence moved before publication'),revoked};
   }
   const eligible=decision.eligible===true&&d2.eligible===true;
   const conclusion=eligible?'success':'failure';
   const payload={status:'completed',conclusion,output:{title:eligible?'Full release gate passed':'Full release gate blocked',summary:eligible?'Trusted exact-revision CI, scope and release evidence reconciled.':'One or more required release controls were not verified.'}};
   const returned=check?await updateCheck(check.id,payload):await createCheck({name:gate.context,head_sha:first.snapshot.head,...payload});
-  if(!confirm(returned,first.snapshot.head,conclusion)||check&&returned.id!==check.id)return {...fail('publisher returned unexpected identity'),revoked:await invalidate()};
+  if(!confirm(returned,first.snapshot.head,conclusion)||check&&returned.id!==check.id)return {...fail('publisher returned unexpected identity'),revoked:await recover()};
   check=returned;
   const third=await current();
   const d3=decideTrustedGate({...third,gate});
   if(normalized(second.snapshot,second.evidence,gate)!==normalized(third.snapshot,third.evidence,gate)||eligible&&d3.eligible!==true){
-   return {...fail('evidence moved after publication'),revoked:await invalidate()};
+   return {...fail('evidence moved after publication'),revoked:await recover()};
   }
   return {published:true,eligible,checkId:check.id,head:first.snapshot.head,base:first.snapshot.base};
  }catch{
-  let revoked=await invalidate();
-  if(!revoked&&typeof recoverCurrent==='function'){try{revoked=(await recoverCurrent(prNumber))?.revoked===true;}catch{revoked=false;}}
-  return {...fail('trusted collection or publication failed'),revoked};
+  return {...fail('trusted collection or publication failed'),revoked:await recover()};
  }
 }

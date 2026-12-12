@@ -6,3 +6,6 @@ The next required production capability is the independent owner-controlled appl
 
 ## Stale check recovery candidate
 The publisher can invoke an independently authenticated current-head recovery callback after initial evidence collection fails. The recovery component only revokes the dedicated App's own current-head successful checks, checks complete paginated identity and revision consistency, and never writes success or merges. Host integration, durable supervision, API outage behavior, race-safe release enforcement, credential rotation and separate workflow bootstrap remain outstanding. A failed recovery must never be treated as permission to merge. This is not a production installation.
+
+## Ambiguous check and recovery hardening
+Recovery now requests all check records, including historical duplicates, and is attempted after ambiguous ownership, drift, unverified publication response or collection failure. A failed independent recovery is not masked by one successful check update. Four synthetic regression cases cover these paths. Still not a production host or outage-proof merge-time lease; do not activate native auto-merge or remove the temporary lock on the strength of these tests alone. Existing REFLECT release candidate remains unchanged.
