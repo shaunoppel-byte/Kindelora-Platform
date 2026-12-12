@@ -7,6 +7,8 @@ on:
     paths:
       - 'scripts/test-member-production-negative-paths.mjs'
       - '.github/workflows/member-production-safe-probes.yml'
+      - 'scripts/member-checkout-status-contract.mjs'
+      - 'scripts/member-checkout-status-contract.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -18,5 +20,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify live registration guards and disabled checkout without customer data
+      - name: Test declared-mode contract offline
+        run: node --test scripts/member-checkout-status-contract.test.mjs
+      - name: Verify live registration guards and non-initiating GET checkout without customer data
+        env:
+          KINDELORA_EXPECTED_IMMEDIATE_CHECKOUT_MODE: ${{ vars.KINDELORA_EXPECTED_IMMEDIATE_CHECKOUT_MODE }}
         run: node --test scripts/test-member-production-negative-paths.mjs
