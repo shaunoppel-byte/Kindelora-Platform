@@ -171,3 +171,9 @@
 }
 }
 @media(forced-colors:active){.rf-benefits a span{border:1px solid ButtonText}.rf-hero-art::after{display:none}.rf-hero-copy .rf-cta{box-shadow:none}}
+
+/* Approved keepsake photography: preserve complete artwork at every viewport. */
+.rf-legacy .rf-book-photo{padding:0;overflow:hidden;background:#061e19;border-radius:16px;box-shadow:0 12px 30px #0004;min-width:0}
+.rf-legacy .rf-book-photo img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:contain;max-width:100%;margin:auto}
+@media (min-width:681px){.rf-legacy .rf-book-photo{align-self:center}}
+@media (forced-colors:active){.rf-legacy .rf-book-photo{border:1px solid CanvasText;box-shadow:none}}
