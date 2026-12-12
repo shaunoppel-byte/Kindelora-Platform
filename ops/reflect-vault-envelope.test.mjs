@@ -17,3 +17,8 @@ test('altered revision metadata cannot authenticate',async()=>{const {key,e}=awa
 test('unknown version',async()=>{const {key,e}=await fixture();e.version=2;await assert.rejects(openEntry(key,'account-a','entry-a',1,e));});
 test('malformed nonce',async()=>{const {key,e}=await fixture();e.iv.pop();await assert.rejects(openEntry(key,'account-a','entry-a',1,e));});
 test('invalid byte',async()=>{const {key,e}=await fixture();e.ciphertext[0]=256;await assert.rejects(openEntry(key,'account-a','entry-a',1,e));});
+test('snapshot revision across async encryption',async()=>{const key=await createVaultKey();const state={...approved};const pending=sealApprovedEntry(key,'account-a','entry-a',state);state.revision=2;state.text='changed';const e=await pending;assert.equal(e.revision,1);assert.equal(await openEntry(key,'account-a','entry-a',1,e),approved.text);});
+test('sparse envelope rejected',async()=>{const {key,e}=await fixture();delete e.iv[0];await assert.rejects(openEntry(key,'account-a','entry-a',1,e));});
+test('unpaired surrogate rejected',async()=>assert.rejects(sealApprovedEntry(await createVaultKey(),'account-a','entry-a',{...approved,text:'\ud800'})));
+test('leading BOM preserved',async()=>{const key=await createVaultKey();const text='\ufeffSynthetic';const e=await sealApprovedEntry(key,'account-a','entry-a',{...approved,text});assert.equal(await openEntry(key,'account-a','entry-a',1,e),text);});
+test('maximum multibyte text round trip',async()=>{const key=await createVaultKey();const text='漢'.repeat(20000);const e=await sealApprovedEntry(key,'account-a','entry-a',{...approved,text});assert.equal(await openEntry(key,'account-a','entry-a',1,e),text);});
