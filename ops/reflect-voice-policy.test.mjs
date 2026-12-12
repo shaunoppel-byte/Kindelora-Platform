@@ -1,0 +1,17 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createVoiceReview} from './reflect-voice-policy.mjs';
+const local=run=>({verifiedLocal:true,run});
+const audio=()=>Uint8Array.of(1,2,3);
+const make=(transcriber=local(async()=> 'Fictional memory 🌿'),player=local(async()=>({completed:true})))=>createVoiceReview({transcriber,player});
+const start=async v=>v.transcribe(audio(),{consent:true});
+test('no consent or verified local engine means no transcription',async()=>{let calls=0;const v=make(local(async()=>{calls++;return 'fiction';}));await assert.rejects(v.transcribe(audio()));const remote=make({verifiedLocal:false,run:async()=>{calls++;}});await assert.rejects(start(remote));assert.equal(calls,0);});
+test('temporary owned audio bytes cleared after transcription',async()=>{let captured;const v=make(local(async b=>{captured=b;return 'fiction';}));await start(v);assert.deepEqual([...captured],[0,0,0]);assert.equal(v.snapshot().phase,'draft');});
+test('free-flow exact transcript review and explicit handoff',async()=>{const v=make();await start(v);assert.throws(()=>v.handoff());v.read();assert.throws(()=>v.approve(false));v.approve(true);assert.equal(v.handoff().text,'Fictional memory 🌿');assert.equal(v.snapshot().text,'');assert.throws(()=>v.handoff());});
+test('edit invalidates prior review and approval',async()=>{const v=make();await start(v);v.read();v.approve(true);v.edit('Corrected fictional memory');assert.throws(()=>v.handoff());v.read();v.approve(true);assert.equal(v.handoff().text,'Corrected fictional memory');});
+test('listen plays exact transcript and still needs approval',async()=>{let spoken;const v=make(undefined,local(async s=>{spoken=s;return {completed:true};}));await start(v);v.edit('Corrected 🌿');await v.listen();assert.equal(spoken,'Corrected 🌿');assert.throws(()=>v.handoff());v.approve(true);assert.equal(v.handoff().text,spoken);});
+test('remote or incomplete playback never grants review',async()=>{for(const p of [{verifiedLocal:false,run:async()=>({completed:true})},local(async()=>({completed:false}))]){const v=make(undefined,p);await start(v);await assert.rejects(v.listen());assert.throws(()=>v.approve(true));assert.equal(v.snapshot().phase,'draft');}});
+test('cancel during transcription blocks late text and clears owned buffer',async()=>{let finish,signal,owned;const v=make(local((b,o)=>{owned=b;signal=o.signal;return new Promise(r=>finish=r);}));const p=start(v);v.cancel();assert.equal(signal.aborted,true);finish('late');await assert.rejects(p);assert.equal(v.snapshot().text,'');assert.deepEqual([...owned],[0,0,0]);});
+test('cancel during playback blocks late review',async()=>{let finish;const v=make(undefined,local(()=>new Promise(r=>finish=r)));await start(v);const p=v.listen();v.cancel();finish({completed:true});await assert.rejects(p);assert.throws(()=>v.approve(true));assert.equal(v.snapshot().text,'');});
+test('failed transcription leaves no draft and clears audio',async()=>{let b;const v=make(local(async x=>{b=x;throw Error('synthetic failure');}));await assert.rejects(start(v));assert.equal(v.snapshot().phase,'idle');assert.deepEqual([...b],[0,0,0]);});
+test('empty or oversized inputs and transcript denied',async()=>{const v=make();await assert.rejects(v.transcribe(new Uint8Array(),{consent:true}));await assert.rejects(v.transcribe(new Uint8Array(8*1024*1024+1),{consent:true}));await assert.rejects(start(make(local(async()=> ' '))));await assert.rejects(start(make(local(async()=> 'x'.repeat(20001)))));});
