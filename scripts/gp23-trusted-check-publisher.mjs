@@ -14,7 +14,43 @@ function normalized(s,e,g){
  const canonical=x=>Array.isArray(x)?x.map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
  return fingerprint(canonical({head:s.head,base:s.base,observedHead:s.observedHead,observedBase:s.observedBase,open:s.open,draft:s.draft,mergeable:s.mergeable,upToDate:s.upToDate,rulesVerified:s.rulesVerified,noBypass:s.noBypass,inventoryComplete:s.inventoryComplete,files:s.files,required:s.required,runs:s.rawRuns?.map(r=>[r.id,r.workflow_id,r.path,r.check_suite_id,r.event,r.head_sha,r.status,r.conclusion,r.run_attempt]),checks:s.rawChecks?.filter(c=>c.name!==g.context).map(c=>[c.id,c.name,c.app?.id,c.check_suite?.id,c.head_sha,c.status,c.conclusion]),evidence:e,gate:g}));
 }
-export async function publishTrustedReleaseCheck({prNumber,collect,createCheck,updateCheck}={}){
+
+// Recovery uses only an authenticated, fixed-repository client, not the
+// attestation collector. It can revoke current-head success, never publish it.
+// A reachable GitHub API and an independently supervised host are still needed.
+export async function revokeCurrentGate({prNumber,get,updateCheck}={}){
+ const fail=reason=>({revoked:false,reason});
+ if(!positive(prNumber)||typeof get!=='function'||typeof updateCheck!=='function')return fail('invalid recovery dependencies');
+ const g=PRODUCTION_GATE;
+ try{
+  const path='/pulls/'+prNumber;
+  const p=await get(path),head=p.head?.sha,base=p.base?.sha;
+  if(p.number!==prNumber||p.state!=='open'||p.base?.repo?.full_name!==g.repository||p.head?.repo?.full_name!==g.repository||p.base?.ref!=='main'||!sha(head)||!sha(base))return fail('unbound recovery revision');
+  const all=[];let total;
+  for(let page=1;page<=10;page++){
+   const q=await get('/commits/'+head+'/check-runs?per_page=100&page='+page);
+   if(!Array.isArray(q.check_runs)||!Number.isSafeInteger(q.total_count)||q.total_count<0||total!==undefined&&total!==q.total_count)return fail('check inventory drift');
+   total=q.total_count;all.push(...q.check_runs);
+   if(q.check_runs.length<100)break;
+  }
+  if(all.length!==total||all.some(c=>!positive(c.id))||new Set(all.map(c=>c.id)).size!==all.length)return fail('incomplete recovery inventory');
+  const latest=await get(path);
+  if(latest.number!==prNumber||latest.state!=='open'||latest.head?.sha!==head||latest.base?.sha!==base)return fail('recovery revision moved');
+  const owned=all.filter(c=>c.name===g.context&&c.app?.id===g.appId&&c.head_sha===head);
+  const successful=owned.filter(c=>c.conclusion==='success');
+  let revoked=0;
+  for(const c of successful){
+   const out=await updateCheck(c.id,{status:'completed',conclusion:'failure',output:{title:'Release blocked',summary:'Fresh trusted release evidence unavailable; reevaluation required.'}});
+   if(out?.id!==c.id||out.name!==g.context||out.app?.id!==g.appId||out.head_sha!==head||out.status!=='completed'||out.conclusion!=='failure')return fail('revocation not confirmed');
+   revoked++;
+  }
+  const after=await get(path);
+  if(after.head?.sha!==head||after.base?.sha!==base||after.state!=='open')return fail('revision moved after recovery');
+  return {revoked:true,count:revoked,head,base};
+ }catch{return fail('recovery unavailable');}
+}
+
+export async function publishTrustedReleaseCheck({prNumber,collect,createCheck,updateCheck,recoverCurrent}={}){
  const fail=reason=>({published:false,eligible:false,reason});
  if(!positive(prNumber)||typeof collect!=='function'||typeof createCheck!=='function'||typeof updateCheck!=='function')return fail('invalid trusted dependencies');
  const gate={...PRODUCTION_GATE,prNumber};
@@ -56,6 +92,8 @@ export async function publishTrustedReleaseCheck({prNumber,collect,createCheck,u
   }
   return {published:true,eligible,checkId:check.id,head:first.snapshot.head,base:first.snapshot.base};
  }catch{
-  return {...fail('trusted collection or publication failed'),revoked:await invalidate()};
+  let revoked=await invalidate();
+  if(!revoked&&typeof recoverCurrent==='function'){try{revoked=(await recoverCurrent(prNumber))?.revoked===true;}catch{revoked=false;}}
+  return {...fail('trusted collection or publication failed'),revoked};
  }
 }
