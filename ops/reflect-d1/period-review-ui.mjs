@@ -1,5 +1,5 @@
 // View adapter for an unlocked review session. No speech engine or external export.
-export function mountPeriodReview(root,{model,session}){
+export function mountPeriodReview(root,{model,session,onApproved}){
  const doc=root.ownerDocument,$=id=>root.querySelector('#'+id),node=(tag,text)=>{const n=doc.createElement(tag);n.textContent=text;return n;};
  let locked=false,busy=false,generation=0,reviewed=false;
  function resetReview(){reviewed=false;$('preview').replaceChildren();$('approve').disabled=true;$('approved').textContent='';}
@@ -12,7 +12,7 @@ export function mountPeriodReview(root,{model,session}){
  $('suggest').onclick=safe(()=>{resetReview();session.clearDigest();const d=session.suggestDigest();$('draft').value=d.text;$('draftInfo').textContent=d.representedCount+' of '+d.selectedCount+' selected entries represented; '+d.omittedCount+' omitted. Suggested original passages, not an AI interpretation. Edit freely before reviewing.';});
  $('draft').oninput=safe(()=>{session.clearDigest();resetReview();$('draftInfo').textContent='Edited draft — review again before approval.';});
  $('review').onclick=safe(()=>{resetReview();if(!$('draft').value.trim()){ $('draftInfo').textContent='Write or suggest a draft before reviewing.';return;}session.useDigest($('draft').value);const narration=session.reviewNarration(),print=session.reviewPrint();$('preview').append(node('h3','Narration text'),node('p',narration),node('h3','PDF content'),node('p',print.title),node('p',print.note));for(const e of print.entries)$('preview').append(node('strong',e.day??'Undated'),node('blockquote',e.text));reviewed=true;$('approve').disabled=false;});
- $('approve').onclick=safe(()=>{if(!reviewed)throw Error('Review required');session.approveNarration(true);session.approvePrint(true);$('approved').textContent='Review approved. Private voice generation and PDF download are not enabled in this fixture.';});
+ $('approve').onclick=safe(()=>{if(!reviewed)throw Error('Review required');session.approveNarration(true);session.approvePrint(true);onApproved?.();$('approved').textContent=onApproved?'Review approved. Choose a separate export action.':'Review approved. Private voice generation and PDF download are not enabled in this fixture.';});
  $('load').onclick=safe(async g=>{await model.load();if(g===generation){choose();$('load').disabled=true;}});
  $('lock').onclick=lock;doc.defaultView.addEventListener('pagehide',lock);doc.addEventListener('visibilitychange',()=>{if(doc.hidden)lock();});choose();return {lock};
 }
