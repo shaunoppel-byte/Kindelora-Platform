@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {inspectTrustedHost} from './gp23-trusted-host-preflight.mjs';
+const config={prNumber:1411,privateKey:'synthetic',trustedPublicKey:'synthetic',loadEnvelope:async()=>null};
+const mocks=()=>({reader:()=>async()=>null,connect:async()=>({get:async()=>({}),createCheck:()=>{throw Error('must never publish')},updateCheck:()=>{throw Error('must never publish')}}),collect:async()=>({snapshot:{},evidence:{}})});
+test('reject invalid PR before connecting',async()=>{let called=false;const r=await inspectTrustedHost({...config,prNumber:0},{...mocks(),connect:async()=>{called=true}});assert.equal(called,false);assert.equal(r.stage,'invalid-pr');});
+test('bad signing configuration fails closed',async()=>{const r=await inspectTrustedHost(config,{...mocks(),reader:()=>{throw Error('secret')}});assert.deepEqual(r,{ready:false,stage:'attestation-config',published:false});});
+test('connectivity failure is redacted',async()=>{const r=await inspectTrustedHost(config,{...mocks(),connect:async()=>{throw Error('secret')}});assert.equal(r.stage,'app-connectivity');assert.equal(r.published,false);});
+test('missing app client read method fails',async()=>assert.equal((await inspectTrustedHost(config,{...mocks(),connect:async()=>({})})).stage,'app-connectivity'));
+test('missing evidence fails without writes',async()=>{const r=await inspectTrustedHost(config,{...mocks(),collect:async()=>{throw Error('secret')}});assert.equal(r.stage,'evidence-collection');assert.equal(r.published,false);});
+test('changed snapshots fail closed',async()=>{let n=0;const r=await inspectTrustedHost(config,{...mocks(),collect:async()=>({snapshot:{n:++n},evidence:{}})});assert.equal(r.stage,'evidence-drift');});
+test('stable but ineligible evidence cannot publish',async()=>{const r=await inspectTrustedHost(config,mocks());assert.deepEqual(r,{ready:false,stage:'release-not-eligible',published:false});});
+test('collector receives read-only access and exact PR twice',async()=>{let calls=0;const r=await inspectTrustedHost(config,{...mocks(),collect:async args=>{calls++;assert.deepEqual(Object.keys(args).sort(),['get','prNumber','readAttestation']);assert.equal(args.prNumber,1411);await args.get('/pulls/1411');return {snapshot:{},evidence:{}};}});assert.equal(calls,2);assert.equal(r.published,false);});
