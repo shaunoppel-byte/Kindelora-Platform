@@ -55,6 +55,17 @@
           "sizes": "any"
         }
       ]
+    },
+    {
+      "name": "REFLECT",
+      "short_name": "REFLECT",
+      "url": "/wellbeing/reflect.html",
+      "icons": [
+        {
+          "src": "/icon.svg",
+          "sizes": "any"
+        }
+      ]
     }
   ]
 }
