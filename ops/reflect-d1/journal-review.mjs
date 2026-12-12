@@ -1,5 +1,6 @@
 // Local presentation model. Caller must clear DOM on lock and identity changes.
 import {validDay,buildWeek} from './timeline.mjs';
+import {summarizePeriod} from './period-summary.mjs';
 const monthOK=m=>typeof m==='string'&&/^\d{4}-\d{2}$/.test(m)&&validDay(m+'-01');
 export function calendar(entries,month){
  if(!monthOK(month))throw Error('Invalid month');
@@ -19,6 +20,7 @@ export function createJournalReview({client,account,active}){
   day(value){check();if(value!==null&&!validDay(value))throw Error('Invalid day');return rows.filter(e=>e.day===value).map(e=>({...e}));},
   week(value){check();const report=buildWeek(rows,value);if(monday!==value){monday=value;selected.clear();}return {...report,candidates:rows.filter(e=>e.day!==null&&e.day>=report.start&&e.day<=report.end).sort((a,b)=>a.day.localeCompare(b.day)||a.entry.localeCompare(b.entry)).map(e=>({entry:e.entry,day:e.day})),coverage:coverage()};},
   select(entry,include){check();if(!monday||typeof include!=='boolean')throw Error('Selection unavailable');const next=new Set(selected);include?next.add(entry):next.delete(entry);buildWeek(rows,monday,[...next]);selected=next;},
+  period(kind,start,ids=[]){check();const report=summarizePeriod(rows,{kind,start,selected:ids});const candidates=rows.filter(e=>e.day!==null&&e.day>=report.start&&e.day<=report.end).sort((a,b)=>a.day.localeCompare(b.day)||a.entry.localeCompare(b.entry));return {...report,candidates:candidates.map(({entry,day})=>({entry,day})),selected:candidates.filter(e=>ids.includes(e.entry)).map(e=>({...e})),coverage:coverage()};},
   report(){check();if(!monday)throw Error('Choose a week');return {...buildWeek(rows,monday,[...selected]),coverage:coverage()};}
  });
 }
