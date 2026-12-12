@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {provisionRecovery,recoverKey} from './reflect-recovery.mjs';
+const setup=()=>provisionRecovery('account-a','vault-a',1);
+test('recovered key decrypts original synthetic ciphertext',async()=>{const {key,secret,record}=await setup();const iv=crypto.getRandomValues(new Uint8Array(12));const p=new TextEncoder().encode('Synthetic memory 🌿');const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,p);const recovered=await recoverKey(secret,'account-a','vault-a',1,record);assert.deepEqual(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},recovered,c)),p);secret.fill(0);});
+test('operational keys cannot be exported',async()=>{const {key,secret,record}=await setup();for(const k of [key,await recoverKey(secret,'account-a','vault-a',1,record)]){assert.equal(k.extractable,false);await assert.rejects(crypto.subtle.exportKey('raw',k));}});
+test('fresh independent secrets and nonces',async()=>{const a=await setup(),b=await setup();assert.notDeepEqual(a.secret,b.secret);assert.notDeepEqual(a.record.iv,b.record.iv);});
+test('record shape excludes recovery secret and plaintext key',async()=>{const {record}=await setup();assert.deepEqual(Object.keys(record).sort(),['epoch','iv','version','wrapped']);assert.equal(record.wrapped.length,48);});
+test('wrong recovery secret rejected',async()=>{const {record}=await setup();await assert.rejects(recoverKey(crypto.getRandomValues(new Uint8Array(32)),'account-a','vault-a',1,record));});
+for(const [name,account,vault,epoch] of [['wrong account','account-b','vault-a',1],['wrong vault','account-a','vault-b',1],['wrong epoch','account-a','vault-a',2]])test(name,async()=>{const {secret,record}=await setup();await assert.rejects(recoverKey(secret,account,vault,epoch,record));});
+test('forged epoch metadata rejected',async()=>{const {secret,record}=await setup();await assert.rejects(recoverKey(secret,'account-a','vault-a',2,{...record,epoch:2}));});
+for(const field of ['iv','wrapped'])test('tampered '+field,async()=>{const {secret,record}=await setup();record[field][0]^=1;await assert.rejects(recoverKey(secret,'account-a','vault-a',1,record));});
+test('sparse or extra metadata rejected',async()=>{const {secret,record}=await setup();await assert.rejects(recoverKey(secret,'account-a','vault-a',1,{...record,extra:'x'}));delete record.iv[0];await assert.rejects(recoverKey(secret,'account-a','vault-a',1,record));});
+test('unknown version and short secret denied',async()=>{const {secret,record}=await setup();await assert.rejects(recoverKey(secret,'account-a','vault-a',1,{...record,version:2}));await assert.rejects(recoverKey(new Uint8Array(31),'account-a','vault-a',1,record));});
+test('invalid account or epoch denied',async()=>{await assert.rejects(provisionRecovery('../bad','vault-a',1));await assert.rejects(provisionRecovery('account-a','vault-a',0));});
