@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {authorizeReflect} from './reflect-access-policy.mjs';
+const p={authenticated:true,verified:true,active:true,kind:'member',id:'alice'};
+const e={verified:true,entitled:true,subject:'alice'};
+const check=(changes={})=>authorizeReflect({principal:p,operation:'create',owner:'alice',entitlement:e,releaseApproved:true,...changes});
+test('default release disabled',()=>assert.equal(authorizeReflect().allowed,false));
+test('verified active owner with entitlement can write',()=>assert.equal(check().allowed,true));
+test('verified member may set up only when absence is established',()=>{assert.equal(check({operation:'setup',owner:null}).allowed,true);assert.equal(check({operation:'setup',owner:undefined}).allowed,false);assert.equal(check({operation:'setup'}).allowed,false);});
+test('unverified, disabled, anonymous and QA identities denied',()=>{for(const principal of [null,{...p,verified:false},{...p,active:false},{...p,authenticated:false},{...p,kind:'qa'},{...p,id:'wellbeing-prod-qa-123'}])assert.equal(check({principal}).allowed,false);});
+test('foreign owner denied for all entry operations',()=>{for(const operation of ['create','update','read','export','delete','restore'])assert.equal(check({operation,owner:'bob'}).allowed,false);});
+test('unknown entitlement never grants write',()=>{for(const entitlement of [null,{...e,verified:false},{...e,entitled:false},{...e,subject:'bob'}])assert.equal(check({entitlement}).allowed,false);});
+test('cancelled or unavailable membership does not block authenticated existing owner read export delete restore',()=>{for(const operation of ['read','export','delete','restore'])for(const entitlement of [null,{...e,entitled:false}])assert.equal(check({operation,entitlement}).allowed,true);});
+test('unsupported operations denied',()=>assert.equal(check({operation:'admin'}).allowed,false));
