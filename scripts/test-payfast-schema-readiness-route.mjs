@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {onRequestGet} from '../functions/api/plus/schema-readiness.js';
+import {onRequestGet as alias} from '../functions/api/member/commercial-readiness.js';
 const req=new Request('https://kindelora.pages.dev/api/plus/schema-readiness',{headers:{cookie:'kindelora_session='+'a'.repeat(64)}});
 const tables={
  members:['id','email_verified_at','disabled_at'],
@@ -19,7 +20,7 @@ const db={prepare(sql){
  const table=sql.match(/^PRAGMA table_info\(([a-z_]+)\)$/)?.[1];assert.ok(table);
  return {async all(){return {results:(tables[table]||[]).map(name=>({name,pk:(table==='plus_payfast_renewal_atomic_guard'&&name==='singleton'||table==='plus_payfast_renewal_events'&&name==='provider_transaction_id')?1:0,notnull:name==='expected_changes'?1:0}))}}};
 }};
-const env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'p'.repeat(40),DB:db};
+const env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'p'.repeat(40),DB:db,FINANCE_OWNER_MEMBER_ID:'member_12345678'};
 let r=await onRequestGet({request:new Request(req.url),env});assert.equal(r.status,401);
 r=await onRequestGet({request:req,env});assert.equal(r.status,200);assert.deepEqual(await r.json(),{ready:true,reason:'schema_present',liveSchemaReady:true,liveSchemaReason:'required_plus_schema_present',checkoutReady:false,productionPrerequisitesReady:false,releaseFlagsReady:false,merchantConfigured:false,atomicSchemaReady:false,recurringSchemaReady:false});
 delete tables.plus_payment_reconciliations;
@@ -42,3 +43,25 @@ r=await onRequestGet({request:req,env:configured});const positive=await r.json()
 r=await onRequestGet({request:req,env:{...configured,PAYFAST_LIVE_ITN_ENABLED:'false'}});{const denied=await r.json();assert.equal(denied.productionPrerequisitesReady,false);assert.equal(denied.checkoutReady,false);}
 delete tables.plus_payfast_recurring_links;
 r=await onRequestGet({request:req,env:configured});{const denied=await r.json();assert.equal(denied.productionPrerequisitesReady,false);assert.equal(denied.checkoutReady,false);}
+
+// Both old and new browser routes share a minimal customer contract.
+tables.plus_payfast_recurring_links=['initial_order_id','subscription_id','customer_id','plan_id','expected_zar_minor','provider_subscription_token'];
+for(const [route,handle] of [['/api/plus/schema-readiness',onRequestGet],['/api/member/commercial-readiness',alias]]){
+ const request=(suffix='',authenticated=true)=>new Request('https://kindelora.pages.dev'+route+suffix,{headers:authenticated?{cookie:'kindelora_session='+'a'.repeat(64)}:{}});
+ for(const identity of ['different_member','',undefined]){
+  const memberEnv={...configured,FINANCE_OWNER_MEMBER_ID:identity};
+  let response=await handle({request:request(),env:memberEnv});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{productionPrerequisitesReady:true});
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  response=await handle({request:request(),env:{...memberEnv,PAYFAST_LIVE_ITN_ENABLED:'false'}});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{productionPrerequisitesReady:false});
+  let schemaReads=0;
+  const tracedDb={prepare(sql){if(!sql.includes('FROM member_sessions'))schemaReads++;return db.prepare(sql)}};
+  response=await handle({request:request('?detail=1'),env:{...memberEnv,DB:tracedDb}});
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{ready:false,reason:'forbidden'});assert.equal(schemaReads,0);
+  response=await handle({request:request('?detail=1',false),env:memberEnv});assert.equal(response.status,401);
+ }
+ const ownerResponse=await handle({request:request('?detail=1'),env:configured});
+ assert.equal(ownerResponse.status,200);const ownerBody=await ownerResponse.json();assert.equal(ownerBody.productionPrerequisitesReady,true);assert.ok(ownerBody.merchantChecks);assert.ok(ownerBody.releaseChecks);assert.ok(!JSON.stringify(ownerBody).includes('test-passphrase'));
+}
+console.log('PASS: both aliases preserve customer readiness and restrict detailed diagnostics before schema inspection');

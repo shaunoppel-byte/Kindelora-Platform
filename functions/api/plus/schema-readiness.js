@@ -1,4 +1,4 @@
-// Authenticated, read-only D1 payment schema readiness.
+// Authenticated checkout availability; detailed diagnostics are owner-only.
 // No migrations, checkout, secrets, table names or entitlement changes.
 import {reply,ready,member} from '../member/_auth.js';
 import {inspectPaymentSchema} from '../../_lib/payfast-d1-schema-readiness.js';
@@ -8,6 +8,10 @@ export async function onRequestGet({request,env}={}){
  let user;
  try{user=await member(request,env)}catch{return reply({ready:false,reason:'member_service_unavailable'},503)}
  if(!user)return reply({ready:false,reason:'authentication_required'},401);
+ const ownerId=env.FINANCE_OWNER_MEMBER_ID;
+ const isOwner=typeof ownerId==='string'&&ownerId.trim().length>0&&user.id===ownerId;
+ const detail=new URL(request.url).searchParams.get('detail')==='1';
+ if(detail&&!isOwner)return reply({ready:false,reason:'forbidden'},403);
  const [status,live]=await Promise.all([inspectPaymentSchema(env.DB),verifyLivePlusD1Schema({db:env.DB})]);
  // Separate sandbox/legacy readiness from the exact production live ledger contract.
  // Never claim that live charging is enabled merely because migrations are present.
@@ -26,7 +30,10 @@ export async function onRequestGet({request,env}={}){
  // Report only fixed configuration categories, never secret values or SQL errors.
  const merchantChecks={merchantId:/^[0-9]{8,16}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||''),merchantKey:typeof env.PAYFAST_LIVE_MERCHANT_KEY==='string'&&env.PAYFAST_LIVE_MERCHANT_KEY.length>=8,passphrase:typeof env.PAYFAST_LIVE_PASSPHRASE==='string'&&!!env.PAYFAST_LIVE_PASSPHRASE,allowedCidrs:typeof env.PAYFAST_LIVE_ALLOWED_CIDRS==='string'&&!!env.PAYFAST_LIVE_ALLOWED_CIDRS.trim()};
  const productionPrerequisitesReady=releaseFlagsReady&&merchantConfigured&&live.ready&&recurring.ready&&atomicSchemaReady;
+ const httpStatus=status.ready&&live.ready?200:503;
+ // Ordinary members receive only the existing checkout availability contract.
+ if(!isOwner)return reply({productionPrerequisitesReady},httpStatus);
  return reply({ready:status.ready,reason:status.ready?'schema_present':'schema_incomplete',
   liveSchemaReady:live.ready,liveSchemaReason:live.reason,checkoutReady:productionPrerequisitesReady,
-  productionPrerequisitesReady,releaseFlagsReady,merchantConfigured,atomicSchemaReady,recurringSchemaReady:recurring.ready,...(new URL(request.url).searchParams.get('detail')==='1'?{merchantChecks,releaseChecks:Object.fromEntries(flags.map(key=>[key,env[key]==='true']))}:{})},status.ready&&live.ready?200:503);
+  productionPrerequisitesReady,releaseFlagsReady,merchantConfigured,atomicSchemaReady,recurringSchemaReady:recurring.ready,...(detail?{merchantChecks,releaseChecks:Object.fromEntries(flags.map(key=>[key,env[key]==='true']))}:{})},status.ready&&live.ready?200:503);
 }
