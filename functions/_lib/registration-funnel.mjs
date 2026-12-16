@@ -30,8 +30,8 @@ export async function registrationFunnel(db,owner,asOf){
    SELECT *,CASE WHEN verified_at>=registered_at AND verified_at<cutoff THEN 1 ELSE 0 END AS is_verified
    FROM cohort
  ),
- evidence AS (
-   SELECT v.id,v.mature,v.is_verified,
+ evidence AS MATERIALIZED (
+   SELECT v.mature,v.is_verified,
    EXISTS(SELECT 1 FROM plus_customers c JOIN plus_orders o ON o.customer_id=c.id JOIN plus_order_quotes q ON q.order_id=o.id
      WHERE c.identity_subject=v.id AND v.is_verified=1 AND o.brand='KIN' AND o.currency='ZAR' AND o.amount_minor>0
      AND q.fx_source='server_verified' AND q.settlement_zar_minor=o.amount_minor
