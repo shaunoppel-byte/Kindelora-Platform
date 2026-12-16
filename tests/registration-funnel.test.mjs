@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {registrationFunnel,summarizeRegistrationFunnel} from '../functions/_lib/registration-funnel.mjs';
+import {parseFunnel} from '../assets/js/finance-customer-funnel.mjs';
+import {onRequestGet,onRequest} from '../functions/api/member/executive-registration-funnel.js';
+const now='2026-12-16T07:30:00.000Z',owner='owner';
+const evidence=d=>({ok:true,brand:'KIN',source:'verified_registration_receipt_cohort',manual_customer_classification_required:true,...d});
+function fixture(){
+ const sql=new DatabaseSync(':memory:');
+ for(const path of ['0001_member_identity.sql','0001_plus_persistence.sql','0006_plus_order_quotes.sql','20261123_plus_payfast_recurring_linkage.sql'])sql.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'));
+ const put=(q,...args)=>sql.prepare(q).run(...args);
+ const member=(id,created,verified)=>put('INSERT INTO members(id,email_normalized,password_salt,password_hash,created_at,email_verified_at) VALUES(?,?,?,?,?,?)',id,id+'@example.invalid','x','x',created,verified);
+ const order=(id,account,at,receipt,{status='paid',complete=true,amount=899,ref=id}={})=>{
+   put('INSERT OR IGNORE INTO plus_customers(id,identity_subject) VALUES(?,?)','c'+account,account);
+   put("INSERT INTO plus_orders(id,customer_id,brand,amount_minor,currency,status,payment_reference,created_at) VALUES(?,?,'KIN',?,'ZAR',?,?,?)",id,'c'+account,amount,status,ref,at);
+   put("INSERT INTO plus_order_quotes VALUES(?,'monthly',899,?,'server_verified',?,?,?,?)",id,amount,'quote-'+id,at,'2027-01-01T00:00:00.000Z',at);
+   if(receipt){
+    put("INSERT INTO plus_subscriptions(id,customer_id,brand,status,current_period_end) VALUES(?,?,'KIN','active','2027-01-01T00:00:00.000Z')",'s'+id,'c'+account);
+    put("INSERT INTO plus_payfast_recurring_links(initial_order_id,subscription_id,customer_id,plan_id,expected_zar_minor) VALUES(?,?,?,'monthly',?)",id,'s'+id,'c'+account,amount);
+    put("INSERT INTO plus_payment_reconciliations VALUES(?,?,?,'payfast_itn_and_server_validation',?,'ZAR')",id,ref,receipt,amount);
+    if(complete)put("INSERT INTO plus_payment_events(id,order_id,provider,provider_event_reference,event_type,verified_at) VALUES(?,?,'PayFast',?,'COMPLETE',?)",'e'+id,id,ref,receipt);
+   }
+ };
+ const db={prepare(q){return {bind(...args){return {async all(){return {success:true,results:sql.prepare(q).all(...args)}}}}}}};
+ return {sql,db,member,order};
+}
+const created='2026-11-29 07:30:00',ver='2026-11-29T08:00:00.000Z',quote='2026-11-29T09:00:00.000Z',paid='2026-11-30T09:00:00.000Z';
+test('same-account matured cohort excludes owner QA old accounts, dedupes orders, rejects unverified and late paid evidence',async()=>{
+ const f=fixture();
+ for(const id of ['a','b','c','d','e','f',owner,'trial-qa-1','wellbeing-prod-qa-1'])f.member(id,created,id==='f'?null:ver);
+ f.member('old','2026-11-01 00:00:00','2026-11-01T08:00:00.000Z');
+ f.member('new','2026-12-15T00:00:00.000Z','2026-12-15T01:00:00.000Z');
+ f.order('a1','a',quote,paid);f.order('a2','a',quote,paid);
+ f.order('b1','b',quote,paid,{complete:false});
+ f.order('c1','c',quote,'2026-12-13T07:30:00.000Z'); // exactly 14 days: excluded
+ f.order('d1','d',quote,paid,{status:'refunded'});
+ f.order('e1','e',quote,null,{status:'pending'});
+ f.order('owner1',owner,quote,paid);
+ f.order('new1','new','2026-12-15T02:00:00.000Z','2026-12-15T03:00:00.000Z');
+ const d=await registrationFunnel(f.db,owner,now);
+ assert.deepEqual(d.counts,{registered:7,verified:6,prepared:6,paid:2,matured:6,matured_verified:5,matured_prepared:5,matured_paid:1});
+ assert.deepEqual(d.rates,{verified:83.33,prepared:83.33,paid:16.67});
+ assert.equal(parseFunnel(evidence(d)).rates.paid,16.67);
+ assert.ok(!JSON.stringify(d).includes('@example.invalid'));
+ f.sql.close();
+});
+test('empty verified cohort is zero counts and null rates, not zero conversion',async()=>{
+ const f=fixture();const r=await registrationFunnel(f.db,owner,now);
+ assert.equal(r.counts.registered,0);assert.equal(r.rates.paid,null);assert.equal(parseFunnel(evidence(r)).rates.paid,null);
+ f.sql.close();
+});
+test('malformed timestamps and impossible nested counts fail closed',async()=>{
+ const f=fixture();f.member('bad','invalid',null);await assert.rejects(registrationFunnel(f.db,owner,now));f.sql.close();
+ assert.throws(()=>summarizeRegistrationFunnel({registered:1,verified:0,prepared:1,paid:1,matured:1,matured_verified:0,matured_prepared:0,matured_paid:0}));
+});
+test('client rejects mismatch, unsupported source, malformed or stale shape',async()=>{
+ const f=fixture();const d=evidence(await registrationFunnel(f.db,owner,now));f.sql.close();
+ assert.throws(()=>parseFunnel({...d,brand:'VEL'}));assert.throws(()=>parseFunnel({...d,source:'server_requests'}));
+ assert.throws(()=>parseFunnel({...d,rates:{...d.rates,paid:0}}));assert.throws(()=>parseFunnel({...d,from:now}));
+});
+test('owner-only gate, no source access for guest or non-owner, invalid scope and method denied',async()=>{
+ const env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'x'.repeat(32),FINANCE_OWNER_MEMBER_ID:owner,DB:{prepare(q){assert.match(q,/member_sessions/);return {bind(){return {first:async()=>({id:'external'})}}}}}};
+ const url='https://kindelora.pages.dev/api/member/executive-registration-funnel';
+ assert.equal((await onRequestGet({request:new Request(url),env})).status,401);
+ const req=new Request(url,{headers:{cookie:'kindelora_session='+'a'.repeat(64)}});
+ assert.equal((await onRequestGet({request:req,env})).status,403);
+ env.DB.prepare=q=>{assert.match(q,/member_sessions/);return {bind(){return {first:async()=>({id:owner})}}}};
+ assert.equal((await onRequestGet({request:req,env})).status,503);
+ assert.equal((await onRequestGet({request:new Request(url+'?brand=VEL',{headers:{cookie:'kindelora_session='+'a'.repeat(64)}}),env})).status,400);
+ assert.equal(onRequest().status,405);
+});
+test('acquisition and trial source contracts do not mix requests, visits, page views or incompatible denominators',async()=>{
+ const {parseAcquisition,parseTrials}=await import('../assets/js/finance-customer-funnel.mjs');
+ const t={ok:true,brand:'KIN',period:'month',from:'2026-12-01T00:00:00.000Z',asOf:now};
+ assert.deepEqual(parseAcquisition({...t,source:'cloudflare_web_analytics',visits:7,pageviews:18},'rum'),{visits:7,pageviews:18});
+ assert.throws(()=>parseAcquisition({...t,source:'server_requests',visits:77210,pageviews:77210},'rum'));
+ assert.throws(()=>parseAcquisition({...t,source:'cloudflare_web_analytics',visits:0,pageviews:0},'rum'));
+ const preview={...t,source:'cloudflare_analytics_engine',scope:'public-introduction-consented-only',observedRecordsOnly:true,visits:null,estimatedPageviews:4,observedFrom:'2026-12-15T00:00:00.000Z',partialCoverage:true};
+ assert.equal(parseAcquisition(preview,'marketing').estimatedPageviews,4);
+ assert.throws(()=>parseAcquisition({...preview,visits:4},'marketing'));
+ const trial={ok:true,brand:'KIN',source:'verified_trial_ledger',observation_days:7,asOf:now,total:{opted_in:5,started:4,matured:2,matured_converted:1,conversion_percent:50}};
+ assert.equal(parseTrials(trial).rate,50);
+ assert.throws(()=>parseTrials({...trial,total:{...trial.total,conversion_percent:25}}));
+});
+test('authenticated owner with verified flag receives only aggregate evidence from real fixture SQL',async()=>{
+ const f=fixture();
+ const env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'x'.repeat(32),FINANCE_OWNER_MEMBER_ID:owner,FINANCE_KIN_REGISTRATION_COHORT_VERIFIED:'true',DB:{prepare(q){if(q.includes('member_sessions'))return {bind(){return {first:async()=>({id:owner})}}};return f.db.prepare(q);}}};
+ // Use fixture dates relative to the actual clock via the pure SQL contract above; here assert route shape only.
+ const r=await onRequestGet({request:new Request('https://kindelora.pages.dev/api/member/executive-registration-funnel',{headers:{cookie:'kindelora_session='+'a'.repeat(64)}}),env});
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ const data=await r.json();assert.equal(data.source,'verified_registration_receipt_cohort');assert.equal(data.brand,'KIN');assert.ok(!JSON.stringify(data).includes('external'));assert.doesNotThrow(()=>parseFunnel(data));f.sql.close();
+});
