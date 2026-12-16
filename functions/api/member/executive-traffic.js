@@ -1,3 +1,4 @@
+import {marketingAdmissionReady} from '../../_lib/marketing-admission.mjs';
 import {marketingQuery,marketingReport} from './_marketing-counts.mjs';
 import {trafficWindow} from './_traffic-window.mjs';
 import {reply,ready,member} from './_auth.js';
@@ -19,7 +20,7 @@ export async function onRequestGet({request,env}){
  const source=params.get('source')||'rum';
  if(!['rum','marketing'].includes(source)||source==='marketing'&&brand!=='KIN')return reply({ok:false,error:'invalid_source'},400);
  if(source==='marketing'){
-  if(env.KIN_MARKETING_METRICS_REPORT_ENABLED!=='true'||env.KIN_MARKETING_METRICS_ENABLED!=='true'||!env.KIN_MARKETING_METRICS_VERIFIED_SINCE||!env.FINANCE_CF_ANALYTICS_TOKEN||!/^[a-f0-9]{32}$/.test(env.FINANCE_CF_ACCOUNT_ID||''))return reply({ok:false,error:'marketing_measurement_unavailable'},503);
+  if(!marketingAdmissionReady(env)||env.KIN_MARKETING_METRICS_REPORT_ENABLED!=='true'||env.KIN_MARKETING_METRICS_ENABLED!=='true'||!env.KIN_MARKETING_METRICS_VERIFIED_SINCE||!env.FINANCE_CF_ANALYTICS_TOKEN||!/^[a-f0-9]{32}$/.test(env.FINANCE_CF_ACCOUNT_ID||''))return reply({ok:false,error:'marketing_measurement_unavailable'},503);
   const from=start.toISOString(),asOf=now.toISOString();
   const {observedFrom,queryTo,sql}=marketingQuery({from,asOf,verifiedSince:env.KIN_MARKETING_METRICS_VERIFIED_SINCE});
   const r=await fetch('https://api.cloudflare.com/client/v4/accounts/'+env.FINANCE_CF_ACCOUNT_ID+'/analytics_engine/sql',{method:'POST',headers:{Authorization:'Bearer '+env.FINANCE_CF_ANALYTICS_TOKEN,'Content-Type':'text/plain'},body:sql,redirect:'error'});
