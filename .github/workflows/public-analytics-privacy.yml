@@ -13,4 +13,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/public-analytics-policy.test.mjs tests/public-analytics-runtime.test.mjs tests/public-analytics-transport.test.mjs tests/analytics-marketing-boundary.test.mjs tests/intro-analytics-consent.test.mjs tests/analytics-preferences.test.mjs tests/marketing-pageview.test.mjs tests/traffic-window.test.mjs
+      - run: node --test tests/public-analytics-policy.test.mjs tests/public-analytics-runtime.test.mjs tests/public-analytics-transport.test.mjs tests/analytics-marketing-boundary.test.mjs tests/intro-analytics-consent.test.mjs tests/analytics-preferences.test.mjs tests/marketing-pageview.test.mjs tests/marketing-admission-budget.test.mjs tests/traffic-window.test.mjs

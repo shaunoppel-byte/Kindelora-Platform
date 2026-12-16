@@ -1,0 +1,12 @@
+{
+  "name": "kindelora-marketing-admission-preview",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-16",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [],
+  "observability": {"enabled": false},
+  "durable_objects": {"bindings": [{"name": "KIN_ADMISSION_BUDGET", "class_name": "MarketingAdmissionBudget"}]},
+  "migrations": [{"tag": "admission-preview-v1", "new_sqlite_classes": ["MarketingAdmissionBudget"]}],
+  "vars": {"KIN_ADMISSION_ENVIRONMENT": "preview", "KIN_ADMISSION_ENABLED": "false", "KIN_ADMISSION_CAPACITY_VERIFIED": "false"}
+}
