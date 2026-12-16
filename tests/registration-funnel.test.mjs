@@ -105,10 +105,31 @@ test('representative synthetic cohort: 10,000 retained accounts, 1,000 paid reco
   for(let i=0;i<5000;i++)f.member('historical-'+i,'2026-10-01 00:00:00',null);
   f.member(owner,created,ver);f.member('trial-qa-synthetic',created,ver);
   f.sql.exec('COMMIT');
-  const start=performance.now();const d=await registrationFunnel(f.db,owner,now);
-  t.diagnostic('Local SQLite query elapsed (ms): '+Math.round(performance.now()-start));
+  // Capture the actual candidate SQL; compare against the prior inlined
+  // evidence form using this exact schema and the same synthetic rows.
+  let sql,params;
+  const capture={prepare(q){sql=q;return {bind(...args){params=args;return {all:async()=>({success:true,results:f.sql.prepare(q).all(...args)})};}};}};
+  const d=await registrationFunnel(capture,owner,now);
   assert.deepEqual(d.counts,{registered:10000,verified:8000,prepared:1000,paid:1000,matured:10000,matured_verified:8000,matured_prepared:1000,matured_paid:1000});
   assert.deepEqual(d.rates,{verified:80,prepared:10,paid:10});
+  assert.match(sql,/evidence AS MATERIALIZED/);
+  const before=sql.replace('evidence AS MATERIALIZED (','evidence AS (').replace('SELECT v.mature,v.is_verified,','SELECT v.id,v.mature,v.is_verified,');
+  const plan=q=>f.sql.prepare('EXPLAIN QUERY PLAN '+q).all(...params).map(r=>r.detail);
+  const baselinePlan=plan(before),candidatePlan=plan(sql);
+  const correlated=p=>p.filter(x=>x.includes('CORRELATED SCALAR SUBQUERY')).length;
+  assert.ok(candidatePlan.includes('MATERIALIZE evidence'));
+  assert.equal(correlated(candidatePlan),2);
+  assert.equal(correlated(baselinePlan),4);
+  const a=f.sql.prepare(before),b=f.sql.prepare(sql);
+  const times={prior:[],candidate:[]};
+  for(let i=0;i<5;i++){
+   const run=(statement,label)=>{const t=performance.now();const row=statement.get(...params);times[label].push(performance.now()-t);return row;};
+   // Alternate order to reduce warm-cache bias; runtime is diagnostic only.
+   const [first,second]=i%2===0?[run(a,'prior'),run(b,'candidate')]:[run(b,'candidate'),run(a,'prior')];
+   assert.deepEqual(first,second);
+  }
+  const median=arr=>Math.round(arr.slice().sort((a,b)=>a-b)[2]*100)/100;
+  t.diagnostic('Local SQLite median query ms (5 interleaved runs): '+JSON.stringify({prior:median(times.prior),candidate:median(times.candidate),priorPlan:baselinePlan.length,candidatePlan:candidatePlan.length}));
   // Never silently truncate an over-cap population or report it as zero.
   f.member('over-cap',created,ver);
   await assert.rejects(registrationFunnel(f.db,owner,now),/invalid cohort/);
