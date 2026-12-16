@@ -11,3 +11,5 @@ test('discovery and preview internal file links resolve',()=>{for(const html of 
 test('public membership pricing is explicit without trial promises',()=>{const plus=read('discover-plus.html');assert.match(plus,/\$8\.99 USD/);assert.match(plus,/\$89\.99 USD/);assert.doesNotMatch(plus,/start your 7.day free trial/i);});
 
 test('primary homepage is compact and includes compatibility routing',()=>{const home=read('index.html');assert.equal([...home.matchAll(/<section\b/g)].length,5);assert.match(home,/cx-legacy-route\.js/);});
+
+test('all discovery surfaces retain mobile dock and PWA registration',()=>{for(const p of ['index.html','discover-products.html','discover-plus.html']){const h=read(p);assert.match(h,/class="kc-mobile-dock"/);assert.match(h,/cx-pwa\.js/);assert.match(h,/mobile-dock\.css/);}});
