@@ -13,3 +13,6 @@ test('public membership pricing is explicit without trial promises',()=>{const p
 test('primary homepage is compact and includes compatibility routing',()=>{const home=read('index.html');assert.equal([...home.matchAll(/<section\b/g)].length,5);assert.match(home,/cx-legacy-route\.js/);});
 
 test('all discovery surfaces retain mobile dock and PWA registration',()=>{for(const p of ['index.html','discover-products.html','discover-plus.html']){const h=read(p);assert.match(h,/class="kc-mobile-dock"/);assert.match(h,/cx-pwa\.js/);assert.match(h,/mobile-dock\.css/);}});
+
+import vm from 'node:vm';
+test('legacy routing preserves known anchors without forwarding query data',()=>{const script=read('assets/js/cx-legacy-route.js');for(const [hash,expected] of [['#membership','/experience-centre-preview.html#membership'],['#unknown',null],['#%ZZ',null]]){let actual=null;vm.runInNewContext(script,{location:{hash,search:'?token=synthetic',replace:v=>{actual=v}},document:{getElementById:()=>null},window:{addEventListener:()=>{}}});assert.equal(actual,expected);}});
