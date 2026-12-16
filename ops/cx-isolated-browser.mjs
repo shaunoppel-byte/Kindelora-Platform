@@ -10,6 +10,16 @@ try {
   for(const path of ['/','/discover-products.html','/discover-plus.html']){
    await page.goto('http://127.0.0.1:8765'+path);
    assert.equal(await page.locator('h1').count(),1,path);
+   assert.equal(await page.locator('main').count(),1,path);
+   assert.equal(await page.locator('html').getAttribute('lang'),'en');
+   await page.keyboard.press('Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement?.className),'skip-link');
+   await page.keyboard.press('Enter');
+   assert.equal(await page.evaluate(()=>document.activeElement?.id),'main-content');
+   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
+   assert.ok(await page.evaluate(async()=>{if(!('serviceWorker' in navigator))return false;const r=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),8000))]);return !!r&&new URL(r.scope).pathname==='/';}),path+' service worker readiness');
+   const unnamed=await page.locator('main a, header a, footer a').evaluateAll(nodes=>nodes.filter(a=>!(a.innerText.trim()||a.getAttribute('aria-label')||a.querySelector('img[alt]:not([alt=""])'))).length);
+   assert.equal(unnamed,0,path+' unnamed links');
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow '+width);
    assert.ok(await page.locator('nav[aria-label="Main navigation"]').isVisible());
    if(width<=760) assert.ok(await page.locator('.kc-mobile-dock').isVisible());
