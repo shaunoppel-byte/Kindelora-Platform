@@ -17,6 +17,12 @@ try {
   }
   await page.goto('http://127.0.0.1:8765/');
   assert.equal(await page.locator('main > section').count(),5);
+  const compactHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+  await page.goto('http://127.0.0.1:8765/qa/cx-original-homepage.html');
+  await page.evaluate(()=>document.fonts.ready);
+  const baselineHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+  console.log(JSON.stringify({width,compactHeight,baselineHeight,reductionPercent:Math.round(100*(1-compactHeight/baselineHeight))}));
+  await page.goto('http://127.0.0.1:8765/');
   await page.locator('main a[href="/discover-plus.html"]').first().click();
   assert.ok(page.url().endsWith('/discover-plus.html'));
   assert.match(await page.locator('main').innerText(),/\$89\.99/);
