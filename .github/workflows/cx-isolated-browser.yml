@@ -23,3 +23,11 @@ jobs:
           trap 'kill "$server" || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node ops/cx-isolated-browser.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cx-rendered-evidence
+          path: cx-qa-artifacts/
+          retention-days: 1
+          if-no-files-found: warn

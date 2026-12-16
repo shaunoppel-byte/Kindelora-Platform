@@ -1,5 +1,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+await mkdir('cx-qa-artifacts',{recursive:true});
 const browser=await chromium.launch({headless:true});
 try {
  for(const width of [360,390,768,1440]){
@@ -23,7 +25,9 @@ try {
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow '+width);
    assert.ok(await page.locator('nav[aria-label="Main navigation"]').isVisible());
    if(width<=760) assert.ok(await page.locator('.kc-mobile-dock').isVisible());
-   console.log(JSON.stringify({width,path,height:await page.evaluate(()=>document.documentElement.scrollHeight)}));
+   await page.evaluate(()=>document.fonts.ready);
+   await page.screenshot({path:'cx-qa-artifacts/'+width+'-'+(path==='/'?'home':path.slice(1,-5))+'.png',fullPage:true,animations:'disabled'});
+   console.log(JSON.stringify({width,path,height:await page.evaluate(()=>document.documentElement.scrollHeight),performance:await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domContentLoadedMs:Math.round(n.domContentLoadedEventEnd),loadMs:Math.round(n.loadEventEnd)};})}));
   }
   await page.goto('http://127.0.0.1:8765/');
   assert.equal(await page.locator('main > section').count(),5);
