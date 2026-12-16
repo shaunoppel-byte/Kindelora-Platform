@@ -124,3 +124,86 @@ test('missing commercial schema fails closed and never converts a provider failu
   assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'registration_funnel_unavailable'});assert.equal(r.headers.get('cache-control'),'no-store');
  }finally{f.sql.close();}
 });
+
+// Staging-source acceptance rehearsal; no remote DB or payments.
+{
+// Offline only: existing repository migrations + synthetic rows in memory.
+// Never opens a Cloudflare connection, file database, or payment endpoint.
+const baseline = ['0001_member_identity.sql','0001_plus_persistence.sql'];
+const additions = ['0006_plus_order_quotes.sql','20261123_plus_payfast_recurring_linkage.sql'];
+const expectedTables = [
+ 'plus_order_quotes','plus_payfast_recurring_links','plus_payfast_renewal_events','plus_payment_reconciliations',
+].sort();
+const expectedIndexes = ['idx_plus_order_quotes_expiry','idx_plus_payfast_recurring_customer','idx_plus_payfast_renewals_subscription'].sort();
+const asOf = '2026-12-16T07:30:00.000Z', created = '2026-11-29T07:30:00.000Z';
+const verified = '2026-11-29T08:00:00.000Z', quote = '2026-11-29T09:00:00.000Z', receipt = '2026-11-30T09:00:00.000Z';
+const apply = (sql, names) => names.forEach(n => sql.exec(readFileSync(new URL('../migrations/'+n,import.meta.url),'utf8')));
+const schema = (sql,type) => sql.prepare('SELECT name, sql FROM sqlite_master WHERE type=? AND sql IS NOT NULL ORDER BY name').all(type);
+const addedNames = (before, after) => after.filter(x=>!before.some(y=>y.name===x.name)).map(x=>x.name).sort();
+const syntheticRows = sql=>['members','plus_customers','plus_orders','plus_payment_events','plus_subscriptions'].map(name=>[name,sql.prepare('SELECT * FROM '+name+' ORDER BY id').all()]);
+const adapter = sql=>({prepare(q){return {bind(...args){return {async all(){return {success:true,results:sql.prepare(q).all(...args)};}};}};}});
+const put = (sql,q,...args)=>sql.prepare(q).run(...args);
+
+function fixture(){
+ const sql = new DatabaseSync(':memory:');
+ apply(sql,baseline);
+ put(sql,'INSERT INTO members(id,email_normalized,password_salt,password_hash,created_at,email_verified_at) VALUES(?,?,?,?,?,?)','synthetic-member','synthetic@example.invalid','fixture','fixture',created,verified);
+ put(sql,'INSERT INTO plus_customers(id,identity_subject) VALUES(?,?)','synthetic-customer','synthetic-member');
+ put(sql,"INSERT INTO plus_orders(id,customer_id,brand,amount_minor,currency,status,created_at) VALUES(?,?,'KIN',899,'ZAR','pending',?)",'synthetic-order','synthetic-customer',quote);
+ return sql;
+}
+
+test('exact additive migrations preserve all pre-existing schema and synthetic rows; rerun is idempotent',()=>{
+ const sql=fixture();try{
+  const beforeTables=schema(sql,'table'),beforeIndexes=schema(sql,'index'),beforeRows=syntheticRows(sql);
+  apply(sql,additions);
+  const afterTables=schema(sql,'table'),afterIndexes=schema(sql,'index');
+  assert.deepEqual(addedNames(beforeTables,afterTables),expectedTables);
+  assert.deepEqual(addedNames(beforeIndexes,afterIndexes),expectedIndexes);
+  for(const row of beforeTables)assert.deepEqual(afterTables.find(x=>x.name===row.name),row);
+  for(const row of beforeIndexes)assert.deepEqual(afterIndexes.find(x=>x.name===row.name),row);
+  assert.deepEqual(syntheticRows(sql),beforeRows);
+  for(const name of expectedTables)assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM '+name).get().n,0);
+  apply(sql,additions);
+  assert.deepEqual(schema(sql,'table'),afterTables);
+  assert.deepEqual(schema(sql,'index'),afterIndexes);
+  assert.deepEqual(syntheticRows(sql),beforeRows);
+  assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{sql.close();}
+});
+
+test('same staging-shaped incomplete database fails closed, then exact source query works after migration',async()=>{
+ const sql=fixture();try{
+  await assert.rejects(registrationFunnel(adapter(sql),'synthetic-owner',asOf),/no such table/);
+  apply(sql,additions);
+  const empty=await registrationFunnel(adapter(sql),'synthetic-owner',asOf);
+  assert.deepEqual(empty.counts,{registered:1,verified:1,prepared:0,paid:0,matured:1,matured_verified:1,matured_prepared:0,matured_paid:0});
+  // Only synthetic local fixture evidence, not real PayFast or account state.
+  put(sql,"INSERT INTO plus_order_quotes VALUES(?,'monthly',899,899,'server_verified',?,?,?,?)",'synthetic-order','synthetic-quote',quote,'2027-01-01T00:00:00.000Z',quote);
+  const prepared=await registrationFunnel(adapter(sql),'synthetic-owner',asOf);
+  assert.equal(prepared.counts.prepared,1);
+  assert.equal(prepared.counts.paid,0);
+  put(sql,"UPDATE plus_orders SET status='paid',payment_reference=? WHERE id=?",'synthetic-receipt','synthetic-order');
+  put(sql,"INSERT INTO plus_subscriptions(id,customer_id,brand,status,current_period_end) VALUES(?,?,'KIN','active',?)",'synthetic-sub','synthetic-customer','2027-01-01T00:00:00.000Z');
+  put(sql,"INSERT INTO plus_payfast_recurring_links(initial_order_id,subscription_id,customer_id,plan_id,expected_zar_minor) VALUES(?,?,?,'monthly',899)",'synthetic-order','synthetic-sub','synthetic-customer');
+  put(sql,"INSERT INTO plus_payment_reconciliations VALUES(?,?,?,'payfast_itn_and_server_validation',899,'ZAR')",'synthetic-order','synthetic-receipt',receipt);
+  assert.equal((await registrationFunnel(adapter(sql),'synthetic-owner',asOf)).counts.paid,0);
+  put(sql,"INSERT INTO plus_payment_events(id,order_id,provider,provider_event_reference,event_type,verified_at) VALUES(?,?,'PayFast',?,'COMPLETE',?)",'synthetic-event','synthetic-order','synthetic-receipt',receipt);
+  const result=await registrationFunnel(adapter(sql),'synthetic-owner',asOf);
+  assert.deepEqual(result.counts,{registered:1,verified:1,prepared:1,paid:1,matured:1,matured_verified:1,matured_prepared:1,matured_paid:1});
+  assert.equal(result.rates.paid,100);
+  assert.ok(!JSON.stringify(result).includes('synthetic-'));
+ }finally{sql.close();}
+});
+
+test('new tables retain foreign-key and receipt uniqueness checks',()=>{
+ const sql=fixture();try{
+  apply(sql,additions);
+  assert.throws(()=>put(sql,"INSERT INTO plus_payment_reconciliations VALUES(?,?,?,'payfast_itn_and_server_validation',899,'ZAR')",'not-an-order','receipt',receipt),/FOREIGN KEY/);
+  put(sql,"INSERT INTO plus_payment_reconciliations VALUES(?,?,?,'payfast_itn_and_server_validation',899,'ZAR')",'synthetic-order','receipt',receipt);
+  put(sql,"INSERT INTO plus_orders(id,customer_id,brand,amount_minor,currency,status,created_at) VALUES(?,?,'KIN',899,'ZAR','pending',?)",'synthetic-order-two','synthetic-customer',quote);
+  assert.throws(()=>put(sql,"INSERT INTO plus_payment_reconciliations VALUES(?,?,?,'payfast_itn_and_server_validation',899,'ZAR')",'synthetic-order-two','receipt',receipt),/UNIQUE/);
+  assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{sql.close();}
+});
+}
