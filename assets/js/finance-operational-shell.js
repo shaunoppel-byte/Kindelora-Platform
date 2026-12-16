@@ -89,6 +89,37 @@ status.textContent=(dailySource?'Cloudflare Web Analytics · UTC · Updated '+da
 refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',load);load();
 })();
 
+/* Opt-in marketing page-view estimates are distinct from site visits and customer counts. */
+(()=>{'use strict';
+ const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');if(!panel)return;
+ const el=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text,className:cls||''});
+ const section=el('section',''),card=el('div','','card'),value=el('span','—','metric'),status=el('p','Marketing measurement unavailable.','muted'),refresh=el('button','Refresh introduction page views','action');
+ section.setAttribute('aria-label','KINDELORA public introduction measurement');
+ status.setAttribute('role','status');refresh.type='button';
+ card.append(el('h3','Opt-in introduction page-view estimate'),value,status,refresh);
+ section.append(card);panel.after(section);
+ const filter=document.getElementById('business');let generation=0;
+ const clear=()=>{value.textContent='—';status.textContent='Marketing measurement unavailable.';};
+ const show=()=>{section.hidden=panel.hidden;if(section.hidden){generation++;clear();}};
+ async function load(){
+  show();if(section.hidden||document.hidden)return;const ticket=++generation;clear();refresh.disabled=true;
+  try{
+   const r=await fetch('/api/member/executive-traffic?period=month&source=marketing',{credentials:'same-origin',cache:'no-store'});
+   const d=await r.json();
+   if(ticket!==generation||section.hidden||document.hidden)return;
+   if(!r.ok||d.ok!==true||d.source!=='cloudflare_analytics_engine'||d.scope!=='public-introduction-consented-only'||d.brand!=='KIN'||d.period!=='month'||d.visits!==null||d.observedRecordsOnly!==true||!Number.isSafeInteger(d.estimatedPageviews)||d.estimatedPageviews<1||!Number.isFinite(Date.parse(d.observedFrom))||!Number.isFinite(Date.parse(d.asOf)))throw Error('unavailable');
+   value.textContent=d.estimatedPageviews.toLocaleString();
+   status.textContent='Observed opt-in introduction page views only · '+(d.partialCoverage?'Partial coverage · ':'')+'From '+d.observedFrom+' to '+d.asOf+' · Not visits or people.';
+  }catch{if(ticket===generation)clear();}
+  finally{if(ticket===generation)refresh.disabled=false;}
+ }
+ refresh.addEventListener('click',load);filter?.addEventListener('change',load);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){generation++;clear();refresh.disabled=false;}else void load();});
+ window.addEventListener('pagehide',()=>{generation++;clear();refresh.disabled=false;});
+ window.addEventListener('pageshow',e=>{if(e.persisted)void load();});
+ load();
+})();
+
 /* Customer journey reporting: no inferred conversions from unrelated traffic totals. */
 (()=>{'use strict';
 const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');
