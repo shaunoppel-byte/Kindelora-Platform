@@ -22,7 +22,12 @@ try {
   assert.match(await page.locator('main').innerText(),/\$89\.99/);
   await page.goto('http://127.0.0.1:8765/#membership');
   await page.waitForURL('**/experience-centre-preview.html#membership');
-  assert.ok(await page.locator('#plus-checkout-button').isDisabled());
+  // The membership button is navigation only; the actual payment control must fail closed.
+  await page.locator('#plus-checkout-button').click();
+  await page.waitForURL('**/plus-checkout.html?plan=monthly');
+  await page.waitForLoadState('networkidle');
+  assert.ok(await page.locator('#checkout-submit').isDisabled());
+  assert.equal(await page.locator('form[action^="https://"]').count(),0);
   await context.close();
  }
 } finally {await browser.close();}
