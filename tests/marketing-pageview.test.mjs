@@ -66,3 +66,16 @@ test('weighted estimate is separately labeled and never reported as visits; miss
  assert.equal(report.estimatedPageviews,3);assert.equal(report.visits,null);assert.equal(report.partialCoverage,true);
  for(const data of [[],[{day:'2026-12-16',estimate:0}],[{day:'2026-12-15',estimate:2}],[{day:'2026-12-16',estimate:'bad'}],[{day:'2026-12-16',estimate:1},{day:'2026-12-16',estimate:1}]])assert.throws(()=>marketingReport({data},options));
 });
+
+test('actual provider response format parses a string UInt64 weighted aggregate, without assigning visits',()=>{
+ const options={from,asOf,observedFrom:verifiedSince,period:'month'};
+ const result={meta:[{name:'day',type:'Date'},{name:'estimate',type:'UInt64'}],data:[{day:'2026-12-16',estimate:'4'}],rows:1,rows_before_limit_at_least:1};
+ const report=marketingReport(result,options);
+ assert.equal(report.estimatedPageviews,4);assert.equal(report.visits,null);
+ for(const invalid of [{...result,rows:0},{...result,rows:'1'},{...result,rows_before_limit_at_least:2}])assert.throws(()=>marketingReport(invalid,options));
+});
+test('impossible calendar dates cannot appear in otherwise valid observed intervals',()=>{
+ const options={from:'2026-11-30T00:00:00.000Z',observedFrom:'2026-11-30T00:00:00.000Z',asOf:'2026-12-02T00:00:00.000Z',period:'week'};
+ assert.throws(()=>marketingReport({data:[{day:'2026-11-31',estimate:'4'}]},options));
+ assert.equal(marketingReport({data:[{day:'2026-12-01',estimate:'4'}]},options).estimatedPageviews,4);
+});

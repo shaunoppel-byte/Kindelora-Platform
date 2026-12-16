@@ -92,3 +92,35 @@ test('authenticated owner with verified flag receives only aggregate evidence fr
  assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
  const data=await r.json();assert.equal(data.source,'verified_registration_receipt_cohort');assert.equal(data.brand,'KIN');assert.ok(!JSON.stringify(data).includes('external'));assert.doesNotThrow(()=>parseFunnel(data));f.sql.close();
 });
+
+test('representative synthetic cohort: 10,000 retained accounts, 1,000 paid records and older history',async(t)=>{
+ const f=fixture();try{
+  f.sql.exec('BEGIN');
+  for(let i=0;i<10000;i++){
+   const id='synthetic-'+i;
+   f.member(id,created,i<8000?ver:null);
+   if(i<1000)f.order('synthetic-order-'+i,id,quote,paid);
+  }
+  for(let i=0;i<5000;i++)f.member('historical-'+i,'2026-10-01 00:00:00',null);
+  f.member(owner,created,ver);f.member('trial-qa-synthetic',created,ver);
+  f.sql.exec('COMMIT');
+  const start=performance.now();const d=await registrationFunnel(f.db,owner,now);
+  t.diagnostic('Local SQLite query elapsed (ms): '+Math.round(performance.now()-start));
+  assert.deepEqual(d.counts,{registered:10000,verified:8000,prepared:1000,paid:1000,matured:10000,matured_verified:8000,matured_prepared:1000,matured_paid:1000});
+  assert.deepEqual(d.rates,{verified:80,prepared:10,paid:10});
+  // Never silently truncate an over-cap population or report it as zero.
+  f.member('over-cap',created,ver);
+  await assert.rejects(registrationFunnel(f.db,owner,now),/invalid cohort/);
+ }finally{f.sql.close();}
+});
+
+test('missing commercial schema fails closed and never converts a provider failure into zero',async()=>{
+ const f=fixture();try{
+  f.member('synthetic-account',created,ver);
+  f.sql.exec('DROP TABLE plus_payment_reconciliations');
+  await assert.rejects(registrationFunnel(f.db,owner,now));
+  const env={MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:'x'.repeat(32),FINANCE_OWNER_MEMBER_ID:owner,FINANCE_KIN_REGISTRATION_COHORT_VERIFIED:'true',DB:{prepare(q){if(q.includes('member_sessions'))return {bind(){return {first:async()=>({id:owner})}}};return f.db.prepare(q);}}};
+  const r=await onRequestGet({request:new Request('https://kindelora.pages.dev/api/member/executive-registration-funnel',{headers:{cookie:'kindelora_session='+'a'.repeat(64)}}),env});
+  assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'registration_funnel_unavailable'});assert.equal(r.headers.get('cache-control'),'no-store');
+ }finally{f.sql.close();}
+});
