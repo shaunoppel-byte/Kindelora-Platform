@@ -1,5 +1,6 @@
 import {marketingAdmissionReady} from '../../_lib/marketing-admission.mjs';
 import {marketingQuery,marketingReport} from './_marketing-counts.mjs';
+import {readHomepageRequests} from './_homepage-requests.mjs';
 import {trafficWindow} from './_traffic-window.mjs';
 import {reply,ready,member} from './_auth.js';
 const query=`query Traffic($account:string!,$site:string!,$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$account}){rumPageloadEventsAdaptiveGroups(limit:100,filter:{siteTag:$site,datetime_geq:$from,datetime_lt:$to},orderBy:[date_ASC]){dimensions{date} sum{visits} count}}}}`;
@@ -14,11 +15,18 @@ export async function onRequestGet({request,env}){
  const site=brand==='SMV'?env.FINANCE_CF_SMV_SITE_TAG:env.FINANCE_CF_KIN_SITE_TAG;
  const period=params.get('period')||'month';
  if(brand==='SMV'&&period==='launch')return reply({ok:false,error:'launch_date_unverified'},400);
- const now=new Date(),window=trafficWindow(period,now);
+ const source=params.get('source')||'rum';
+ if(!['rum','marketing','homepage-requests'].includes(source)||source!=='rum'&&brand!=='KIN')return reply({ok:false,error:'invalid_source'},400);
+ const now=new Date();
+ if(source==='homepage-requests'){
+  if(new URL(request.url).origin!=='https://kindelora.pages.dev')return reply({ok:false,error:'homepage_requests_unavailable'},503);
+  if(!['launch','month','week','rolling7','today'].includes(period))return reply({ok:false,error:'invalid_period'},400);
+  try{return reply(await readHomepageRequests(env,{period,now}));}
+  catch{return reply({ok:false,error:'homepage_requests_unavailable'},503);}
+ }
+ const window=trafficWindow(period,now);
  if(window.error)return reply({ok:false,error:window.error},400);
  const {day,start}=window;
- const source=params.get('source')||'rum';
- if(!['rum','marketing'].includes(source)||source==='marketing'&&brand!=='KIN')return reply({ok:false,error:'invalid_source'},400);
  if(source==='marketing'){
   if(!marketingAdmissionReady(env)||env.KIN_MARKETING_METRICS_REPORT_ENABLED!=='true'||env.KIN_MARKETING_METRICS_ENABLED!=='true'||!env.KIN_MARKETING_METRICS_VERIFIED_SINCE||!env.FINANCE_CF_ANALYTICS_TOKEN||!/^[a-f0-9]{32}$/.test(env.FINANCE_CF_ACCOUNT_ID||''))return reply({ok:false,error:'marketing_measurement_unavailable'},503);
   const from=start.toISOString(),asOf=now.toISOString();
