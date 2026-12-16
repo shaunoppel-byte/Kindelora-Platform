@@ -51,3 +51,15 @@
 /wellbeing/reflect-keepsake.html
   Cache-Control: no-store
   Referrer-Policy: no-referrer
+
+# Public introduction: only local consent code and same-origin anonymous endpoint.
+/introducing-kindelora
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
+/introducing-kindelora.html
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'
+  Referrer-Policy: no-referrer
+  Cache-Control: no-store
