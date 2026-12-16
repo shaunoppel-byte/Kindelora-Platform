@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {registrationFunnel,summarizeRegistrationFunnel} from '../functions/_lib/registration-funnel.mjs';
 import {parseFunnel} from '../assets/js/finance-customer-funnel.mjs';
 import {onRequestGet,onRequest} from '../functions/api/member/executive-registration-funnel.js';
+import {scenarios,shadowQuery,AS_OF,OWNER} from './fixtures/registration-funnel-cte.mjs';
 const now='2026-12-16T07:30:00.000Z',owner='owner';
 const evidence=d=>({ok:true,brand:'KIN',source:'verified_registration_receipt_cohort',manual_customer_classification_required:true,...d});
 function fixture(){
@@ -207,3 +208,35 @@ test('new tables retain foreign-key and receipt uniqueness checks',()=>{
  }finally{sql.close();}
 });
 }
+
+// Read-only CTE provider-compatible cases: no persistent database or fixture rows.
+for(const scenario of scenarios())test('CTE '+scenario.name,async()=>{
+ // Intentionally no physical tables. A successful result proves all
+ // inputs are shadowed. Bytecode rejects any persistent table read/write.
+ const sql=new DatabaseSync(':memory:');
+ try{
+  let seen, bindings, got;
+  const adapter={prepare(q){seen=shadowQuery(q,scenario.fixture);return {bind(...params){bindings=params;return {async all(){
+    const plan=sql.prepare('EXPLAIN '+seen).all(...params);
+    assert.ok(!plan.some(r=>['OpenRead','OpenWrite','VOpen','VUpdate','ReopenIdx'].includes(r.opcode)), 'unexpected persistent-table access');
+    got={...sql.prepare(seen).get(...params)};
+    assert.deepEqual(got,scenario.expected);
+    return {success:true,results:[got]};
+  }};}};}};
+  if(scenario.expected.invalid)await assert.rejects(registrationFunnel(adapter,OWNER,AS_OF),/cohort unavailable/);
+  else{
+   const output=await registrationFunnel(adapter,OWNER,AS_OF);
+   assert.equal(output.counts.paid,scenario.expected.paid);
+   assert.equal(output.rates.paid,scenario.expected.matured?Math.round(scenario.expected.matured_paid/scenario.expected.matured*10000)/100:null);
+   assert.ok(!JSON.stringify(output).includes(OWNER));
+  }
+  assert.ok(seen&&bindings.length===3&&got);
+  assert.deepEqual(sql.prepare("SELECT name FROM sqlite_master").all(),[]);
+ }finally{sql.close();}
+});
+test('guard rejects incomplete fixtures, mutations and qualified physical access',()=>{
+ const fixture=scenarios()[0].fixture;
+ assert.throws(()=>shadowQuery('WITH bounds AS (SELECT 1) SELECT * FROM main.members',fixture));
+ assert.throws(()=>shadowQuery('WITH bounds AS (SELECT 1) DELETE FROM members',fixture));
+ assert.throws(()=>shadowQuery('WITH bounds AS (SELECT 1) SELECT * FROM members',{}));
+});
