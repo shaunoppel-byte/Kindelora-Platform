@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const candidate=read('qa/cx-homepage-candidate.html');
+const legacy=read('experience-centre-preview.html');
+const ids=s=>new Set([...s.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+test('compact homepage has five sections',()=>assert.equal([...candidate.matchAll(/<section\b/g)].length,5));
+test('experience centre preserves checkout and original section identifiers',()=>{const found=ids(legacy);for(const id of ids(read('index.html')))assert.ok(found.has(id),id);assert.ok(found.has('plus-checkout-panel'));});
+test('discovery and preview internal file links resolve',()=>{for(const html of [candidate,legacy,read('discover-products.html'),read('discover-plus.html')])for(const m of html.matchAll(/href="(\/[^"#?]*)(?:#[^"]*)?"/g)){if(m[1]==='/')continue;assert.ok(existsSync(new URL('../'+decodeURIComponent(m[1].slice(1)),import.meta.url)),m[1]);}});
+test('public membership pricing is explicit without trial promises',()=>{const plus=read('discover-plus.html');assert.match(plus,/\$8\.99 USD/);assert.match(plus,/\$89\.99 USD/);assert.doesNotMatch(plus,/start your 7.day free trial/i);});
