@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {getPlatformProxy} from 'wrangler';
+import {startComplimentaryTrial,endComplimentaryTrial,readComplimentaryTrialAccess,TRIAL_MS,DAILY_LIMIT} from '../functions/_lib/plus-complimentary-trial.mjs';
+import {verifyMemberPlusAccess} from '../functions/_lib/plus-trial-member-access.mjs';
+const root=await mkdtemp(join(tmpdir(),'kin-cardfree-native-')),config=join(root,'wrangler.json');
+let proxy;
+try{
+ await writeFile(config,JSON.stringify({name:'kin-cardfree-local-qa',compatibility_date:'2026-01-01',d1_databases:[{binding:'DB',database_name:'kin-cardfree-local-only',database_id:'00000000-0000-4000-8000-000000000001',remote:false}]}));
+ proxy=await getPlatformProxy({configPath:config,persist:false,remoteBindings:false});
+ const db=proxy.env.DB;
+ const base=`CREATE TABLE members(id TEXT PRIMARY KEY,email_verified_at TEXT,disabled_at TEXT);
+ CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
+ CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
+ CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
+ CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
+ CREATE TABLE plus_trial_reservations(member_id TEXT,brand TEXT);`;
+ const ddl=base+'\n'+await readFile(new URL('./complimentary-plus-trial-schema.sql',import.meta.url),'utf8');
+ const statements=JSON.parse(execFileSync('python3',['-c','import sys,json,sqlite3\nbuf="";out=[]\nfor line in sys.stdin:\n buf+=line\n if sqlite3.complete_statement(buf):\n  out.append(buf);buf=""\nprint(json.dumps(out))'],{input:ddl,encoding:'utf8'}));
+ for(const s of statements){const r=await db.prepare(s).run();assert.equal(r.success,true);}
+ const env={DB:db,PAYFAST_SANDBOX_DB:{},MEMBER_AUTH_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true',KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true'};
+ const now=Date.parse('2026-12-17T12:00:00Z'),users=Array.from({length:10},(_,i)=>({id:'native-cardfree-'+i}));
+ for(const u of users)await db.prepare('INSERT INTO members VALUES (?, ?, NULL)').bind(u.id,new Date(now-1000).toISOString()).run();
+ const first=await Promise.all(Array.from({length:5},()=>startComplimentaryTrial({env,user:users[0],nowMs:now})));
+ assert.ok(first.some(x=>x.state==='active'));
+ const concurrent=await Promise.all(users.slice(1).map(user=>startComplimentaryTrial({env,user,nowMs:now})));
+ assert.equal(concurrent.filter(r=>r.state==='active').length,DAILY_LIMIT-1);
+ assert.equal((await db.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials').first()).n,DAILY_LIMIT);
+ const id=users[0].id;
+ assert.equal((await verifyMemberPlusAccess({env,verifiedIdentitySubject:id,now:new Date(now).toISOString()})).reason,'complimentary_trial');
+ assert.equal((await readComplimentaryTrialAccess({env,verifiedMemberId:id,nowMs:now+TRIAL_MS-1})).entitled,true);
+ assert.equal((await readComplimentaryTrialAccess({env,verifiedMemberId:id,nowMs:now+TRIAL_MS})).entitled,false);
+ assert.equal((await endComplimentaryTrial({env,user:users[0],nowMs:now+100})).state,'ended');
+ assert.equal((await startComplimentaryTrial({env,user:users[0],nowMs:now+200})).state,'ended');
+ for(const table of ['plus_orders','plus_subscriptions','plus_trial_reservations'])assert.equal((await db.prepare('SELECT COUNT(*) n FROM '+table).first()).n,0);
+ console.log('PASS: native local workerd D1, concurrent replay/cap, expiry and end, no commercial writes');
+}finally{try{await proxy?.dispose()}finally{await rm(root,{force:true,recursive:true})}}

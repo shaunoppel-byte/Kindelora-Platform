@@ -1,0 +1,62 @@
+name: Card-free PLUS trial acceptance
+on:
+  pull_request:
+    paths:
+      - 'functions/**'
+      - 'ops/complimentary-plus-trial*'
+      - 'tests/complimentary-plus-trial*'
+      - 'complimentary-pass.html'
+      - 'assets/js/complimentary-pass*'
+      - 'assets/css/complimentary-pass.css'
+      - 'index.html'
+      - 'discover-plus.html'
+      - '.github/workflows/complimentary-plus-trial.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/complimentary-plus-trial.test.mjs
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/cardfree-native" --no-audit --no-fund wrangler@4.171.0
+          ln -s "$RUNNER_TEMP/cardfree-native/node_modules" ops/node_modules
+          node ops/complimentary-plus-trial-native-d1.mjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test tests/cx-integration.test.mjs tests/cx-product-registry.test.mjs tests/premium-mobile-dock.test.mjs
+          node --test tests/*.test.cjs
+          python3 scripts/check-launch-dom.py
+          python3 scripts/check-heart-consistency.py
+          node scripts/check-plus-checkout-guard.mjs
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/cardfree-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/cardfree-browser/node_modules/.bin/playwright" install --with-deps chromium
+          ln -s "$RUNNER_TEMP/cardfree-browser/node_modules" ops/node_modules
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/cx-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          node ops/complimentary-plus-trial-browser.mjs
+          node ops/cx-isolated-browser.mjs
+          node ops/verified-plus-identity-browser-qa.mjs
+          node ops/premium-mobile-dock-browser-qa.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cardfree-trial-rendered-evidence
+          path: cx-qa-artifacts/
+          retention-days: 1
+          if-no-files-found: warn

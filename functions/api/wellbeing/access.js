@@ -9,6 +9,6 @@ export async function onRequestGet({request,env}={}){
   if(!user)return reply({available:false,entitled:false,reason:'authentication_required'},401);
   const result=await verifyMemberPlusAccess({env,verifiedIdentitySubject:user.id});
   if(result.reason==='unavailable')return reply({available:false,entitled:false,reason:'entitlement_unavailable'},503);
-  return reply({available:result.entitled===true,entitled:result.entitled===true,reason:result.reason},result.entitled===true?200:403);
+  return reply({available:result.entitled===true,entitled:result.entitled===true,reason:result.reason,...(result.reason==="complimentary_trial"?{expiresAtMs:result.expiresAtMs}:{})},result.entitled===true?200:403);
  }catch{return reply({available:false,entitled:false,reason:'entitlement_unavailable'},503)}
 }

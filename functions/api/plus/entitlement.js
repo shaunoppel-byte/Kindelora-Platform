@@ -9,5 +9,5 @@ export async function onRequestGet({request,env}={}){
  if(!user)return reply({entitled:false,reason:'authentication_required'},401);
  const result=await verifyMemberPlusAccess({env,verifiedIdentitySubject:user.id});
  if(result.reason==='unavailable')return reply({entitled:false,reason:'entitlement_unavailable'},503);
- return reply({entitled:result.entitled,reason:result.reason},200);
+ return reply({entitled:result.entitled,reason:result.reason,...(result.reason==="complimentary_trial"?{expiresAtMs:result.expiresAtMs}:{})},200);
 }

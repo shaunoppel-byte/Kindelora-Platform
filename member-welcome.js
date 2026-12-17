@@ -28,7 +28,9 @@
    try{
     const ent=await get('/api/member/entitlement');if(!current(seq))return;
     if(ent.status===401){clear('Your session has ended. Please sign in again.');return;}
-    if(ent.status===200&&ent.data?.authenticated===true&&ent.data.plus===true)membership.textContent='Your KINDELORA PLUS membership is active. Welcome back.';
+    if(ent.status===200&&ent.data?.authenticated===true&&ent.data.plus===true){
+     membership.textContent=ent.data.reason==='complimentary_trial'?'Your complimentary PLUS trial is active. No card or automatic billing.':'Your KINDELORA PLUS membership is active. Welcome back.';
+    }
     else if(ent.status===200&&ent.data?.authenticated===true&&ent.data.plus===false&&ent.data.reason!=='unavailable')membership.textContent='Your free space is always here. Explore PLUS whenever you feel ready.';
     else membership.textContent='Your membership status could not be confirmed. Please refresh to check again.';
    }catch{if(current(seq))membership.textContent='Your membership status could not be confirmed. Please refresh to check again.';}

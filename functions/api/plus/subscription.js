@@ -7,6 +7,6 @@ export async function onRequestGet({request,env}={}){
  if(!user)return reply({active:false,reason:'authentication_required'},401);
  const result=await verifyMemberPlusAccess({env,verifiedIdentitySubject:user.id});
  if(result.reason==='unavailable')return reply({active:false,reason:'subscription_unavailable'},503);
- return reply({active:result.entitled,reason:result.reason},200);
+ return reply({active:result.entitled,reason:result.reason,...(result.reason==="complimentary_trial"?{expiresAtMs:result.expiresAtMs}:{})},200);
 }
 export async function onRequestPost(){return reply({error:'subscription_changes_unavailable'},503)}

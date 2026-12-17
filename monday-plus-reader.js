@@ -24,7 +24,7 @@
  if(date){date.dateTime=metadata.date;date.textContent=metadata.label;}
  const endpoint='/api/member/monday/'+edition;
  const layout=target.closest('.layout'),fav=document.getElementById('monday-favourite'),share=document.getElementById('monday-share'),clearSaved=document.getElementById('monday-clear-saved');
- let accountKey=null,loaded=false,generation=0;
+ let accountKey=null,loaded=false,generation=0,passExpiryTimer=null;
  const cards=[...document.querySelectorAll('[data-monday-state]')];
  for(const card of cards)if(card.dataset.mondayState===edition)card.closest('a')?.setAttribute('aria-current','true');
  function readSaved(key){try{const value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value.filter(id=>typeof id==='string'&&Object.hasOwn(editions,id)):[];}catch{return [];}}
@@ -33,6 +33,7 @@
   if(!response.ok)return null;
   const d=await response.json();
   if(d.authenticated!==true||d.plus!==true||typeof d.memberId!=='string'||!d.memberId)return null;
+  if(d.reason==='complimentary_trial'){if(passExpiryTimer!==null)clearTimeout(passExpiryTimer);if(!Number.isSafeInteger(d.expiresAtMs)||d.expiresAtMs<=Date.now()){resetPrivate();return null;}passExpiryTimer=setTimeout(()=>{resetPrivate();status.textContent='Your complimentary pass has ended.';},d.expiresAtMs-Date.now());}
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('kin-monday-device-v1:'+d.memberId));
   return 'kin-monday-device-v1:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
  }
@@ -60,7 +61,7 @@
   const url=new URL('/motivational-monday.html',location.origin);url.searchParams.set('edition',edition);url.hash='weekly-message';
   try{if(navigator.share)await navigator.share({title:metadata.title,url:url.href});else{await navigator.clipboard.writeText(url.href);status.textContent='Reflection link copied.';}}catch{}
  });
- function resetPrivate(){
+ function resetPrivate(){if(passExpiryTimer!==null){clearTimeout(passExpiryTimer);passExpiryTimer=null;}
   generation++;loaded=false;accountKey=null;renderSaved();if(share)share.hidden=true;layout?.classList.remove('monday-reading');clear();
  }
  function renderParagraphs(paragraphs){

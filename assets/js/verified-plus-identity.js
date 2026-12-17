@@ -46,18 +46,23 @@ if('ResizeObserver'in window)new ResizeObserver(measure).observe(strip);
 function invalidate(){generation++;controller?.abort();clearTimeout(refreshTimer);clear();}
 async function refresh(){
  if(stopped||document.hidden)return;
- const seq=++generation;controller?.abort();clearTimeout(refreshTimer);controller=new AbortController();const current=controller,timeout=setTimeout(()=>current.abort(),8000);
+ const seq=++generation;controller?.abort();clearTimeout(refreshTimer);controller=new AbortController();let passRefreshDelay=120000;const current=controller,timeout=setTimeout(()=>current.abort(),8000);
  try{
   const r=await fetch('/api/plus/subscription',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:current.signal});
   const data=r.ok&&r.status===200?await r.json():null;
   if(seq!==generation||document.hidden||stopped)return;
-  if(data?.active!==true||!['active','verified_live_trial'].includes(data.reason)){clear();return;}
-  tier.textContent=data.reason==='verified_live_trial'?'PLUS TRIAL':'PLUS MEMBER';
-  label.textContent=data.reason==='verified_live_trial'?'Trial active':'Active membership';
+  if(data?.active!==true||!['active','verified_live_trial','complimentary_trial'].includes(data.reason)){clear();return;}
+  const pass=data.reason==='complimentary_trial';
+  if(pass&&(!Number.isSafeInteger(data.expiresAtMs)||data.expiresAtMs<=Date.now())){clear();return;}
+  if(pass)passRefreshDelay=Math.min(120000,Math.max(0,data.expiresAtMs-Date.now()));
+  tier.textContent=pass||data.reason==='verified_live_trial'?'PLUS TRIAL':'PLUS MEMBER';
+  label.textContent=pass?'Complimentary access · no billing':data.reason==='verified_live_trial'?'Trial active':'Active membership';
+  link.href=pass?'/complimentary-pass.html':'/member-welcome.html#membership-state';
+  link.setAttribute('aria-label',pass?'Manage your complimentary PLUS trial':'View your KINDELORA PLUS membership');
   personalise(true);
   strip.hidden=false;measure();
  }catch{if(seq===generation)clear();}
- finally{clearTimeout(timeout);if(seq===generation&&!document.hidden&&!stopped&&!strip.hidden)refreshTimer=setTimeout(refresh,120000);}
+ finally{clearTimeout(timeout);if(seq===generation&&!document.hidden&&!stopped&&!strip.hidden)refreshTimer=setTimeout(refresh,passRefreshDelay);}
 }
 for(const id of ['signout','logout'])document.getElementById(id)?.addEventListener('click',()=>{stopped=true;invalidate();},{capture:true});
 window.addEventListener('pagehide',invalidate);window.addEventListener('pageshow',event=>{if(event.persisted){stopped=false;refresh();}});

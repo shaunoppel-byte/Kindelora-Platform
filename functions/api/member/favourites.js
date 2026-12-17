@@ -1,5 +1,6 @@
 import {reply,ready,member,originOK} from "./_auth.js";
 import {verifyPlusEntitlement} from "../../_lib/plus-entitlement.js";
+import {readComplimentaryTrialAccess} from "../../_lib/plus-complimentary-trial.mjs";
 export async function onRequest({request,env}){
  if(env.MEMBER_FAVOURITES_ENABLED!=="true")return reply({error:"Favourites unavailable",code:"feature_disabled"},503);
  if(!ready(env))return reply({error:"Favourites unavailable"},503);
@@ -10,7 +11,7 @@ export async function onRequest({request,env}){
   if(!user)return reply({error:"Sign in required"},401);
   const access=await verifyPlusEntitlement({db:env.DB,verifiedIdentitySubject:user.id});
   if(access.reason==="unavailable")return reply({error:"Membership unavailable"},503);
-  if(!access.entitled)return reply({error:"PLUS required"},403);
+  if(!access.entitled&&!(await readComplimentaryTrialAccess({env,verifiedMemberId:user.id})).entitled)return reply({error:"PLUS required"},403);
   if(request.method==="GET"){
    const rows=await env.DB.prepare("SELECT kind,content,created_at FROM member_favourites WHERE member_id=? ORDER BY created_at DESC LIMIT 100").bind(user.id).all();
    return reply({memberId:user.id,items:rows.results});
