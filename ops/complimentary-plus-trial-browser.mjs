@@ -21,14 +21,20 @@ try{
    return json(route,{state,termsVersion,...(state==='sign_in'?{}:{memberId}),...(state==='active'||state==='ended'?{expiresAtMs:expiry}:{})});
   });
   const page=await context.newPage();
+  async function assertProminentOffer(){
+   const offer=page.locator('[data-complimentary-offer]').first();
+   assert.ok(await offer.evaluate(a=>{const r=a.getBoundingClientRect(),dock=document.querySelector('.kc-mobile-dock');const bottom=dock&&getComputedStyle(dock).display!=='none'?Math.min(innerHeight,dock.getBoundingClientRect().top):innerHeight;return r.height>=44&&r.top>=0&&r.bottom<=bottom&&r.left>=0&&r.right<=innerWidth+1;}),'available trial offer is a visible, touch-sized first-fold CTA at '+width);
+  }
   // Home offer is a real direct link only after server says available.
   await page.goto(origin+'/');
   await page.getByText('7 days of PLUS — on us',{exact:true}).first().waitFor();
+  await assertProminentOffer();
   assert.equal(await page.locator('[data-complimentary-offer]').first().getAttribute('href'),'/complimentary-pass.html');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:'cx-qa-artifacts/cardfree-home-'+width+'.png',fullPage:true});
   await page.goto(origin+'/discover-plus.html');
   await page.getByText('7 days of PLUS — on us',{exact:true}).first().waitFor();
+  await assertProminentOffer();
   assert.ok(await page.locator('#trial-information').isVisible());
   await page.screenshot({path:'cx-qa-artifacts/cardfree-plus-'+width+'.png',fullPage:true});
   await page.goto(origin+'/complimentary-pass.html');
