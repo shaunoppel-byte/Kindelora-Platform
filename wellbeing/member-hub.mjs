@@ -97,7 +97,7 @@ clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
 let trialExpiryTimer=null;
-function clear(){if(trialExpiryTimer!==null){clearTimeout(trialExpiryTimer);trialExpiryTimer=null;}if(quickNav)quickNav.hidden=true;if(quickSleep)quickSleep.hidden=true;showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+function clear(){if(quickNav)quickNav.hidden=true;if(quickSleep)quickSleep.hidden=true;showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();if(trialExpiryTimer!==null){clearTimeout(trialExpiryTimer);trialExpiryTimer=null;}showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
