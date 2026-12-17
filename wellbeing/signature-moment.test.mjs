@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {localMoment,chooseMoment} from '../assets/js/signature-moment.mjs';
 import {categoryOf} from './catalogue-policy.mjs';
 const released=[{id:'sleep-01',title:'Rest',duration:60},{id:'daily-calm-01',title:'Calm',duration:60},{id:'breathe-01',title:'Breathe',duration:60},{id:'reset-01',title:'Reset',duration:60},{id:'sleep-02',title:'Rest again',duration:120}];
@@ -25,7 +26,7 @@ test('public daily welcome never uses storage, identity, network or audio',()=>{
  const home=read('assets/js/home-signature.mjs'),helper=read('assets/js/signature-moment.mjs');
  assert.doesNotMatch(home+helper,/\b(fetch|localStorage|sessionStorage|document\.cookie|Audio)\b/);
  assert.match(home,/new Date\(\)\.getHours\(\)/);
- assert.match(read('index.html'),/id="wb-local-moment"[^>]*hidden/);
+ assert.match(read('experience-centre-preview.html'),/id="wb-local-moment"[^>]*hidden/);
 });
 test('member recommendations remain gated by verified access and released catalogue',()=>{
  const src=read('wellbeing/member-hub.mjs');
@@ -47,5 +48,7 @@ test('app shortcut reaches public quiet moment and preserves original app identi
  const m=JSON.parse(read('manifest.webmanifest'));
  assert.equal(m.id,'/');assert.equal(m.start_url,'/');
  assert.ok(m.shortcuts.some(x=>x.url==='/#wb-free-moment'));
- assert.match(read('index.html'),/id="wb-free-moment"/);
+ assert.match(read('experience-centre-preview.html'),/id="wb-free-moment"/);
+ const root=read('index.html');assert.match(root,/src="\/assets\/js\/cx-legacy-route\.js"/);assert.match(root,/href="\/experience-centre-preview\.html#wb-free-moment"/);
+ let redirect=null;vm.runInNewContext(read('assets/js/cx-legacy-route.js'),{location:{hash:'#wb-free-moment',replace:v=>{redirect=v}},document:{getElementById:()=>null},window:{addEventListener:()=>{}}});assert.equal(redirect,'/experience-centre-preview.html#wb-free-moment');
 });

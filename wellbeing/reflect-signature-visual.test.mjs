@@ -17,7 +17,7 @@ test('REFLECT signature visual preserves six optional prompts and two rituals, n
  assert.doesNotMatch(html,/reflect-grow\.svg/);
 });
 test('discovery cards use identical signature artwork and local versioned styling',()=>{
- for(const p of ['index.html','wellbeing/member-hub.html','wellbeing-start.html']){
+ for(const p of ['index.html','experience-centre-preview.html','wellbeing/member-hub.html','wellbeing-start.html']){
   const h=read(p);
   assert.match(h,/reflect-phase1\.css\?v=3/);
   assert.match(h,/class="rf-launch-art"><img src="\/assets\/reflect-signature-hero\.webp"/);

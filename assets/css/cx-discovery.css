@@ -11,3 +11,6 @@ main>section[aria-labelledby="needs"] .products{grid-template-columns:repeat(2,m
 
 /* Retain original brand identity, legal disclosure and direct registration without lengthening the primary journey. */
 .brand{display:inline-flex;align-items:center;gap:.65rem;min-height:44px}.brand img{display:block;flex:none;width:40px;height:40px}.cx-footer-nav{justify-content:center;gap:.25rem 1rem}.cx-footer-nav a{min-height:44px;text-decoration:underline;text-underline-offset:.2em}.cx-footer-details{width:100%;text-align:center;font-size:.875rem;line-height:1.5}.cx-footer-details p{margin:.25rem 0}.kc-plus-visible .cx-guest-action{display:none!important}
+
+/* Preserve the approved REFLECT photography on the compact homepage. */
+.cx-reflect-product .rf-launch-art{height:auto;min-height:0;aspect-ratio:1086/540;border-radius:.65rem;margin-bottom:1rem}.cx-reflect-product .rf-launch-art img{min-height:0;height:100%;width:100%;object-fit:cover;object-position:center}.cx-reflect-product .rf-launch-art::after{display:none}

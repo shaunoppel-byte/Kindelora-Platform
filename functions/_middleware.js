@@ -22,6 +22,10 @@ export async function onRequest(context) {
   // Repeated encoding is ambiguous across proxies; deny instead of passing
   // a potentially protected path through to the static asset handler.
   if (/%(?:2f|5c|25|00)/i.test(path)) return new Response('Invalid request path.', {status: 400, headers: {'Cache-Control':'no-store, private'}});
+  // Local browser QA fixtures are not public customer routes.
+  if (/^\/qa\/cx-(?:original-homepage|homepage-candidate)(?:\.html)?\/?$/i.test(path)) {
+    return new Response('Not found.', {status:404, headers:{'Cache-Control':'no-store, private','X-Robots-Tag':'noindex, nofollow'}});
+  }
   // Exact legacy campaign aliases only; no user-controlled redirect target or query forwarding.
   const campaign = /^\/discover\/(tiktok|facebook|instagram|whatsapp)(?:\/index\.html|\/)?$/.exec(path);
   if (campaign && ['GET','HEAD'].includes(context.request.method)) {
