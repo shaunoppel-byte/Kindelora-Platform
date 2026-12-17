@@ -70,3 +70,59 @@ main>section[aria-labelledby="needs"] .product:focus-visible{outline-offset:3px}
 .kc-plus-visible a.product.cx-member-action[hidden]{display:grid!important}
 
 @media(max-width:600px){main>.products .product{min-height:106px;padding:1rem 1.15rem;gap:.4rem}main>.products .product h2{margin:0 0 .35rem;font-size:1.4rem;line-height:1.2}main>.products .product p{margin:0;font-size:.94rem;line-height:1.45}}
+
+/* Distinctive practice-led acquisition: real actions, clear benefits, compact mobile layout. */
+.cx-hero .cx-trial-note{font-size:.86rem;line-height:1.4;margin:.75rem 0 0;color:#f3d9a5}
+.cx-trial-note a{text-decoration:underline;text-underline-offset:3px}
+.cx-value-panel{margin-top:0;padding:clamp(1.2rem,4vw,2rem)}
+.cx-value-panel h2,.cx-plus-benefits h2,.cx-trial-panel h2{margin:0 0 .65rem}
+.cx-value-panel p{margin:.4rem 0 .8rem}
+.cx-benefit-list{display:grid;gap:.75rem;margin:1rem 0;padding:0;list-style:none}
+.cx-benefit-list li{display:grid;gap:.15rem;border-left:2px solid #c2a46b;padding-left:12px;min-width:0}
+.cx-benefit-list strong{font-size:1rem;line-height:1.3;color:inherit}
+.cx-benefit-list span{font-size:.92rem;line-height:1.45}
+.cx-value-panel .cx-plan-line{font-size:.94rem;color:#f7e2b6}
+.cx-practice-feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:1.2rem;align-items:center;background:#f0e9d9;border:1px solid #c6ad76;border-radius:1.15rem;padding:clamp(1rem,3vw,1.8rem)}
+.cx-practice-feature h2{margin:.2rem 0 .5rem;font-size:clamp(1.5rem,3.5vw,2.35rem)}
+.cx-practice-feature p{margin:.4rem 0 .85rem;line-height:1.5}
+.cx-practice-feature .eyebrow{margin:0;font-size:.68rem;color:#755527}
+.cx-practice-feature img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.75rem;display:block}
+.cx-practice-compact{margin:0 0 1rem}
+.cx-kindness h2{margin:0 0 .75rem}.cx-kindness p{margin:.5rem 0;line-height:1.7}
+.cx-free-links{font-size:.94rem;line-height:1.6}
+.cx-plus-intro{padding-bottom:1.2rem}
+.cx-plus-benefits,.cx-trial-panel{background:#fffdf8;border:1px solid #c7ad76;border-radius:1rem;padding:clamp(1.1rem,3vw,1.8rem);margin-bottom:1rem}
+.cx-trial-panel{scroll-margin-top:110px;margin-top:0}.cx-trial-terms summary{cursor:pointer;font-weight:650;padding:.45rem 0;min-height:44px}.cx-trial-terms summary:focus-visible{outline:3px solid #b47923;outline-offset:2px}
+.cx-trial-panel p{margin:.6rem 0;font-size:.94rem;line-height:1.5}
+#cx-trial-availability{font-weight:650}
+#cx-trial-available-link[hidden]{display:none!important}
+#cx-trial-available-link:not([hidden]){display:inline-flex;align-items:center;min-height:44px}
+.cx-trial-panel .cx-trial-free{padding:.65rem 0;border-top:1px solid #c9bda5;margin-top:.8rem}
+.cx-practice-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr);align-items:center;gap:1.4rem;padding:clamp(1.2rem,4vw,2.5rem);background:#172c2a;border:1px solid #c8ab72;color:#fffdf8;border-radius:1.4rem}
+.cx-practice-hero img{display:block;width:100%;height:auto;border-radius:.8rem;aspect-ratio:16/9;object-fit:cover}
+.cx-practice-hero h1{font-size:clamp(2.1rem,4.8vw,3.7rem);margin:.3rem 0 .8rem;line-height:1.12}
+.cx-practice-hero .eyebrow{color:#f3d9a5;margin:0}
+.cx-practice-hero p{line-height:1.55}
+.cx-practice-hero .cx-practice-free{font-size:.86rem;color:#f4e4c6}
+.cx-practice-index{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+.cx-practice-index a{display:inline-flex;align-items:center;justify-content:center;padding:.55rem .75rem;border-radius:999px;border:1px solid #ba9f68;background:#fffdf8;font-size:.86rem;min-height:44px}
+.cx-practice-list{display:grid;gap:.65rem}
+.cx-practice-moment{border:1px solid #c9bda5;border-top:3px solid #b69a63;border-radius:1rem;background:#fffdf8;overflow:hidden;scroll-margin-top:100px}
+.cx-practice-moment summary{cursor:pointer;min-height:52px;padding:.9rem 1rem;font-family:Georgia,serif;font-size:1.22rem;line-height:1.35;list-style-position:inside}
+.cx-moment-number{font:700 .67rem system-ui,sans-serif;text-transform:uppercase;color:#785725;letter-spacing:.06em;display:inline-block;margin-right:.75rem}
+.cx-practice-moment summary:focus-visible{outline:3px solid #b47923;outline-offset:-3px}
+.cx-moment-content{padding:0 1rem 1rem}
+.cx-moment-content p{margin:.65rem 0;line-height:1.6}
+.cx-moment-prompt{background:#efe8d9;padding:.85rem;border-radius:.65rem;display:grid;gap:.2rem}
+.cx-moment-prompt strong{font-size:.84rem;color:#755527}
+.cx-moment-content .cx-secondary{padding:.35rem 0;min-height:44px}
+.cx-next-moment{display:block;width:fit-content;min-height:44px;padding:.55rem 0;text-underline-offset:3px;font-weight:650;font-size:.91rem}
+.cx-practice-note{font-size:.85rem;color:#4b5a54}
+@media(min-width:901px){.cx-benefit-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:1.15rem}}
+@media(max-width:600px){
+ .cx-practice-feature{grid-template-columns:1fr;gap:.75rem}.cx-practice-feature img{display:none}
+ .cx-practice-hero{grid-template-columns:1fr;gap:1rem}.cx-practice-hero img{aspect-ratio:2/1;max-height:170px}.cx-practice-hero h1{font-size:clamp(1.9rem,7vw,2.7rem)}
+ .cx-value-panel .cx-benefit-list{gap:.65rem}
+ .cx-trial-panel{padding:1rem}.cx-benefit-list span{font-size:.9rem}
+ .cx-practice-moment summary{font-size:1.1rem}
+}
