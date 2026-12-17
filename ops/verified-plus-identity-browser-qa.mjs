@@ -100,7 +100,7 @@ try{
     wellbeing=false;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
     assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
-    assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
+    assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/discover-plus.html');
     assert.equal(await signature.isVisible(),false);
     assert.notEqual(await photo.evaluate(e=>getComputedStyle(e).position),'absolute');
     wellbeing=true;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -114,7 +114,7 @@ try{
   mode='guest';wellbeing=false;await page.goto(origin+'/experience-centre-preview.html');
   await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
   assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('.wb-member-signature').isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
-  assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
+  assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/discover-plus.html');
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('kc-plus-visible')),false);
   if(width<=760)assert.equal(await page.locator('.kc-mobile-dock').evaluate(e=>getComputedStyle(e).backgroundImage),'none');
   for(const path of ['index.html','discover-products.html','discover-plus.html']){await page.goto(origin+'/'+path);await page.waitForFunction(()=>!!document.getElementById('kc-plus-identity'));assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),true);}
