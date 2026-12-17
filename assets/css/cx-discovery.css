@@ -126,3 +126,43 @@ main>section[aria-labelledby="needs"] .product:focus-visible{outline-offset:3px}
  .cx-trial-panel{padding:1rem}.cx-benefit-list span{font-size:.9rem}
  .cx-practice-moment summary{font-size:1.1rem}
 }
+
+/* Value-led discovery, with an editorial rather than promotional emphasis. */
+.cx-value-compact .cx-benefit-list{gap:.65rem;margin:.85rem 0}.cx-value-compact .cx-benefit-list span{line-height:1.4}
+.cx-rhythm-feature .cx-practice-feature-copy>h2{margin:0 0 .5rem}
+.cx-rhythm-links{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.85rem}
+.cx-rhythm-links a{display:inline-flex;align-items:center;min-height:44px;border:1px solid #ac8a49;border-radius:999px;background:#fffdf8;padding:.35rem .7rem;font-weight:650;font-size:.86rem;line-height:1.25;text-align:center}
+.cx-rhythm-links a:hover{background:#f8f1df}.cx-rhythm-feature .cx-secondary{margin-top:.3rem;padding:.35rem 0;font-size:.9rem}
+.cx-plus-main{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1.1rem,3vw,1.85rem)}.cx-plus-main>*{min-width:0}
+.cx-plus-main>.cx-plus-hero{position:relative;isolation:isolate;overflow:hidden;border-radius:1.3rem;background:#172c2a;color:#fffdf8;padding:clamp(1.5rem,5vw,3.5rem);min-height:0}
+.cx-plus-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(13,31,29,.96) 0%,rgba(13,31,29,.86) 46%,rgba(13,31,29,.40) 100%),url('/assets/cx-wellbeing-card.webp') center/cover no-repeat}
+.cx-plus-hero .eyebrow{color:#f3d9a5;margin:0;font-size:.75rem}
+.cx-plus-hero h1{max-width:14ch;font-size:clamp(2.5rem,6vw,4.6rem);margin:.25em 0;line-height:1.05}
+.cx-plus-hero p:not(.eyebrow){max-width:47ch;margin:.65rem 0;line-height:1.5}
+.cx-plus-hero .cx-plus-hero-price{color:#f6dfb1;font-size:.95rem;margin-top:.9rem}
+.cx-plus-hero .cx-plus-hero-trial{color:#f6dfb1;font-size:.84rem}
+.cx-plus-hero a:focus-visible{outline-color:#f3d9a5}
+.cx-plus-main>.cx-trial-panel{margin:0}
+.cx-complete-benefits{margin:0;padding:clamp(1rem,3vw,1.6rem);scroll-margin-top:96px}
+.cx-complete-benefits h2,.cx-life-heading h2,.cx-free-value h2,.cx-plan-section h2{font-size:clamp(1.55rem,4vw,2.35rem);margin:0 0 .65rem}
+#plus-benefits-heading,#plans{scroll-margin-top:105px}
+.cx-benefits-intro{max-width:60ch;margin:.4rem 0 1rem}
+.cx-complete-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;list-style:none;padding:0;margin:.75rem 0}
+.cx-complete-list li{padding:.85rem 1rem;border:1px solid #d9cdb7;border-left:3px solid #b69a63;border-radius:.7rem;background:#f8f5ed;min-width:0}
+.cx-complete-list li:first-child{grid-column:1/-1;background:#eae5d6}
+.cx-complete-list h3{font:normal 1.15rem/1.25 Georgia,serif;margin:0 0 .35rem;color:#172c2a}
+.cx-complete-list p{font-size:.91rem;line-height:1.46;margin:0}
+.cx-benefits-note{font-size:.8rem;line-height:1.45;color:#46564e;margin:.7rem 0 0}
+.cx-life-heading p{margin:.2rem 0 0;max-width:58ch}
+.cx-life-moments{grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
+.cx-life-moments .cx-life-card{padding:.8rem;min-height:0;display:grid;gap:.65rem;grid-template-rows:auto 1fr}
+.cx-life-moments .cx-life-card h2{font-size:1.3rem;line-height:1.2;margin:.15rem 0 .4rem}
+.cx-life-moments .cx-life-card p{font-size:.9rem;line-height:1.45;margin:0}
+.cx-life-art{aspect-ratio:16/9;overflow:hidden;border-radius:.6rem;background:#172c2a}.cx-life-art img{display:block;width:100%;height:100%;object-fit:cover}
+.cx-plus-main>.cx-free-value{background:#eee8d9;border:1px solid #c6ad76;padding:clamp(1rem,3vw,1.7rem);border-radius:1rem}
+.cx-free-value p{margin:.55rem 0;font-size:.94rem;line-height:1.55}
+.cx-free-value a{text-underline-offset:2px}.cx-free-value .cx-secondary{padding-left:0}
+.cx-plus-main>.cx-plan-section{margin:0}.cx-plan-section p{margin:.55rem 0}.cx-plan-grid .product{min-height:0;padding:1.2rem;display:flex;flex-direction:column;gap:.4rem}.cx-plan-grid .product h3{margin:0;font-size:1.5rem}.cx-plan-grid .product .cta{margin-top:auto;align-self:flex-start}.cx-plan-grid .product p{margin:.15rem 0 .5rem}
+.cx-plus-main>.cx-value-panel{margin:0}
+@media(max-width:760px){.cx-plus-main>.cx-plus-hero{padding:1.3rem;min-height:0}.cx-plus-hero::before{background:linear-gradient(110deg,rgba(13,31,29,.94),rgba(13,31,29,.77)),url('/assets/cx-wellbeing-card.webp') center/cover no-repeat}.cx-plus-hero h1{font-size:clamp(2rem,8vw,3.25rem)}.cx-plus-hero p:not(.eyebrow){font-size:.94rem}.cx-plus-hero .cx-actions{gap:.15rem .65rem}.cx-plus-hero .cx-secondary{padding:.35rem 0}.cx-plus-hero .cx-plus-hero-price{font-size:.87rem}.cx-plus-hero .cx-plus-hero-trial{font-size:.84rem}}
+@media(max-width:600px){.cx-complete-list{grid-template-columns:1fr;gap:.5rem}.cx-complete-list li{padding:.7rem .8rem}.cx-complete-list h3{font-size:1.12rem}.cx-complete-list p{font-size:.88rem}.cx-life-moments{grid-template-columns:1fr;gap:.6rem}.cx-life-moments .cx-life-card{grid-template-columns:minmax(0,1fr) minmax(86px,33%);grid-template-rows:1fr;align-items:center;padding:.8rem;gap:.65rem}.cx-life-moments .cx-life-card>div:not(.cx-life-art){grid-column:1;grid-row:1}.cx-life-moments .cx-life-art{grid-column:2;grid-row:1;aspect-ratio:1.2}.cx-life-moments .cx-life-card h2{font-size:1.14rem}.cx-life-moments .cx-life-card p{font-size:.86rem}.cx-plan-grid .product .cta{width:100%;text-align:center}.cx-plan-grid .product{gap:.25rem}}
