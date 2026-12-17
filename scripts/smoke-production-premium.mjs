@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Read-only production smoke. Do not log secrets or trigger payments.
+import {pathToFileURL} from 'node:url';
 const base='https://kindelora.pages.dev';
-const checks=[
- {path:'/',status:200,checkoutDisabled:true},
+export const checks=[
+ {path:'/',status:200,requiredLink:'/discover-plus.html'},
+ {path:'/discover-plus.html',status:200,requiredLink:'/experience-centre-preview.html#plus-checkout-panel'},
+ {path:'/experience-centre-preview.html',status:200,checkoutDisabled:true},
  {path:'/motivational-monday.html',status:200,bodyMustInclude:'Checking secure PLUS access for this week',bodyMustNotInclude:['The Difference You May Never See','heygen-speech-2.mp3']},
  {path:'/api/plus/status',status:200,readinessContract:true},
  {path:'/api/member/trial-live-status',status:503,trialStatusGuard:true},
@@ -28,6 +31,27 @@ const checks=[
  {path:'/members/favourites',status:403,method:'OPTIONS'},
  {path:'/plus/archive',status:403,method:'HEAD'}
 ];
+export function checkCheckoutJourney(c,body){
+ const errors=[];
+ if(c.requiredLink){
+  const html=body.replace(/<!--[\s\S]*?-->/g,'');
+  const links=[...html.matchAll(/<a\b[^>]*>/gi)].map(([tag])=>tag.match(/\s+href\s*=\s*(["'])(.*?)\1/i)?.[2]);
+  if(!links.includes(c.requiredLink))errors.push('Required live checkout navigation link missing: '+c.requiredLink);
+ }
+  if(c.checkoutDisabled){
+   if(!/\bid=["']plus-checkout-panel["']/i.test(body))errors.push('Live checkout panel missing');
+   const button=body.match(/<button\b[^>]*\bid=["']plus-checkout-button["'][^>]*>/i);
+   if(!button)errors.push('PLUS checkout button missing from live checkout page');
+   else if(!/\sdisabled(?:\s|>|=)/i.test(button[0]))errors.push('PLUS checkout button enabled in live checkout page HTML');
+   const status=body.match(/<p\b[^>]*\bid=["']plus-availability["'][^>]*>([^<]*)<\/p>/i);
+   if(!status||!status[0].includes('role="status"')||!status[0].includes('aria-live="polite"')||!['Checking subscription availability…','Awaiting secure payment integration'].includes(status[1].trim()))errors.push('Live checkout page lacks accessible fail-closed payment readiness status');
+   if(button&&!button[0].includes('aria-describedby="plus-availability"'))errors.push('PLUS checkout button missing readiness description');
+  }
+
+ return errors;
+}
+
+async function run(){
 let failures=0;
 for(const c of checks){
  try{
@@ -38,14 +62,7 @@ for(const c of checks){
   if(c.trialStatusGuard){if(![401,503].includes(response.status))errors.push('Unauthenticated trial status must be denied');if(/"found"\s*:\s*true|"trialActive"\s*:\s*true|"paidAccess"\s*:\s*true/.test(body))errors.push('Guest trial data leaked');}else if(response.status!==c.status)errors.push('expected HTTP '+c.status+', got '+response.status);
   if(c.bodyMustInclude&&!body.includes(c.bodyMustInclude))errors.push('expected public preview text absent');
   for(const secret of c.bodyMustNotInclude||[])if(body.includes(secret))errors.push('premium content marker leaked');
-  if(c.checkoutDisabled){
-   const button=body.match(/<button\b[^>]*\bid=["']plus-checkout-button["'][^>]*>/i);
-   if(!button)errors.push('PLUS checkout button missing from live homepage');
-   else if(!/\sdisabled(?:\s|>|=)/i.test(button[0]))errors.push('PLUS checkout button enabled in live homepage HTML');
-   const status=body.match(/<p\b[^>]*\bid=["']plus-availability["'][^>]*>([^<]*)<\/p>/i);
-   if(!status||!status[0].includes('role="status"')||!status[0].includes('aria-live="polite"')||!['Checking subscription availability…','Awaiting secure payment integration'].includes(status[1].trim()))errors.push('Live homepage lacks accessible fail-closed payment readiness status');
-   if(button&&!button[0].includes('aria-describedby="plus-availability"'))errors.push('PLUS checkout button missing readiness description');
-  }
+  errors.push(...checkCheckoutJourney(c,body));
   if(c.readinessContract){
    let data;
    try{data=JSON.parse(body)}catch{errors.push('PLUS readiness response is not JSON')}
@@ -66,3 +83,5 @@ for(const c of checks){
 }
 console.log(JSON.stringify({target:base,checks:checks.length,failures,passed:failures===0}));
 if(failures)process.exitCode=1;
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)await run();

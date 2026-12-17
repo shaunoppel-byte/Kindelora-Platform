@@ -8,6 +8,9 @@ on:
       - 'member-favourites.js'
       - 'affirmation-preview.js'
       - 'index.html'
+      - 'discover-plus.html'
+      - 'experience-centre-preview.html'
+      - 'tests/production-premium-journey.test.cjs'
       - 'docs/PLUS-LAUNCH-EVIDENCE-MATRIX.md'
       - 'sw.js'
       - 'motivational-monday.html'
@@ -28,4 +31,5 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - run: node --test tests/production-premium-journey.test.cjs
       - run: node scripts/smoke-production-premium.mjs
