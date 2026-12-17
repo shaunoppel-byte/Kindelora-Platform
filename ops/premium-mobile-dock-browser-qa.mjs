@@ -50,15 +50,32 @@ try{
      assert.equal(await page.locator('main .products .product[href="/wellbeing/member-hub.html"]').isVisible(),entitled,path+' direct member wellbeing card');
      assert.equal(await page.locator('main .products .product[href="/wellbeing-start.html"]').isVisible(),!entitled,path+' guest wellbeing card');
     }
-    if(path==='/discover-plus.html'){assert.equal(await page.locator('#trial-information').isVisible(),!entitled);assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);}
+    if(path==='/discover-plus.html'){
+     assert.equal(await page.locator('#trial-information').isVisible(),!entitled);assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);
+     assert.equal(await page.locator('.cx-complete-list [data-plus-benefit]:visible').count(),7);
+     assert.equal(await page.locator('.cx-life-moments .cx-life-card:visible').count(),3);
+     await page.waitForFunction(()=>Array.from(document.querySelectorAll('.cx-life-moments .cx-life-card:not([hidden]) img')).filter(img=>img.getClientRects().length).every(img=>img.complete&&img.naturalWidth>0),{},{timeout:15000});
+     await page.locator('.cx-life-moments .cx-life-card:visible img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
+     for(const plan of ['monthly','annual'])assert.equal(await page.locator('main a[href="/plus-checkout.html?plan='+plan+'"]').isVisible(),!entitled);
+     assert.equal(await page.locator('.cx-free-value').isVisible(),true);
+     assert.equal(await page.locator('.cx-life-moments a[href="/wellbeing/member-hub.html#guided-journeys"]').isVisible(),entitled);
+     assert.equal(await page.locator('.cx-life-moments a[href="/daily-practice.html#moment-4"]').isVisible(),!entitled);
+     const hero=await page.locator('.cx-plus-hero').boundingBox();
+     assert.ok(hero&&hero.x>=0&&hero.x+hero.width<=width+1,path+' hero overflow');
+     if(!entitled){const price=await page.locator('.cx-plus-hero-price').boundingBox();const trial=await page.locator('.cx-plus-hero a[href="#trial-information"]').boundingBox();assert.ok(price&&trial&&price.y+price.height<844&&trial.y+trial.height<844,path+' offer and trial must be visible before the fold');}
+    }
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow at '+width);
     await checkDock(path);
     if(width===393&&['guest','active'].includes(mode)){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'cx-qa-artifacts/premium-'+mode+'-'+(path==='/'?'home':path.slice(1,-5))+'.png',fullPage:true,animations:'disabled'});}
+    if([320,1440].includes(width)&&['guest','active'].includes(mode)&&['/','/discover-plus.html'].includes(path)){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'cx-qa-artifacts/value-'+width+'-'+mode+'-'+(path==='/'?'home':'plus')+'.png',fullPage:true,animations:'disabled'});}
    }
   }
   if([320,393,430].includes(width)){status='active';for(const path of productRoutes){await page.goto(origin+path);await checkDock(path);}}
   if([320,393,1440].includes(width)){
    status='guest';await page.goto(origin+'/daily-practice.html');await checkDock('/daily-practice.html');assert.equal(await page.locator('details.cx-practice-moment').count(),7);assert.equal(await page.locator('#moment-1').evaluate(e=>e.open),true);await page.locator('.cx-practice-index a[href="#moment-5"]').click();assert.equal(await page.locator('#moment-5').evaluate(e=>e.open),true);assert.equal(await page.locator('#moment-5 .cx-moment-content').isVisible(),true);await page.locator('#moment-5 a[href="#moment-6"]').click();assert.equal(await page.locator('#moment-6').evaluate(e=>e.open),true);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    if(width===393){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'cx-qa-artifacts/practice-guest-393.png',fullPage:true,animations:'disabled'});}
+   status='guest';await page.goto(origin+'/');await page.locator('.cx-rhythm-links a[href="/daily-practice.html#moment-3"]').click();assert.ok(page.url().endsWith('/daily-practice.html#moment-3'));assert.equal(await page.locator('#moment-3').evaluate(e=>e.open),true);
+   for(const plan of ['monthly','annual']){await page.goto(origin+'/discover-plus.html');await page.locator('main a[href="/plus-checkout.html?plan='+plan+'"]').click();assert.ok(page.url().endsWith('/plus-checkout.html?plan='+plan));await page.waitForLoadState('networkidle');assert.ok(await page.locator('#checkout-submit').isDisabled());assert.equal(await page.locator('form[action^="https://"]').count(),0);}
    for(const mode of ['eligible','bad_contract','failure','not_available']){trialMode=mode;const response=page.waitForResponse(r=>r.url().endsWith('/api/member/trial-live-checkout'));await page.goto(origin+'/discover-plus.html?qa='+mode+'#trial-information');await response;if(mode==='eligible'){await page.locator('#cx-trial-available-link').waitFor({state:'visible'});assert.equal(await page.locator('#cx-trial-available-link').getAttribute('href'),'/trial-checkout.html');}else{await page.locator('#cx-trial-available-link').waitFor({state:'hidden'});}await page.evaluate(()=>window.dispatchEvent(new Event('offline')));assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);}
   }
   status='active';await page.goto(origin+'/');await page.locator('#kc-plus-identity').waitFor({state:'visible'});await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await page.locator('#kc-plus-identity').waitFor({state:'hidden'});assert.equal(await page.locator('main .cx-member-action:visible').count(),0);
