@@ -1,13 +1,24 @@
-/* Shared mobile navigation: never overlay the checkout or the last focusable item. */
+/* Canonical five-destination mobile dock. No competing page-level grid definitions. */
 .kc-mobile-dock{display:none}
+.kc-context-shortcuts{display:none;flex-wrap:wrap;justify-content:center;gap:8px 18px;padding:10px 16px;margin:0 auto;max-width:1120px}
+.kc-context-shortcuts a{display:inline-flex;align-items:center;gap:6px;min-height:44px;text-decoration:underline;text-underline-offset:3px;color:inherit;font:600 .875rem/1.35 system-ui,sans-serif}
+.kc-context-shortcuts svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:760px){
- body.kc-dock-page{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))!important}
- body.kc-dock-page .kc-mobile-dock{position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;max-width:none;width:100%;margin:0;padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));background:#092d28;color:#f8f6ed;border-top:1px solid #efd08d66;box-shadow:0 -6px 24px #0003;letter-spacing:normal}
- .kc-mobile-dock a{min-width:0;min-height:54px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;padding:4px 2px;color:#f8f6ed;font:600 .72rem/1.3 system-ui;text-decoration:none;text-align:center;overflow-wrap:anywhere;border-radius:10px}
- .kc-mobile-dock a svg{width:24px;height:24px;stroke:#efd08d;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
- .kc-mobile-dock a[aria-current="page"]{background:#1c4b40;color:#efd08d}
+ .kc-context-shortcuts{display:flex}
+ html:has(body.kc-dock-page){scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+ body.kc-dock-page{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))!important}
+ body.kc-dock-page .kc-mobile-dock{box-sizing:border-box;position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:minmax(0,1fr);grid-auto-flow:column;gap:2px;max-width:none;width:100%;margin:0;padding:5px max(5px,env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left,0px));background:#172c2a;color:#f8f6ed;border-top:1px solid #efd08d70;box-shadow:0 -5px 22px #0003;letter-spacing:normal}
+ body.kc-dock-page .kc-mobile-dock a{box-sizing:border-box;position:relative;min-width:0;width:100%;min-height:57px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;padding:4px 1px 8px;margin:0;color:#f8f6ed;font:600 clamp(10px,2.8vw,12px)/1.14 system-ui,sans-serif;text-decoration:none;text-align:center;white-space:nowrap;letter-spacing:0;border-radius:9px;overflow-wrap:normal}
+ .kc-mobile-dock a svg{flex:none;width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+ .kc-mobile-dock a span{display:block;max-width:100%;white-space:nowrap}
+ body.kc-dock-page .kc-mobile-dock a[aria-current]{background:#375047;color:#ffe2a1;text-decoration:none}
+ .kc-mobile-dock a[aria-current]::after{content:"";position:absolute;bottom:3px;left:calc(50% - 9px);width:18px;height:2px;background:currentColor;border-radius:2px}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock{background:linear-gradient(105deg,#23142c,#342039 54%,#24152d);border-top-color:#d6b77c88;box-shadow:0 -4px 20px #130a1b66}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a{color:#f9ecd7}
+ body.kc-dock-page.kc-plus-visible .kc-mobile-dock a[aria-current]{background:#52384e;color:#ffe1a3}
  .kc-mobile-dock a:focus-visible{outline:2px solid #efd08d;outline-offset:-2px}
- body.kc-dock-page{scroll-padding-bottom:100px}
  body.kc-dock-page #wb-floating-cta{display:none!important}
+ body.kc-dock-page .mobile-join{position:static}
 }
-@media(max-height:400px) and (orientation:landscape){body.kc-dock-page .kc-mobile-dock{position:static}body.kc-dock-page{padding-bottom:0!important}}
+@media(max-height:400px) and (orientation:landscape){body.kc-dock-page .kc-mobile-dock{position:static}body.kc-dock-page{padding-bottom:0!important}html:has(body.kc-dock-page){scroll-padding-bottom:0}}
+@media(forced-colors:active){.kc-mobile-dock{border-top:1px solid CanvasText}.kc-mobile-dock a[aria-current]{outline:2px solid Highlight;outline-offset:-2px}}
