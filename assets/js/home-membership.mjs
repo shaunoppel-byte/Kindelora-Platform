@@ -2,7 +2,7 @@ const cta=document.getElementById('wb-home-cta'),art=document.getElementById('wb
 const cards=[...document.querySelectorAll('[data-wb-category]')];
 const explore=document.getElementById('wb-hero-explore');
 const free=document.getElementById('wb-free-first'),freeNote=document.getElementById('wb-free-note'),discovery=explore?.parentElement;
-const checkout='/#plus-checkout-panel',hub='/wellbeing/member-hub.html';
+const checkout='/discover-plus.html',hub='/wellbeing/member-hub.html';
 const categories=new Set(['breathe','sleep','reset','meditate','daily-calm','soundscapes']);
 let generation=0;
 function render(member){
