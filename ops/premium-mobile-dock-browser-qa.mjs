@@ -54,6 +54,8 @@ try{
      assert.equal(await page.locator('#trial-information').isVisible(),!entitled);assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);
      assert.equal(await page.locator('.cx-complete-list [data-plus-benefit]:visible').count(),7);
      assert.equal(await page.locator('.cx-life-moments .cx-life-card:visible').count(),3);
+     await page.waitForFunction(()=>Array.from(document.querySelectorAll('.cx-life-moments .cx-life-card:not([hidden]) img')).filter(img=>img.getClientRects().length).every(img=>img.complete&&img.naturalWidth>0),{},{timeout:15000});
+     await page.locator('.cx-life-moments .cx-life-card:visible img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode())));
      for(const plan of ['monthly','annual'])assert.equal(await page.locator('main a[href="/plus-checkout.html?plan='+plan+'"]').isVisible(),!entitled);
      assert.equal(await page.locator('.cx-free-value').isVisible(),true);
      assert.equal(await page.locator('.cx-life-moments a[href="/wellbeing/member-hub.html#guided-journeys"]').isVisible(),entitled);

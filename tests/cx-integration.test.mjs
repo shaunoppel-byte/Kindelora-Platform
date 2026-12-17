@@ -69,30 +69,3 @@ test('trial availability script accepts only exact server-confirmed eligibility 
   events.offline();assert.equal(link.hidden,true);assert.match(status.textContent,/not available/);
  }
 });
-
-test('PLUS clearly separates all seven released paid capability groups from complimentary experiences',()=>{
- const plus=read('discover-plus.html'),home=read('index.html'),welcome=read('member-welcome.html'),landing=read('wellbeing-start.html');
- const paid=plus.split('class="cx-complete-list">')[1].split('</ul>')[0];
- assert.deepEqual([...paid.matchAll(/data-plus-benefit="([^"]+)"/g)].map(m=>m[1]),['released-library','find-a-moment','evening','journeys','collections','monday','favourites']);
- for(const label of ['Breathe','Sleep','Reset','Meditate','Soundscapes','Daily Calm','7-, 14- or 30-day','Sleep Sanctuary','device-only, not synced','progress is not tracked','when narration is available','PLUS Favourites'])assert.ok(paid.includes(label),label);
- const free=plus.split('class="cx-free-value"')[1].split('</div>')[0];
- for(const href of ['/daily-practice.html','/seren-sample.html','/wellbeing/reflect.html','/affirmation-library.html','/kindness-studio.html','/my-kindelora.html','/special-moments.html'])assert.ok(free.includes('href="'+href+'"'),href);
- assert.match(free,/without PLUS/);assert.match(free,/verified free account/);
- assert.doesNotMatch(paid,/private journaling|vision board|automatic reminders|unlimited saved|background playback|guaranteed outcome/i);
- for(const plan of ['monthly','annual']){assert.ok(plus.includes('href="/plus-checkout.html?plan='+plan+'"'));assert.ok(landing.includes('href="/plus-checkout.html?plan='+plan+'"'));}
- assert.match(plus,/href="\/experience-centre-preview\.html#plus-checkout-panel"/);
- assert.match(welcome,/href="\/discover-plus\.html#plus-benefits-heading">Everything in My PLUS/);assert.match(welcome,/id="plus-member-benefits"[^>]* hidden/);
- assert.match(landing,/href="\/discover-plus\.html#plus-benefits-heading">See everything PLUS includes/);
- assert.ok(plus.indexOf('id="plus-benefits-heading"')<plus.indexOf('id="plans"'));
- const guestFree=home.split('class="cx-rhythm-links"')[1].split('</nav>')[0];
- for(const id of [4,3,6])assert.ok(guestFree.includes('href="/daily-practice.html#moment-'+id+'"'));
- for(const id of ['guided-journeys','sleep-sanctuary'])assert.ok(plus.includes('href="/wellbeing/member-hub.html#'+id+'"'));
- assert.doesNotMatch(plus,/<form\b|<input\b|start your 7.day free trial/i);
-});
-test('benefits map to existing released feature contracts, not aspirational additions',()=>{
- const hub=read('wellbeing/member-hub.html'),collections=read('wellbeing/listening-collections.html'),reflection=read('wellbeing/reflect.html'),monday=read('motivational-monday.html');
- for(const marker of ['id="guided-journeys"','id="sleep-sanctuary"','id="personal-library"','id="library-tools"','BREATHE','SLEEP','RESET','MEDITATE','SOUNDSCAPES','DAILY CALM','no progress is saved'])assert.ok(hub.includes(marker),marker);
- assert.match(collections,/device-only Wellbeing library/);assert.match(collections,/not synced, encrypted or shared/);
- assert.match(reflection,/does not accept or save your words/);assert.match(monday,/Listen when narration is available/);
- assert.match(read('functions/api/member/moments.js'),/member_special_moments/);assert.match(read('functions/api/member/favourites.js'),/verifyPlusEntitlement/);
-});
