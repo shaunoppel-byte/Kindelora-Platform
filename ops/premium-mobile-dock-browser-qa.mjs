@@ -45,6 +45,10 @@ try{
     if(entitled)assert.doesNotMatch(await page.locator('main').innerText(),/\$8\.99|\$89\.99|Discover membership|Discover PLUS/);
     else assert.equal(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),true,path);
     if(path==='/')assert.equal(await page.locator('main .products .product:visible').count(),4);
+    else{
+     assert.equal(await page.locator('main .products .product[href="/wellbeing/member-hub.html"]').isVisible(),entitled,path+' direct member wellbeing card');
+     assert.equal(await page.locator('main .products .product[href="/wellbeing-start.html"]').isVisible(),!entitled,path+' guest wellbeing card');
+    }
     await checkDock(path);
     if(width===393&&['guest','active'].includes(mode)){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'cx-qa-artifacts/premium-'+mode+'-'+(path==='/'?'home':path.slice(1,-5))+'.png',fullPage:true,animations:'disabled'});}
    }

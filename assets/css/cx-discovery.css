@@ -68,3 +68,5 @@ main>section[aria-labelledby="needs"] .product:focus-visible{outline-offset:3px}
 }
 
 .kc-plus-visible a.product.cx-member-action[hidden]{display:grid!important}
+
+@media(max-width:600px){main>.products .product{min-height:106px;padding:1rem 1.15rem;gap:.4rem}main>.products .product h2{margin:0 0 .35rem;font-size:1.4rem;line-height:1.2}main>.products .product p{margin:0;font-size:.94rem;line-height:1.45}}
