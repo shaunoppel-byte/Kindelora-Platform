@@ -27,13 +27,13 @@ test('native six-category showcase replaces the noninteractive artwork',()=>{
  assert.doesNotMatch(section,/kindelora-premium-cx-hero\.png/);
  assert.equal((section.match(/data-wb-category=/g)||[]).length,6);
  for(const id of categoryIds)assert.match(section,new RegExp('data-wb-category="'+id+'"'));
- assert.match(section,/href="#plus-checkout-panel" data-wb-plan="monthly"/);
- assert.match(section,/href="#plus-checkout-panel" data-wb-plan="annual"/);
+ assert.match(section,/href="\/plus-checkout\.html\?plan=monthly" data-wb-plan="monthly"/);
+ assert.match(section,/href="\/plus-checkout\.html\?plan=annual" data-wb-plan="annual"/);
 });
 test('guest and unavailable entitlement never expose member destinations',async()=>{
  for(const data of [{available:true,entitled:false},{available:false,entitled:true},{}]){
   const m=setup(async()=>({ok:true,json:async()=>data}));await tick();
-  assert.ok(m.cards.every(c=>c.href==='/#plus-checkout-panel'));
+  assert.ok(m.cards.every(c=>c.href==='/discover-plus.html'));
   assert.equal(m.price.hidden,false);
  }
 });
@@ -42,12 +42,12 @@ test('verified PLUS gets all six category links and no promotional pricing',asyn
  assert.ok(m.cards.every(c=>c.href==='/wellbeing/member-hub.html#wb-category-'+c.dataset.wbCategory));
  assert.equal(m.price.hidden,true);
  m.events.pagehide();
- assert.ok(m.cards.every(c=>c.href==='/#plus-checkout-panel'));
+ assert.ok(m.cards.every(c=>c.href==='/discover-plus.html'));
  assert.equal(m.price.hidden,false);
 });
 test('network failure leaves safe checkout destinations',async()=>{
  const m=setup(async()=>{throw Error('offline')});await tick();
- assert.ok(m.cards.every(c=>c.href==='/#plus-checkout-panel'));
+ assert.ok(m.cards.every(c=>c.href==='/discover-plus.html'));
  assert.equal(m.price.hidden,false);
 });
 test('both plan links delegate to existing choice controls only',()=>{
@@ -62,9 +62,9 @@ test('stale entitlement response cannot restore member links after pagehide',asy
  let resolve;const m=setup(()=>new Promise(r=>resolve=r));
  m.events.pagehide();
  resolve({ok:true,json:async()=>({available:true,entitled:true})});await tick();
- assert.ok(m.cards.every(c=>c.href==='/#plus-checkout-panel'));
+ assert.ok(m.cards.every(c=>c.href==='/discover-plus.html'));
  assert.equal(m.price.hidden,false);
 });
 
-test('mobile member-first ordering matches keyboard order and removes guest wording, restores on pagehide',async()=>{const m=setup(async()=>({ok:true,json:async()=>({available:true,entitled:true})}));await tick();const f=m.ids['wb-free-first'],a=m.ids['wb-art-cta'];assert.equal(m.actions.children[0],a);assert.equal(a.href,'/wellbeing/member-hub.html');assert.equal(a.classList.secondary,false);assert.equal(f.textContent,'Read a quiet reflection');assert.equal(f.classList.secondary,true);assert.equal(m.ids['wb-free-note'].hidden,true);assert.equal(m.discovery.hidden,true);assert.equal(f.attrs['aria-describedby'],undefined);m.events.pagehide();assert.equal(m.actions.children[0],f);assert.equal(f.textContent,'Find a free quiet moment');assert.equal(a.href,'/#plus-checkout-panel');assert.equal(m.ids['wb-free-note'].hidden,false);assert.equal(f.attrs['aria-describedby'],'wb-free-note');assert.equal(m.discovery.hidden,false);});
-test('guest note is explicitly associated with free reflection and primary member link retains safe default',()=>{assert.match(html,/id="wb-free-first" aria-describedby="wb-free-note"/);assert.match(html,/id="wb-free-note">Free text reflection · No account needed/);assert.match(html,/id="wb-art-cta" href="\/discover-plus\.html"/);assert.match(fs.readFileSync("discover-plus.html","utf8"),/href="\/experience-centre-preview\.html#plus-checkout-panel"/);assert.match(html,/id="plus-checkout-button"[^>]*disabled/);});
+test('mobile member-first ordering matches keyboard order and removes guest wording, restores on pagehide',async()=>{const m=setup(async()=>({ok:true,json:async()=>({available:true,entitled:true})}));await tick();const f=m.ids['wb-free-first'],a=m.ids['wb-art-cta'];assert.equal(m.actions.children[0],a);assert.equal(a.href,'/wellbeing/member-hub.html');assert.equal(a.classList.secondary,false);assert.equal(f.textContent,'Read a quiet reflection');assert.equal(f.classList.secondary,true);assert.equal(m.ids['wb-free-note'].hidden,true);assert.equal(m.discovery.hidden,true);assert.equal(f.attrs['aria-describedby'],undefined);m.events.pagehide();assert.equal(m.actions.children[0],f);assert.equal(f.textContent,'Find a free quiet moment');assert.equal(a.href,'/discover-plus.html');assert.equal(m.ids['wb-free-note'].hidden,false);assert.equal(f.attrs['aria-describedby'],'wb-free-note');assert.equal(m.discovery.hidden,false);});
+test('guest note is explicitly associated with free reflection and primary member link retains safe default',()=>{assert.match(html,/id="wb-free-first" aria-describedby="wb-free-note"/);assert.match(html,/id="wb-free-note">Free text reflection · No account needed/);assert.match(html,/id="wb-art-cta" href="\/discover-plus\.html"/);assert.match(fs.readFileSync("discover-plus.html","utf8"),/href="\/plus-checkout\.html\?plan=monthly"/);assert.match(fs.readFileSync("plus-checkout.html","utf8"),/id="checkout-submit"[^>]*disabled/);});
