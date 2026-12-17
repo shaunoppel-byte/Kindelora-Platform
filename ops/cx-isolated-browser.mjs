@@ -48,12 +48,18 @@ try {
   assert.match(await page.locator('main').innerText(),/\$89\.99/);
   await page.goto('http://127.0.0.1:8765/#membership');
   await page.waitForURL('**/experience-centre-preview.html#membership');
-  // The membership button is navigation only; the actual payment control must fail closed.
-  await page.locator('#plus-checkout-button').click();
-  await page.waitForURL('**/plus-checkout.html?plan=monthly');
-  await page.waitForLoadState('networkidle');
-  assert.ok(await page.locator('#checkout-submit').isDisabled());
-  assert.equal(await page.locator('form[action^="https://"]').count(),0);
+  // Legacy membership links remain navigable, but Explore contains no payment control.
+  assert.equal(await page.locator('#plus-checkout-button').count(),0);
+  await page.locator('#plus-checkout-panel a[href="/discover-plus.html"]').first().click();
+  await page.waitForURL('**/discover-plus.html');
+  for(const plan of ['monthly','annual']){
+   await page.locator('main a[href="/plus-checkout.html?plan='+plan+'"]').first().click();
+   await page.waitForURL('**/plus-checkout.html?plan='+plan);
+   await page.waitForLoadState('networkidle');
+   assert.ok(await page.locator('#checkout-submit').isDisabled());
+   assert.equal(await page.locator('form[action^="https://"]').count(),0);
+   await page.goto('http://127.0.0.1:8765/discover-plus.html');
+  }
   await context.close();
  }
  // Synthetic membership response, no real customer records or network writes.

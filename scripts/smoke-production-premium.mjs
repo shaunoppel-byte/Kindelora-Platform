@@ -4,8 +4,10 @@ import {pathToFileURL} from 'node:url';
 const base='https://kindelora.pages.dev';
 export const checks=[
  {path:'/',status:200,requiredLink:'/discover-plus.html'},
- {path:'/discover-plus.html',status:200,requiredLink:'/experience-centre-preview.html#plus-checkout-panel'},
- {path:'/experience-centre-preview.html',status:200,checkoutDisabled:true},
+ {path:'/discover-plus.html',status:200,requiredLink:'/plus-checkout.html?plan=monthly',requiredLinks:['/plus-checkout.html?plan=annual']},
+ {path:'/experience-centre-preview.html',status:200,requiredLink:'/discover-plus.html',discoveryOnly:true},
+ {path:'/plus-checkout.html?plan=monthly',status:200,checkoutDisabled:true},
+ {path:'/plus-checkout.html?plan=annual',status:200,checkoutDisabled:true},
  {path:'/motivational-monday.html',status:200,bodyMustInclude:'Checking secure PLUS access for this week',bodyMustNotInclude:['The Difference You May Never See','heygen-speech-2.mp3']},
  {path:'/api/plus/status',status:200,readinessContract:true},
  {path:'/api/member/trial-live-status',status:503,trialStatusGuard:true},
@@ -36,16 +38,16 @@ export function checkCheckoutJourney(c,body){
  if(c.requiredLink){
   const html=body.replace(/<!--[\s\S]*?-->/g,'');
   const links=[...html.matchAll(/<a\b[^>]*>/gi)].map(([tag])=>tag.match(/\s+href\s*=\s*(["'])(.*?)\1/i)?.[2]);
-  if(!links.includes(c.requiredLink))errors.push('Required live checkout navigation link missing: '+c.requiredLink);
+  for(const link of [c.requiredLink,...(c.requiredLinks||[])])if(!links.includes(link))errors.push('Required live checkout navigation link missing: '+link);
  }
+  if(c.discoveryOnly){if(!/\bid=["']plus-checkout-panel["']/i.test(body))errors.push('Legacy membership anchor missing');if(/\bid=["']plus-checkout-button["']/i.test(body))errors.push('Embedded checkout remains in discovery');}
   if(c.checkoutDisabled){
-   if(!/\bid=["']plus-checkout-panel["']/i.test(body))errors.push('Live checkout panel missing');
-   const button=body.match(/<button\b[^>]*\bid=["']plus-checkout-button["'][^>]*>/i);
+   const button=body.match(/<button\b[^>]*\bid=["']checkout-submit["'][^>]*>/i);
    if(!button)errors.push('PLUS checkout button missing from live checkout page');
    else if(!/\sdisabled(?:\s|>|=)/i.test(button[0]))errors.push('PLUS checkout button enabled in live checkout page HTML');
-   const status=body.match(/<p\b[^>]*\bid=["']plus-availability["'][^>]*>([^<]*)<\/p>/i);
-   if(!status||!status[0].includes('role="status"')||!status[0].includes('aria-live="polite"')||!['Checking subscription availability…','Awaiting secure payment integration'].includes(status[1].trim()))errors.push('Live checkout page lacks accessible fail-closed payment readiness status');
-   if(button&&!button[0].includes('aria-describedby="plus-availability"'))errors.push('PLUS checkout button missing readiness description');
+   const status=body.match(/<span\b[^>]*\bid=["']checkout-status["'][^>]*>([^<]*)<\/span>/i);
+   if(!status||!status[0].includes('role="status"')||!status[0].includes('aria-live="polite"')||!['Checking payment availability. No payment has been taken.'].includes(status[1].trim()))errors.push('Live checkout page lacks accessible fail-closed payment readiness status');
+   if(button&&!button[0].includes('aria-describedby="checkout-status"'))errors.push('PLUS checkout button missing readiness description');
   }
 
  return errors;
