@@ -14,6 +14,13 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/cx-integration.test.mjs tests/cx-product-registry.test.mjs
+      - name: Existing full Node functional and regression suite on the migrated public routes
+        run: node --test tests/*.test.cjs
+      - name: Existing DOM, heart and checkout invariants
+        run: |
+          python3 scripts/check-launch-dom.py
+          python3 scripts/check-heart-consistency.py
+          node scripts/check-plus-checkout-guard.mjs
       - run: |
           npm install --prefix "$RUNNER_TEMP/cx-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/cx-browser/node_modules/.bin/playwright" install --with-deps chromium
@@ -23,6 +30,7 @@ jobs:
           trap 'kill "$server" || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node ops/cx-isolated-browser.mjs
+          node ops/verified-plus-identity-browser-qa.mjs
 
       - uses: actions/upload-artifact@v4
         if: always()

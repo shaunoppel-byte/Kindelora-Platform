@@ -1,3 +1,4 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -36,7 +37,7 @@ test('invalid name or unavailable preferences retains generic greeting',async()=
  }
 });
 test('shared mobile quick navigation contains real destinations and safe-area spacing',()=>{
- const home=fs.readFileSync('index.html','utf8'),hub=fs.readFileSync('wellbeing/member-hub.html','utf8'),css=fs.readFileSync('assets/css/mobile-dock.css','utf8');
+ const home=fs.readFileSync('experience-centre-preview.html','utf8'),hub=fs.readFileSync('wellbeing/member-hub.html','utf8'),css=fs.readFileSync('assets/css/mobile-dock.css','utf8');
  for(const html of [home,hub]){
   assert.match(html,/<nav class="kc-mobile-dock" aria-label="Quick navigation">/);
   assert.match(html,/href="\/plus-account.html"/);

@@ -1,9 +1,10 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const source=fs.readFileSync('emotional-check-in.js','utf8');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('experience-centre-preview.html','utf8');
 function run(){
  const buttons=['yes','somewhat','notyet'].map(feeling=>({dataset:{feeling},attributes:{},setAttribute(k,v){this.attributes[k]=v},addEventListener(_,cb){this.click=cb}}));
  const response={textContent:'',hidden:true};

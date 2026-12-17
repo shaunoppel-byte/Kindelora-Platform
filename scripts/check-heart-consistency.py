@@ -3,7 +3,9 @@ from pathlib import Path
 import re
 import json
 gallery_count=4  # Three committed photographic PNG cards and one scenic free card
-html=Path("index.html").read_text()
+home=Path("index.html").read_text()
+assert 'href="/experience-centre-preview.html#daily"' in home, "Experience Centre must be reachable from the compact homepage"
+html=Path("experience-centre-preview.html").read_text()
 js=Path("member-favourites.js").read_text()
 css=Path("member-favourites.css").read_text()
 assert html.count('class="heart-save')==3 + gallery_count, "Expected three non-gallery hearts and one per published gallery card"

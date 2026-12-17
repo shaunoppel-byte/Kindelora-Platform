@@ -1,8 +1,9 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('experience-centre-preview.html','utf8');
 const published=JSON.parse(fs.readFileSync('affirmations/library.json','utf8')).items;
 const staged=['expansion-batch-01.json','expansion-batch-02.json','expansion-batch-03.json','expansion-batch-04.json','expansion-batch-05.json'].flatMap(p=>JSON.parse(fs.readFileSync('affirmations/'+p,'utf8')).items);
 const featured=published.slice(3);

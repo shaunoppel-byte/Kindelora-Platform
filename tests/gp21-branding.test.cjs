@@ -17,7 +17,7 @@ test('GP-21 device voice preview uses accurate benefit-led copy',()=>{
  assert.doesNotMatch(html,/Enable local AI voice preview/i);
 });
 test('GP-21 public entry page omits internal configuration labels',()=>{
- assert.doesNotMatch(read('index.html'),/production checkout configuration/i);
+ for(const page of ['index.html','discover-products.html','discover-plus.html','experience-centre-preview.html'])assert.doesNotMatch(read(page),/production checkout configuration/i);
 });
 test('GP-21 canonical policy remains inherited',()=>{
  assert.match(read('GROUP_ARCHITECTURE_PRINCIPLES.md'),/GP-21 — Benefit-led customer-facing terminology/);
