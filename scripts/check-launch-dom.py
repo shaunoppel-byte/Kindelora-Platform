@@ -10,7 +10,13 @@ class IDs(HTMLParser):
         if value:
             if value in self.ids:self.duplicates.append(value)
             self.ids.add(value)
-html=Path("index.html").read_text(encoding="utf-8")
+home=Path("index.html").read_text(encoding="utf-8")
+html=Path("experience-centre-preview.html").read_text(encoding="utf-8")
+# app.js is intentionally attached only to the existing interactive Experience Centre.
+if 'src="/app.js' not in html or 'src="/app.js' in home:raise SystemExit("Interactive runtime must load on its original controls only")
+for href in ("/experience-centre-preview.html#daily","/discover-plus.html","/plus-account.html#register","/privacy.html","/terms.html"):
+    if 'href="'+href+'"' not in home:raise SystemExit("Missing compact homepage entry: "+href)
+if 'href="/experience-centre-preview.html#plus-checkout-panel"' not in Path("discover-plus.html").read_text(encoding="utf-8"):raise SystemExit("Missing guarded checkout discovery route")
 js=Path("app.js").read_text(encoding="utf-8")
 p=IDs();p.feed(html)
 refs=set(re.findall(r'document\.getElementById\(["\']([^"\']+)["\']\)',js))

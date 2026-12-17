@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 const root=new URL('../',import.meta.url),origin='https://kindelora.pages.dev';
 const read=p=>readFileSync(new URL(p,root));
-const pages=['member-welcome.html','index.html','welcome.html','affirmation-library.html','motivational-monday.html','wellbeing/member-hub.html','wellbeing/private-player.html','plus-account.html'];
+const pages=['member-welcome.html','index.html','discover-products.html','discover-plus.html','experience-centre-preview.html','welcome.html','affirmation-library.html','motivational-monday.html','wellbeing/member-hub.html','wellbeing/private-player.html','plus-account.html'];
 for(const p of pages){const html=read(p).toString();assert.equal((html.match(/verified-plus-identity\.js/g)||[]).length,1);assert.equal((html.match(/verified-plus-identity\.css/g)||[]).length,1);}
 const browser=await chromium.launch({headless:true});
 try{
@@ -63,9 +63,10 @@ try{
      await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
 }
    }
+   if(['index.html','discover-products.html','discover-plus.html'].includes(path)){assert.equal(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),false);assert.equal(await page.locator('nav[aria-label="Main navigation"]').isVisible(),true);if(width<=760){const dock=page.locator('.kc-mobile-dock');assert.equal(await dock.isVisible(),true);assert.equal(await dock.locator('a').count(),5);for(const link of await dock.locator('a').all())assert.ok((await link.boundingBox()).height>=44);}}
    const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
    assert.equal(await page.evaluate(()=>document.querySelector('#kc-plus-identity').scrollWidth<=document.querySelector('#kc-plus-identity').clientWidth),true);
-   if(path==='index.html'){
+   if(path==='experience-centre-preview.html'){
     await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='true');
     assert.equal(await page.locator('#wb-hero-explore').isVisible(),false);
     assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/wellbeing/member-hub.html');
@@ -104,17 +105,18 @@ try{
     wellbeing=true;await page.evaluate(()=>window.dispatchEvent(new Event('online')));
     await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='true');
    }
-   if(path==='index.html'||path==='motivational-monday.html'){
+   if(path==='index.html'||path==='experience-centre-preview.html'||path==='motivational-monday.html'){
     await page.evaluate(()=>scrollTo(0,600));await page.waitForFunction(()=>window.scrollY>100);
     const p=await badge.boundingBox();assert.ok(p&&p.y>=-1&&p.y<=2,JSON.stringify({path,width,p}));
    }
   }
-  mode='guest';wellbeing=false;await page.goto(origin+'/index.html');
+  mode='guest';wellbeing=false;await page.goto(origin+'/experience-centre-preview.html');
   await page.waitForFunction(()=>document.querySelector('#wellbeing-showcase')?.dataset.verifiedWellbeing==='false');
   assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('.wb-member-signature').isVisible(),false);assert.equal(await page.locator('#wb-hero-explore').isVisible(),true);
   assert.equal(await page.locator('#wb-art-cta').getAttribute('href'),'/#plus-checkout-panel');
   assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('kc-plus-visible')),false);
   if(width<=760)assert.equal(await page.locator('.kc-mobile-dock').evaluate(e=>getComputedStyle(e).backgroundImage),'none');
+  for(const path of ['index.html','discover-products.html','discover-plus.html']){await page.goto(origin+'/'+path);await page.waitForFunction(()=>!!document.getElementById('kc-plus-identity'));assert.equal(await badge.isVisible(),false);assert.equal(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),true);}
   wellbeing=true;mode='trial';await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});assert.match(await badge.innerText(),/PLUS TRIAL/);assert.match(await badge.innerText(),/Trial active/i);
   mode='failure';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await badge.waitFor({state:'hidden'});
   assert.equal(await page.locator('#plus-member-benefits').isVisible(),false);
@@ -127,7 +129,7 @@ try{
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));assert.equal(await badge.isVisible(),false);
   await page.goto(origin+'/member-welcome.html');await badge.waitFor({state:'visible'});await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await badge.waitFor({state:'hidden'});
   assert.ok(requests>=pages.length);
-  console.log('PASS '+width+'px: all 8 pages; verified PLUS, trial, guest, free, unavailable, sign-out, offline, sticky navigation, cinematic medallion and verified benefits');
+  console.log('PASS '+width+'px: all 11 pages; verified PLUS, trial, guest, free, unavailable, sign-out, offline, sticky navigation, cinematic medallion and verified benefits');
   await context.close();
  }
 }finally{await browser.close();}

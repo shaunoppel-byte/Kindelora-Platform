@@ -1,6 +1,6 @@
 // Security patch: v27 rejects ambiguous encoded paths and purges legacy caches.
-const CACHE="kindelora-launch-v36";
-const ASSETS=["/","/index.html","/app.js","/affirmation-preview.js","/member-favourites.js","/member-favourites.css","/message-catalogue.json","/manifest.webmanifest","/icon.svg","/privacy.html","/terms.html","/offline.html","/assets/js/offline-retry.js","/assets/icon-maskable.svg","/assets/css/mobile-dock.css"];
+const CACHE="kindelora-launch-v37";
+const ASSETS=["/","/index.html","/app.js","/affirmation-preview.js","/member-favourites.js","/member-favourites.css","/message-catalogue.json","/manifest.webmanifest","/icon.svg","/privacy.html","/terms.html","/offline.html","/assets/js/offline-retry.js","/assets/icon-maskable.svg","/assets/css/mobile-dock.css","/assets/css/cx-discovery.css","/assets/js/cx-deep-links.js"];
 // Match the server middleware's fail-closed path policy, including encoded paths.
 // Do not allow an offline cache to serve a path the origin would reject.
 const classifyPath=raw=>{

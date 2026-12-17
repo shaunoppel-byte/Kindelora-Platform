@@ -1,3 +1,4 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -30,7 +31,7 @@ test('both hub surfaces constrain SEREN and category artwork independently of im
  }
 });
 test('three scenic home journey cards use independent frames with approved ratios',()=>{
- const html=read('index.html');
+ const html=read('experience-centre-preview.html');
  assert.equal([...html.matchAll(/<article class="visual-tile"><span class="visual-media"><img\b/g)].length,3);
  assert.match(html,/\.visual-tile \.visual-media\{[^}]*height:0;padding-top:55\.5556%;overflow:hidden/);
  assert.match(html,/\.visual-tile \.visual-media img\{display:block;position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:100%;object-fit:cover/);

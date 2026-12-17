@@ -1,8 +1,9 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('experience-centre-preview.html','utf8');
 const code=fs.readFileSync('assets/js/home-membership.mjs','utf8');
 const categoryIds=['breathe','sleep','reset','meditate','daily-calm','soundscapes'];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -66,4 +67,4 @@ test('stale entitlement response cannot restore member links after pagehide',asy
 });
 
 test('mobile member-first ordering matches keyboard order and removes guest wording, restores on pagehide',async()=>{const m=setup(async()=>({ok:true,json:async()=>({available:true,entitled:true})}));await tick();const f=m.ids['wb-free-first'],a=m.ids['wb-art-cta'];assert.equal(m.actions.children[0],a);assert.equal(a.href,'/wellbeing/member-hub.html');assert.equal(a.classList.secondary,false);assert.equal(f.textContent,'Read a quiet reflection');assert.equal(f.classList.secondary,true);assert.equal(m.ids['wb-free-note'].hidden,true);assert.equal(m.discovery.hidden,true);assert.equal(f.attrs['aria-describedby'],undefined);m.events.pagehide();assert.equal(m.actions.children[0],f);assert.equal(f.textContent,'Find a free quiet moment');assert.equal(a.href,'/#plus-checkout-panel');assert.equal(m.ids['wb-free-note'].hidden,false);assert.equal(f.attrs['aria-describedby'],'wb-free-note');assert.equal(m.discovery.hidden,false);});
-test('guest note is explicitly associated with free reflection and primary member link retains safe default',()=>{assert.match(html,/id="wb-free-first" aria-describedby="wb-free-note"/);assert.match(html,/id="wb-free-note">Free text reflection · No account needed/);assert.match(html,/id="wb-art-cta" href="\/#plus-checkout-panel"/);});
+test('guest note is explicitly associated with free reflection and primary member link retains safe default',()=>{assert.match(html,/id="wb-free-first" aria-describedby="wb-free-note"/);assert.match(html,/id="wb-free-note">Free text reflection · No account needed/);assert.match(html,/id="wb-art-cta" href="\/discover-plus\.html"/);assert.match(fs.readFileSync("discover-plus.html","utf8"),/href="\/experience-centre-preview\.html#plus-checkout-panel"/);assert.match(html,/id="plus-checkout-button"[^>]*disabled/);});

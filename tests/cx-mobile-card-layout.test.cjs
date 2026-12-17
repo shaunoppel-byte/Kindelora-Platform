@@ -1,7 +1,8 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const home=fs.readFileSync('index.html','utf8');
+const home=fs.readFileSync('experience-centre-preview.html','utf8');
 const hub=fs.readFileSync('wellbeing/member-hub.html','utf8');
 test('six homepage cards each have an independent, bounded image frame',()=>{
  const grid=home.match(/<ul class="wb-home-grid"[\s\S]*?<\/ul>/)[0];

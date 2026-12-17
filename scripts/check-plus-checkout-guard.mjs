@@ -9,7 +9,13 @@ const html=read('index.html'),js=read('app.js'),middleware=read('functions/_midd
 const statusFallback=read('functions/api/plus/status.js');
 const failures=[];
 const assert=(ok,msg)=>{if(!ok)failures.push(msg)};
-const checkout=html.match(/<button\b[^>]*\bid="plus-checkout-button"[^>]*>/i);
+const checkoutPage=read('experience-centre-preview.html');
+const discovery=read('discover-plus.html');
+assert(html.includes('/discover-plus.html'),'Homepage must link to PLUS discovery');
+assert(discovery.includes('/experience-centre-preview.html#plus-checkout-panel'),'PLUS discovery must link to guarded checkout panel');
+assert(checkoutPage.includes('id="plus-checkout-panel"'),'Guarded checkout panel missing');
+assert(checkoutPage.includes('/app.js'),'Guarded checkout runtime missing');
+const checkout=checkoutPage.match(/<button\b[^>]*\bid="plus-checkout-button"[^>]*>/i);
 assert(!!checkout,'PLUS checkout button missing');
 assert(!!checkout&&/\sdisabled(?:\s|>|=)/i.test(checkout[0]),'PLUS checkout button is not disabled in initial HTML');
 assert(/checkout\.disabled\s*=\s*true/.test(js),'PLUS checkout is not explicitly disabled in JavaScript');

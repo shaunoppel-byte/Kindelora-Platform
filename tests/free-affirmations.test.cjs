@@ -1,7 +1,8 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('experience-centre-preview.html','utf8');
 const slugs=['small-steps-still-count','rest-is-part-of-growing','the-light-returns'];
 const freeCardCount=4; // Three committed PNG artworks plus the fourth scenic artwork card.
 test('four free affirmation cards render exactly once',()=>{

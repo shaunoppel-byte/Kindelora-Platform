@@ -1,0 +1,73 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+await mkdir('cx-qa-artifacts',{recursive:true});
+const browser=await chromium.launch({headless:true});
+try {
+ for(const width of [320,360,390,393,768,1440]){
+  const context=await browser.newContext({viewport:{width,height:844}});
+  await context.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:8765'?route.continue():route.abort());
+  await context.route('**/api/**',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
+  const page=await context.newPage();
+  for(const path of ['/','/discover-products.html','/discover-plus.html']){
+   await page.goto('http://127.0.0.1:8765'+path);
+   assert.equal(await page.locator('h1').count(),1,path);
+   assert.equal(await page.locator('main').count(),1,path);
+   assert.equal(await page.locator('html').getAttribute('lang'),'en');
+   await page.keyboard.press('Tab');
+   assert.equal(await page.evaluate(()=>document.activeElement?.className),'skip-link');
+   await page.keyboard.press('Enter');
+   assert.equal(await page.evaluate(()=>document.activeElement?.id),'main-content');
+   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'/manifest.webmanifest');
+   assert.ok(await page.evaluate(async()=>{if(!('serviceWorker' in navigator))return false;const r=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),8000))]);return !!r&&new URL(r.scope).pathname==='/';}),path+' service worker readiness');
+   const unnamed=await page.locator('main a, header a, footer a').evaluateAll(nodes=>nodes.filter(a=>!(a.innerText.trim()||a.getAttribute('aria-label')||a.querySelector('img[alt]:not([alt=""])'))).length);
+   assert.equal(unnamed,0,path+' unnamed links');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),path+' horizontal overflow '+width);
+   assert.ok(await page.locator('nav[aria-label="Main navigation"]').isVisible());
+   assert.ok(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),path+' direct free signup');
+   assert.ok(await page.locator('footer a[href="/legal-company.html"]').isVisible(),path+' legal link');
+   assert.ok(await page.locator('footer a[href="/payment-information.html"]').isVisible(),path+' payment link');
+   assert.ok(await page.locator('footer a[href="/experience-centre-preview.html#analytics-preferences"]').isVisible(),path+' privacy preferences');
+   assert.ok(await page.locator('footer').innerText().then(text=>text.includes('Registration No. 2026/907492/07')));
+
+   if(width<=760){assert.ok(await page.locator('.kc-mobile-dock').isVisible());assert.ok(await page.locator('.kc-mobile-dock a').evaluateAll(nodes=>nodes.every(a=>{const r=a.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=-1&&r.right<=innerWidth+1})),path+' dock touch targets');}
+   await page.evaluate(()=>document.fonts.ready);
+   await page.screenshot({path:'cx-qa-artifacts/'+width+'-'+(path==='/'?'home':path.slice(1,-5))+'.png',fullPage:true,animations:'disabled'});
+   console.log(JSON.stringify({width,path,height:await page.evaluate(()=>document.documentElement.scrollHeight),performance:await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domContentLoadedMs:Math.round(n.domContentLoadedEventEnd),loadMs:Math.round(n.loadEventEnd)};})}));
+  }
+  await page.goto('http://127.0.0.1:8765/');
+  assert.equal(await page.locator('main > section').count(),5);
+  const compactHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+  await page.goto('http://127.0.0.1:8765/qa/cx-original-homepage.html');
+  await page.evaluate(()=>document.fonts.ready);
+  const baselineHeight=await page.evaluate(()=>document.documentElement.scrollHeight);
+  console.log(JSON.stringify({width,compactHeight,baselineHeight,reductionPercent:Math.round(100*(1-compactHeight/baselineHeight))}));
+  await page.goto('http://127.0.0.1:8765/');
+  await page.locator('main a[href="/discover-plus.html"]').first().click();
+  assert.ok(page.url().endsWith('/discover-plus.html'));
+  assert.match(await page.locator('main').innerText(),/\$89\.99/);
+  await page.goto('http://127.0.0.1:8765/#membership');
+  await page.waitForURL('**/experience-centre-preview.html#membership');
+  // The membership button is navigation only; the actual payment control must fail closed.
+  await page.locator('#plus-checkout-button').click();
+  await page.waitForURL('**/plus-checkout.html?plan=monthly');
+  await page.waitForLoadState('networkidle');
+  assert.ok(await page.locator('#checkout-submit').isDisabled());
+  assert.equal(await page.locator('form[action^="https://"]').count(),0);
+  await context.close();
+ }
+ // Synthetic membership response, no real customer records or network writes.
+ const member=await browser.newContext({viewport:{width:393,height:844},serviceWorkers:'block'});
+ try{
+  await member.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:8765'?route.continue():route.abort());
+  await member.route('**/api/**',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
+  await member.route('**/api/plus/subscription',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({active:true,reason:'active'})}));
+  const p=await member.newPage();
+  for(const path of ['/','/discover-products.html','/discover-plus.html']){
+   await p.goto('http://127.0.0.1:8765'+path);
+   await p.locator('#kc-plus-identity').waitFor({state:'visible'});
+   assert.equal(await p.locator('main a[href="/plus-account.html#register"]').isVisible(),false,path+' verified member sees no guest signup');
+   assert.match(await p.locator('#kc-plus-identity').innerText(),/PLUS MEMBER/);
+  }
+ }finally{await member.close();}
+} finally {await browser.close();}

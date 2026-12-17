@@ -1,9 +1,10 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 // KINDELORA calendar release smoke checks. Run: node --test tests/calendar-smoke.test.cjs
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const js=fs.readFileSync('app.js','utf8');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('experience-centre-preview.html','utf8');
 const sw=fs.readFileSync('sw.js','utf8');
 test('calendar controls and status region exist exactly once',()=>{
  for(const id of ['checkin-time','calendar-google','calendar-outlook','calendar-checkin','calendar-status']){

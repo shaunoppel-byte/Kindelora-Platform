@@ -1,9 +1,10 @@
+// The existing interactive content now renders on the public Experience Centre route; keep the original feature assertions.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const read=p=>fs.readFileSync(p,'utf8');
 test('homepage has one high-priority Wellbeing hero; scenic cards remain lazy',()=>{
- const html=read('index.html');
+ const html=read('experience-centre-preview.html');
  const images=html.match(/<img\b[^>]*>/g);
  const hero=images.find(x=>x.includes('wb-hero-photo'));
  assert.match(hero,/fetchpriority="high"/);assert.match(hero,/loading="eager"/);
