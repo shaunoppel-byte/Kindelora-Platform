@@ -192,3 +192,19 @@ main>section[aria-labelledby="needs"] .product:focus-visible{outline-offset:3px}
 .cx-cinematic-home .cx-kindness{padding:clamp(1.4rem,4vw,2.5rem);background:#302039;color:#fff5df;border:1px solid #b69a63;border-radius:1.2rem}
 .cx-cinematic-home footer{background:#172c2a;color:#fff5df}
 @media(max-width:760px){.cx-cinematic-home .cx-hero{min-height:0;padding-top:clamp(8rem,35vw,14rem)}.cx-cinematic-home .cx-hero::before{background:linear-gradient(180deg,rgba(13,31,29,.04) 0%,rgba(13,31,29,.25) 20%,rgba(13,31,29,.94) 43%,#172c2a 100%),url('/assets/cx-hero-landscape.webp') center top/cover no-repeat}}
+
+/* Premium homepage refinement, scoped to homepage only. */
+.cx-cinematic-home main>section[aria-labelledby="needs"] .product{grid-template-rows:auto auto 1fr auto;gap:.55rem}
+.cx-cinematic-home .cx-product-action{grid-column:1;grid-row:4;color:#76541e;font-weight:700;font-size:.94rem;display:block;padding:.3rem 0}
+.cx-cinematic-home .cx-value-compact .cx-benefit-list{gap:.45rem;margin:.65rem 0}
+.cx-cinematic-home .cx-value-compact .cx-actions{gap:.25rem .65rem}
+.cx-cinematic-home .cx-monday-art img{object-position:right center;transform:scale(1.15);transform-origin:right center}
+.cx-cinematic-home .cx-little-moments{margin-top:1.5rem;padding:clamp(1rem,3vw,1.6rem);border:1px solid #b69a63;border-radius:1.2rem;background:linear-gradient(135deg,#f8f5ed,#eee3cf)}
+.cx-cinematic-home .cx-little-moments h2{margin:0 0 .8rem}
+.cx-cinematic-home .cx-moment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.cx-cinematic-home .cx-moment-grid a{display:flex;flex-direction:column;gap:.25rem;padding:.75rem;border-radius:.8rem;background:#fffdf8;border:1px solid #d3bf98;text-decoration:none;overflow-wrap:anywhere}
+.cx-cinematic-home .cx-moment-grid a>span{color:#76541e;font-size:1.5rem;line-height:1}
+.cx-cinematic-home .cx-moment-grid small{font-size:.82rem;line-height:1.35}
+.cx-cinematic-home .cx-kindness{background:linear-gradient(90deg,#302039f5,#302039d9),url('/assets/kindelora-monday-cinematic-bg.webp') right center/cover no-repeat}
+.cx-cinematic-home .cx-footer-nav{gap:.1rem 1rem}.cx-cinematic-home .cx-footer-nav a{text-underline-offset:.3em}
+@media(max-width:760px){.cx-cinematic-home .cx-hero{padding-top:clamp(6.5rem,29vw,11rem)}.cx-cinematic-home .cx-hero::before{background:linear-gradient(180deg,rgba(13,31,29,.02),rgba(13,31,29,.15) 20%,rgba(13,31,29,.83) 42%,rgba(13,31,29,.96) 78%),url('/assets/cx-hero-landscape.webp') center top/cover no-repeat}.cx-cinematic-home .cx-value-panel{padding:1.1rem}.cx-cinematic-home .cx-value-panel h2{font-size:1.65rem}.cx-cinematic-home .cx-value-panel .cx-benefit-list span{font-size:.86rem}.cx-cinematic-home .cx-value-panel .cx-benefit-list strong{font-size:.94rem}}
