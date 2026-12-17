@@ -1,4 +1,5 @@
 import {verifyPlusEntitlement} from "../../../_lib/plus-entitlement.js";
+import {readComplimentaryTrialAccess} from "../../../_lib/plus-complimentary-trial.mjs";
 import {ready,member} from "../_auth.js";
 import {serveMondayAudio} from "./_audio-transport.js";
 
@@ -12,7 +13,7 @@ async function serve({request,env,params},headOnly){
   if(!user)return deny(401);
   const access=await verifyPlusEntitlement({db:env.DB,verifiedIdentitySubject:user.id});
   if(access.reason==="unavailable")return deny(503);
-  if(!access.entitled)return deny(403);
+  if(!access.entitled&&!(await readComplimentaryTrialAccess({env,verifiedMemberId:user.id})).entitled)return deny(403);
   const id=params?.id;
   if(typeof id!=="string"||!/^mm-20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(id))return deny(404);
   const type=new URL(request.url).searchParams.get("format")==="audio"?"audio":"text";

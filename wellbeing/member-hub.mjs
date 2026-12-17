@@ -96,7 +96,8 @@ enable?.addEventListener('click',()=>mutate({type:'enable'}));
 clearSaved?.addEventListener('click',()=>mutate({type:'clear'}));
 const ownCategory=value=>Object.hasOwn(categories,value);
 const playerHref=id=>'./private-player.html?session='+encodeURIComponent(id);
-function clear(){if(quickNav)quickNav.hidden=true;if(quickSleep)quickSleep.hidden=true;showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
+let trialExpiryTimer;
+function clear(){clearTimeout(trialExpiryTimer);if(quickNav)quickNav.hidden=true;if(quickSleep)quickSleep.hidden=true;showAccessAction(null);resetPersonal();clearJourneyPlan();clearSleep();showRetry(false);controller?.abort();generation++;catalogue=[];sessions.hidden=true;sessions.replaceChildren();feature.hidden=true;feature.replaceChildren();tools.hidden=true;search.value='';filter.value='';clearIntent();count.textContent='';for(const jump of jumps)jump.hidden=true;status.textContent='Checking availability…';}
 function draw(){
  if(tools.hidden||document.hidden)return;
  const q=search.value.trim().toLocaleLowerCase().slice(0,100);
@@ -145,6 +146,7 @@ async function check(){
   const gate=await response.json();
   if(stale())return;
   if(gate.available!==true||gate.entitled!==true)throw new Error('unavailable');
+  if(gate.reason==='complimentary_trial'){if(!Number.isSafeInteger(gate.expiresAtMs)||gate.expiresAtMs<=Date.now())throw new Error('unavailable');trialExpiryTimer=setTimeout(()=>{clear();status.textContent='Your complimentary pass has ended.';showAccessAction('plus');},gate.expiresAtMs-Date.now());}
   const batches=await Promise.all(Object.keys(categories).map(async category=>{
    const response=await fetch('/api/wellbeing/catalogue?category='+encodeURIComponent(category),{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
    if(!response.ok)throw new Error('unavailable');const data=await response.json();
@@ -169,5 +171,6 @@ async function check(){
 }
 check();
 window.addEventListener('pagehide',clear);
+window.addEventListener('offline',clear);window.addEventListener('online',check);
 window.addEventListener('pageshow',e=>{if(e.persisted)check();});
 document.addEventListener('visibilitychange',()=>document.hidden?clear():check());
