@@ -127,6 +127,59 @@ refresh.addEventListener('click',load);if(scope)scope.addEventListener('change',
  load();
 })();
 
+/* Owner-only aggregate homepage request estimates, never unique visitors or conversion. */
+(()=>{'use strict';
+ const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');if(!panel)return;
+ const el=(tag,text='',cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls});
+ const section=el('section'),card=el('div','','card'),value=el('button','—','metric'),status=el('p','Select a reporting period and refresh.','muted');
+ const refresh=el('button','Refresh homepage requests','action'),period=el('select'),label=el('label','Reporting period (UTC) ');
+ section.setAttribute('aria-label','KINDELORA homepage request estimates');status.setAttribute('role','status');
+ value.type=refresh.type='button';value.disabled=true;value.setAttribute('aria-label','Estimated successful homepage requests — view daily breakdown');
+ for(const [key,name] of [['launch','Since launch (available window)'],['month','Month to date'],['week','Last 7 UTC calendar days'],['rolling7','Rolling 7 days'],['today','Today']]){
+  const option=el('option',name);option.value=key;period.append(option);
+ }
+ period.value='launch';label.append(period);
+ const details=el('details'),summary=el('summary','Daily homepage request breakdown'),table=el('table'),head=el('thead'),body=el('tbody');
+ const row=(tag,items)=>{const r=el('tr');for(const x of items)r.append(el(tag,String(x)));return r;};
+ head.append(row('th',['Date (UTC)','Estimated requests','Sampled records']));table.append(head,body);details.append(summary,table);details.hidden=true;
+ card.append(el('h3','Estimated successful homepage requests'),value,label,refresh,status,
+  el('p','HTTP 200 responses for the KINDELORA homepage only. Includes repeat, automated and test requests. Not people, visits, page views or a conversion denominator. Missing dates are not measured zeros.','muted'),details);
+ section.append(card);panel.after(section);
+ const business=document.getElementById('business');let generation=0,active=null;
+ const initial='Select a reporting period and refresh.';
+ function clear(message=initial){generation++;active?.abort();active=null;value.textContent='—';value.disabled=true;refresh.disabled=false;body.replaceChildren();details.open=false;details.hidden=true;status.textContent=message;}
+ function filter(){section.hidden=panel.hidden;clear();}
+ const iso=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString()===s;
+ const positive=n=>Number.isSafeInteger(n)&&n>0;
+ function valid(d,requested){
+  if(d?.ok!==true||d.brand!=='KIN'||d.source!=='cloudflare_http_request_estimate'||d.scope!=='KIN-homepage-http-200'||d.period!==requested||
+   d.visits!==null||d.pageviews!==null||d.uniqueVisitors!==null||d.observedRecordsOnly!==true||
+   ![d.from,d.observedFrom,d.asOf].every(iso)||d.from>d.observedFrom||d.observedFrom>=d.asOf||d.partialCoverage!==(d.from!==d.observedFrom)||
+   Date.parse(d.asOf)-Date.parse(d.observedFrom)>30*86400000||!positive(d.sampledRecords)||!positive(d.estimatedSuccessfulHomepageRequests)||
+   !Array.isArray(d.daily)||d.daily.length<1||d.daily.length>31)return false;
+  const last=new Date(Date.parse(d.asOf)-1).toISOString().slice(0,10);
+  return d.daily.every((r,i)=>r&&typeof r.date==='string'&&iso(r.date+'T00:00:00.000Z')&&r.date>=d.observedFrom.slice(0,10)&&r.date<=last&&(!i||r.date>d.daily[i-1].date)&&positive(r.sampledRecords)&&positive(r.estimatedSuccessfulHomepageRequests)&&r.estimatedSuccessfulHomepageRequests>=r.sampledRecords)&&
+   d.daily.reduce((n,r)=>n+r.sampledRecords,0)===d.sampledRecords&&d.daily.reduce((n,r)=>n+r.estimatedSuccessfulHomepageRequests,0)===d.estimatedSuccessfulHomepageRequests;
+ }
+ async function load(){
+  if(section.hidden||document.hidden||active)return;
+  clear('Checking homepage request source…');const ticket=generation,controller=new AbortController(),requested=period.value;active=controller;refresh.disabled=true;
+  try{
+   const r=await fetch('/api/member/executive-traffic?brand=KIN&source=homepage-requests&period='+encodeURIComponent(requested),{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   const d=await r.json();if(ticket!==generation||section.hidden||document.hidden)return;
+   if(!r.ok||!valid(d,requested))throw Error('unavailable');
+   value.textContent=d.estimatedSuccessfulHomepageRequests.toLocaleString();value.disabled=false;
+   body.replaceChildren(...d.daily.map(r=>row('td',[r.date,r.estimatedSuccessfulHomepageRequests.toLocaleString(),r.sampledRecords.toLocaleString()])));
+   details.hidden=false;status.textContent='Cloudflare sampled HTTP request estimate · '+(d.partialCoverage?'Partial reporting window · ':'')+'Query interval '+d.observedFrom+' to '+d.asOf+' · '+d.sampledRecords.toLocaleString()+' sampled records · Observed dates only.';
+  }catch{if(ticket===generation)clear('Homepage request measurement unavailable — not a measured zero.');}
+  finally{if(ticket===generation){active=null;refresh.disabled=false;}}
+ }
+ value.addEventListener('click',()=>{if(!value.disabled&&!details.hidden)details.open=true;});
+ refresh.addEventListener('click',load);period.addEventListener('change',()=>clear());business?.addEventListener('change',filter);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();});
+ window.addEventListener('pagehide',()=>clear());window.addEventListener('pageshow',e=>{if(e.persisted)clear();});filter();
+})();
+
 /* Customer journey reporting: no inferred conversions from unrelated traffic totals. */
 (()=>{'use strict';
 const panel=document.querySelector('[aria-label="KINDELORA customer performance"]');
