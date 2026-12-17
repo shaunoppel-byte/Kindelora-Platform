@@ -26,7 +26,7 @@ jobs:
       - run: |
           npm install --prefix "$RUNNER_TEMP/cardfree-native" --no-audit --no-fund wrangler@4.171.0
           ln -s "$RUNNER_TEMP/cardfree-native/node_modules" ops/node_modules
-          node --experimental-default-type=module ops/complimentary-plus-trial-native-d1.mjs
+          node ops/complimentary-plus-trial-native-d1.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
