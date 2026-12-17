@@ -9,7 +9,7 @@ test('six homepage cards each have an independent, bounded image frame',()=>{
  const cards=[...grid.matchAll(/<a class="wb-card" data-wb-category="([^"]+)" href="([^"]+)"><span class="wb-card-media">(<img\b[^>]+>)<\/span><span class="wb-card-copy">/g)];
  assert.equal(cards.length,6);
  assert.deepEqual(cards.map(x=>x[1]),['breathe','sleep','reset','meditate','daily-calm','soundscapes']);
- for(const c of cards){assert.equal(c[2],'/#plus-checkout-panel');assert.match(c[3],/loading="lazy"/);assert.match(c[3],/width="1648" height="928"/);}
+ for(const c of cards){assert.equal(c[2],'/discover-plus.html');assert.match(c[3],/loading="lazy"/);assert.match(c[3],/width="1648" height="928"/);}
  assert.match(home,/\.wb-card-media\{[^}]*position:relative;[^}]*height:0;padding-top:62\.5%;flex:none;overflow:hidden/);
  assert.match(home,/\.wb-card-media img\{[^}]*position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:100%;object-fit:cover/);
  assert.match(home,/@media\(max-width:760px\)\{[^\n]*\.wb-card-media\{padding-top:56\.25%\}/);
