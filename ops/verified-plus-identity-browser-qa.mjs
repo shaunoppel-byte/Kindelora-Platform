@@ -91,7 +91,8 @@ try{
      assert.equal(await dock.isVisible(),true);
      assert.match(await dock.evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
      assert.ok((await badge.locator('a').boundingBox()).height<=72);
-     assert.equal(await dock.locator('a').count(),4);
+     assert.equal(await dock.locator('a').count(),5);
+     assert.equal(await page.locator('.kc-context-shortcuts [data-kc-favourites]').count(),1);
      for(const link of await dock.locator('a').all())assert.ok((await link.boundingBox()).height>=44);
      const menu=page.locator('#mobile-nav>summary');assert.ok((await menu.boundingBox()).height>=44);
      await menu.click();assert.equal(await page.locator('.mobile-nav-panel').isVisible(),true);await menu.click();

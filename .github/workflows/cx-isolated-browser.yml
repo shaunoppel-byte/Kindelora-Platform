@@ -7,13 +7,13 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/cx-integration.test.mjs tests/cx-product-registry.test.mjs
+      - run: node --test tests/cx-integration.test.mjs tests/cx-product-registry.test.mjs tests/premium-mobile-dock.test.mjs
       - name: Existing full Node functional and regression suite on the migrated public routes
         run: node --test tests/*.test.cjs
       - name: Existing DOM, heart and checkout invariants
@@ -31,6 +31,7 @@ jobs:
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node ops/cx-isolated-browser.mjs
           node ops/verified-plus-identity-browser-qa.mjs
+          node ops/premium-mobile-dock-browser-qa.mjs
 
       - uses: actions/upload-artifact@v4
         if: always()

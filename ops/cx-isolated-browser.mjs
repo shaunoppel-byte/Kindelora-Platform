@@ -30,7 +30,7 @@ try {
    assert.ok(await page.locator('footer a[href="/experience-centre-preview.html#analytics-preferences"]').isVisible(),path+' privacy preferences');
    assert.ok(await page.locator('footer').innerText().then(text=>text.includes('Registration No. 2026/907492/07')));
 
-   if(width<=760){assert.ok(await page.locator('.kc-mobile-dock').isVisible());assert.ok(await page.locator('.kc-mobile-dock a').evaluateAll(nodes=>nodes.every(a=>{const r=a.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=-1&&r.right<=innerWidth+1})),path+' dock touch targets');}
+   if(width<=760){assert.ok(await page.locator('.kc-mobile-dock').isVisible());assert.ok(await page.locator('.kc-mobile-dock a').evaluateAll(nodes=>nodes.every(a=>{const r=a.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=-1&&r.right<=innerWidth+1})),path+' dock touch targets');assert.ok(await page.locator('.kc-mobile-dock a').evaluateAll(nodes=>nodes.length===5&&Math.max(...nodes.map(a=>a.getBoundingClientRect().top))-Math.min(...nodes.map(a=>a.getBoundingClientRect().top))<=1),path+' all five tabs occupy one row');}
    await page.evaluate(()=>document.fonts.ready);
    await page.screenshot({path:'cx-qa-artifacts/'+width+'-'+(path==='/'?'home':path.slice(1,-5))+'.png',fullPage:true,animations:'disabled'});
    console.log(JSON.stringify({width,path,height:await page.evaluate(()=>document.documentElement.scrollHeight),performance:await page.evaluate(()=>{const n=performance.getEntriesByType('navigation')[0];return {domContentLoadedMs:Math.round(n.domContentLoadedEventEnd),loadMs:Math.round(n.loadEventEnd)};})}));
