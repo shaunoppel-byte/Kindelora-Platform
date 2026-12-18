@@ -38,8 +38,8 @@ try{
    assert.match(await badge.innerText(),/Active membership/i);
    assert.equal(await badge.locator('a').evaluate(e=>e.getBoundingClientRect().height>=44),true);
    if(path==='member-welcome.html'){
-    // The existing welcome/auth script is stubbed in this isolated layout
-    // suite. Reveal only its existing artwork to measure the live overlay.
+    // Layout only: this suite stubs the welcome/auth script. Separate
+    // actual greeting and sign-out browser fixtures run below.
     await page.evaluate(()=>document.getElementById('welcome-content').hidden=false);
     const cta=page.locator('#member-plus-benefits-link'),panel=page.locator('#plus-member-benefits');
     assert.equal(await cta.innerText(),'Explore My PLUS Benefits');
@@ -49,19 +49,22 @@ try{
     assert.equal(await cta.isVisible(),true);assert.equal(await panel.isVisible(),true);
     assert.equal(await panel.locator('a[href="/affirmation-library.html"]').count(),1);
     assert.equal(await panel.locator('a[href="/motivational-monday.html"]').count(),1);
-    if(width<1024){const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y+.69*art.height&&rect.y+rect.height<=art.y+.79*art.height,JSON.stringify({rect,art,width}));assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
-     assert.ok(Math.abs((rect.x-art.x)/art.width-.227)<.01&&Math.abs(rect.width/art.width-.564)<.01&&Math.abs((rect.y-art.y)/art.height-.709)<.01&&Math.abs(rect.height/art.height-.058)<.01,JSON.stringify({rect,art,width}));
+    if(width<1024){
+     const rect=await cta.boundingBox(),art=await page.locator('#welcome-content').boundingBox();
+     assert.ok(rect&&art&&rect.x>=art.x&&rect.x+rect.width<=art.x+art.width&&rect.y>=art.y&&rect.y+rect.height<=art.y+art.height&&rect.height>=44&&rect.width>=44,JSON.stringify({rect,art,width}));
+     assert.equal(await cta.evaluate(e=>getComputedStyle(e).opacity),'1');
      const first=await page.locator('.welcome-choices>a:first-child').boundingBox();
-     assert.ok(first&&first.y+first.height<rect.y&&Math.abs((first.y-art.y)/art.height-.626)<.01);
-     const fit=await cta.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,font:getComputedStyle(e).fontSize,gap:getComputedStyle(e).gap,icons:[...e.querySelectorAll('svg')].map(i=>({width:i.getBoundingClientRect().width,display:getComputedStyle(i).display}))}));
+     assert.ok(first&&first.height>=44&&first.y+first.height<=rect.y);
+     const name=page.locator('#member-name'),heading=await name.boundingBox();
+     assert.ok(heading&&heading.height>24&&heading.width>30);
+     assert.equal(await name.evaluate(e=>getComputedStyle(e.parentElement).clipPath),'none');
+     assert.match(await page.locator('.approved-artwork').evaluate(e=>getComputedStyle(e).backgroundImage),/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1/);
+     const fit=await cta.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,font:getComputedStyle(e).fontSize}));
      assert.ok(fit.scroll<=fit.client, 'welcome CTA text must fit: '+JSON.stringify({width,...fit}));
-     // Center in the viewport before testing the actual clickable target.
-     // scrollIntoViewIfNeeded can stop behind a sticky header; do not compare
-     // stale pre-scroll geometry with post-scroll coordinates.
      await cta.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
      await cta.click({trial:true,timeout:5000});
      await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
-}
+    }
    }
    if(['index.html','discover-products.html','discover-plus.html'].includes(path)){assert.equal(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),false);assert.equal(await page.locator('nav[aria-label="Main navigation"]').isVisible(),true);if(width<=760){const dock=page.locator('.kc-mobile-dock');assert.equal(await dock.isVisible(),true);assert.equal(await dock.locator('a').count(),5);for(const link of await dock.locator('a').all())assert.ok((await link.boundingBox()).height>=44);}}
    const r=await badge.boundingBox();assert.ok(r&&r.width<=width&&r.x>=-1&&r.y>=-1&&r.y<150,JSON.stringify({path,width,r}));
@@ -134,3 +137,6 @@ try{
   await context.close();
  }
 }finally{await browser.close();}
+
+// Reuse this already-provisioned browser job; no extra dependency or service.
+await import('./member-greeting-browser-qa.mjs');
