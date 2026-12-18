@@ -9,7 +9,7 @@
   const id=seq;controller=new AbortController();const current=controller,timer=setTimeout(()=>current.abort(),8000);
   try{const r=await fetch('/api/member/complimentary-trial',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal:current.signal});if(!r.ok)return;const d=await r.json();
    if(id!==seq||document.hidden||navigator.onLine===false||document.body.classList.contains('kc-plus-visible')||d.termsVersion!=='kin-card-free-trial-v1'||!['eligible','sign_in'].includes(d.state))return;
-   for(const link of links){link.textContent='7 days of PLUS — on us';link.href='/complimentary-pass.html';}
+   for(const link of links){link.textContent='Start My FREE 7-Day Trial';link.href='/complimentary-pass.html';}
    for(const n of notes)n.hidden=false;
   }catch{}finally{clearTimeout(timer);}
  }
