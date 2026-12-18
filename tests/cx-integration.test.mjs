@@ -32,7 +32,8 @@ test('practice-led discovery preserves honest trial and PLUS calls to action',()
  const home=read('index.html'),plus=read('discover-plus.html'),explore=read('discover-products.html'),practice=read('daily-practice.html');
  assert.match(home,/class="cta cx-guest-action" href="\/daily-practice\.html">Begin my free practice/);
  assert.match(home,/class="cta cx-member-action" hidden href="\/wellbeing\/member-hub\.html">Open My Wellbeing/);
- assert.match(home,/href="\/discover-plus\.html#trial-information">7-day PLUS trial · check availability/);
+ assert.match(home,/href="\/discover-plus\.html#trial-information">Discover your free 7-day trial/);
+ for(const page of [home,plus])assert.doesNotMatch(page,/>[^<>]*(?:check (?:complimentary pass |seven-day trial )?availability)[^<>]*</i);
  assert.ok(home.indexOf('id="plus-benefits"')<home.indexOf('id="needs"'));
  assert.ok(plus.indexOf('id="trial-information"')<plus.indexOf('id="plus-benefits-heading"'));
  assert.match(plus,/id="cx-trial-available-link"[^>]*href="\/trial-checkout\.html" hidden/);
