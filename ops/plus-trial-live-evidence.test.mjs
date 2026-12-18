@@ -53,7 +53,7 @@ test('real live intake is off by default, denies aliases, sandbox merchant and k
  for(const change of [{PAYFAST_TRIAL_LIVE_ITN_ENABLED:'false'},{PAYFAST_TRIAL_LIVE_DB_IDENTITY_VERIFIED:'false'},{DB:x.env.PAYFAST_SANDBOX_DB},{PAYFAST_LIVE_MERCHANT_ID:'10000000'},{PAYFAST_TRIAL_LIVE_VAULT_KEY:x.env.PAYFAST_TRIAL_SANDBOX_VAULT_KEY}]){
   const env={...x.env,...change};assert.equal(liveTrialEvidenceReady(env),false);assert.equal((await x.capture({}, {env})).ok,false);
  }
- assert.equal(x.providerCalls(),0);assert.equal((await onRequestPost({request:x.request,env:{}})).status,503);
+ assert.equal(x.providerCalls(),0);assert.equal((await onRequestPost({request:x.request,env:{}})).status,410);
 });
 test('authenticated zero fee is immutable encrypted evidence, not activation or income',async t=>{
  const x=fixture(t),r=await x.capture();assert.equal(r.ok,true);assert.equal(r.grantEntitlement,false);assert.equal(x.providerCalls(),1);
@@ -347,7 +347,7 @@ test('existing immediate checkout and missing critical trigger fail closed witho
  assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_reservations').get().n,0);
  const get=await liveCheckoutGet({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout'),env:{}});
  assert.equal((await get.json()).trialAvailable,false);
- assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,503);
+ assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,410);
 });
 
 test('authenticated trial status remains available independently of checkout release',async t=>{

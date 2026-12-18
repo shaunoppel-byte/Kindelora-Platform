@@ -36,8 +36,8 @@ test('practice-led discovery preserves honest trial and PLUS calls to action',()
  for(const page of [home,plus])assert.doesNotMatch(page,/>[^<>]*(?:check (?:complimentary pass |seven-day trial )?availability)[^<>]*</i);
  assert.ok(home.indexOf('id="plus-benefits"')<home.indexOf('id="needs"'));
  assert.ok(plus.indexOf('id="trial-information"')<plus.indexOf('id="plus-benefits-heading"'));
- assert.match(plus,/id="cx-trial-available-link"[^>]*href="\/trial-checkout\.html" hidden/);
- assert.match(plus,/The PLUS trial is not available to start for this visit/);
+ assert.match(plus,/data-complimentary-offer[^>]*href="\/complimentary-pass\.html"/);
+ assert.doesNotMatch(plus,/cx-trial-available-link|card-authorised|trial-checkout\.html/);
  assert.match(explore,/href="\/daily-practice\.html"/);
  assert.match(practice,/No account, card or subscription needed/);
  assert.equal([...practice.matchAll(/<details class="cx-practice-moment" id="moment-[1-7]"/g)].length,7);
@@ -47,30 +47,14 @@ test('practice-led discovery preserves honest trial and PLUS calls to action',()
  assert.doesNotMatch(practice,/<(?:form|textarea|input)\b/);
  assert.doesNotMatch(read('assets/js/cx-daily-practice.js'),/localStorage|sessionStorage|fetch\(|sendBeacon|indexedDB/);
 });
-test('trial availability script accepts only exact server-confirmed eligibility and fails closed',async()=>{
- const script=read('assets/js/cx-trial-discovery.js');
- const outcomes=[
-  {status:200,data:{ok:true,trialAvailable:true,immediateOptionUnchanged:true},expected:true},
-  {status:200,data:{ok:true,trialAvailable:false,immediateOptionUnchanged:true}},
-  {status:200,data:{ok:true,trialAvailable:true,immediateOptionUnchanged:false}},
-  {status:503,data:{ok:true,trialAvailable:true,immediateOptionUnchanged:true}},
-  {status:200,data:{ok:'true',trialAvailable:true,immediateOptionUnchanged:true}},
-  {status:200,malformed:true},
-  {status:200,offline:true},
-  {status:200,member:true},
- ];
- for(const outcome of outcomes){
-  const status={textContent:''},link={hidden:true},events={},documentEvents={},calls=[];
-  const document={getElementById:id=>id==='cx-trial-availability'?status:link,hidden:false,body:{classList:{contains:()=>!!outcome.member}},addEventListener:(k,f)=>{documentEvents[k]=f;}};
-  vm.runInNewContext(script,{document,navigator:{onLine:!outcome.offline},window:{addEventListener:(k,f)=>{events[k]=f;}},AbortController,setTimeout,clearTimeout,fetch:async(url,opts)=>{calls.push([url,opts.method,opts.cache,opts.credentials]);return {ok:outcome.status===200,json:async()=>{if(outcome.malformed)throw Error('invalid');return outcome.data}}}});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(link.hidden,!outcome.expected,JSON.stringify(outcome));
-  assert.equal(calls.length,outcome.offline||outcome.member?0:1);
-  if(calls.length)assert.deepEqual(calls[0],['/api/member/trial-live-checkout','GET','no-store','same-origin']);
-  events.offline();assert.equal(link.hidden,true);assert.match(status.textContent,/not available/);
+test('retired trial scripts cannot advertise a PayFast trial even from cached markup',()=>{
+ for(const [path,id] of [['assets/js/cx-trial-discovery.js','cx-trial-available-link'],['trial-checkout-entry.js','trial-entry']]){
+  let removed=false;const link={hidden:false,style:{},removeAttribute:k=>{assert.equal(k,'href');removed=true;}},status={textContent:''};
+  vm.runInNewContext(read(path),{document:{getElementById:k=>k===id?link:status},fetch:()=>{throw Error('legacy fetch prohibited')}});
+  assert.equal(link.hidden,true);assert.equal(removed,true);
  }
+ assert.doesNotMatch(read('plus-checkout.html'),/trial-entry|trial-checkout-entry|plus-trial-preview/);
 });
-
 test('PLUS clearly separates all seven released paid capability groups from complimentary experiences',()=>{
  const plus=read('discover-plus.html'),home=read('index.html'),welcome=read('member-welcome.html'),landing=read('wellbeing-start.html');
  const paid=plus.split('class="cx-complete-list">')[1].split('</ul>')[0];

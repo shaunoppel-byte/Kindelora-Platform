@@ -10,7 +10,7 @@ const now=Date.parse('2026-12-17T12:00:00Z'),date=ms=>new Date(ms).toISOString()
 const migration=readFileSync(new URL('../ops/complimentary-plus-trial-schema.sql',import.meta.url),'utf8');
 function fixture(){
  const sql=new DatabaseSync(':memory:');sql.exec(`PRAGMA foreign_keys=ON;
- CREATE TABLE members(id TEXT PRIMARY KEY, email_normalized TEXT,email_verified_at TEXT,disabled_at TEXT);
+ CREATE TABLE members(id TEXT PRIMARY KEY, email_normalized TEXT NOT NULL UNIQUE,email_verified_at TEXT,disabled_at TEXT);
  CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT);
  CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
  CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
@@ -63,7 +63,7 @@ test('early end immutable; disabled/unverified/test identity denied; rollback pr
  sql.prepare('DELETE FROM members WHERE id=?').run(u.id);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials WHERE member_id=?').get(u.id).n,0);
 });
-test('ineligible histories, alternate provider gate, atomic pilot caps',async()=>{
+test('ineligible histories, atomic pilot caps',async()=>{
  const {env,sql,user}=fixture(),us=[user(100),user(101),user(102),user(103)];
  sql.prepare("INSERT INTO plus_complimentary_grants VALUES (?,'KIN',NULL)").run(us[0].id);
  sql.prepare("INSERT INTO plus_trial_reservations VALUES (?,'KIN')").run(us[1].id);
@@ -72,7 +72,6 @@ test('ineligible histories, alternate provider gate, atomic pilot caps',async()=
  sql.prepare("INSERT INTO plus_customers VALUES (?,?)").run('c4',us[3].id);
  sql.prepare("INSERT INTO plus_orders VALUES (?,'KIN','pending')").run('c4');
  for(const u of us)assert.equal((await startComplimentaryTrial({env,user:u,nowMs:now})).state,'not_eligible');
- assert.equal((await startComplimentaryTrial({env:{...env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'},user:user(104),nowMs:now})).state,'unavailable');
  for(let i=0;i<TOTAL_LIMIT/DAILY_LIMIT;i++){
   const results=await Promise.all(Array.from({length:DAILY_LIMIT+2},(_,j)=>startComplimentaryTrial({env,user:user(i*10+j),nowMs:now+i*86400001})));
   assert.equal(results.filter(r=>r.state==='active').length,DAILY_LIMIT);
@@ -109,4 +108,27 @@ test('actual route enforces signed-in identity, origin, consent, body size and n
  assert.equal((await (await get('kindelora_session='+token)).json()).state,'ended');
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials').get().n,1);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_orders').get().n,0);
+});
+
+test('one claim per normalized verified email while account is retained; obsolete checkout flag cannot block the card-free trial',async()=>{
+ const {env,sql,user}=fixture(),u=user(1);
+ assert.throws(()=>sql.prepare('INSERT INTO members VALUES (?,?,?,?)').run('another-member',u.email_normalized,date(now),null));
+ const legacyFlag={...env,KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED:'true'};
+ assert.equal((await startComplimentaryTrial({env:legacyFlag,user:u,nowMs:now})).state,'active');
+ assert.equal((await startComplimentaryTrial({env:legacyFlag,user:u,nowMs:now+TRIAL_MS})).state,'expired');
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials').get().n,1);
+});
+
+test('old customer trial checkout cannot access any environment or issue new payment instructions',async()=>{
+ const {onRequestGet,onRequestPost}=await import('../functions/api/member/trial-live-checkout.js');
+ const env=new Proxy({}, {get(){throw Error('retired trial must not inspect env')}});
+ const url='https://kindelora.pages.dev/api/member/trial-live-checkout';
+ const available=await onRequestGet({env,request:new Request(url)});
+ assert.deepEqual(await available.json(),{ok:true,trialAvailable:false,immediateOptionUnchanged:true});
+ for(const action of ['quote','notice','verify-notice','confirm-receipt','start','resume']){
+  const response=await onRequestPost({env,request:new Request(url,{method:'POST',body:JSON.stringify({action})})});
+  assert.equal(response.status,410);
+  assert.equal(response.headers.get('Cache-Control'),'private, no-store');
+  assert.deepEqual(await response.json(),{ok:false,reason:'trial_checkout_retired',environment:'live',grantEntitlement:false});
+ }
 });
