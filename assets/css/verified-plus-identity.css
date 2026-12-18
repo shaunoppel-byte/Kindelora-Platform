@@ -39,18 +39,6 @@ body:has(>main>.kc-plus-player:not([hidden])){align-items:start}
 @media(max-width:360px){.kc-plus-identity{padding-inline:8px}.kc-plus-identity a{gap:9px;padding-inline:10px;min-height:66px}.kc-plus-identity .kc-plus-medallion{width:44px;height:44px}.kc-plus-identity .kc-plus-crown{width:25px;height:25px}.kc-plus-identity .kc-plus-tier{font-size:1.02rem;letter-spacing:.025em}}
 @media(prefers-reduced-motion:no-preference){.kc-plus-identity:not(.kc-plus-player) a::before{animation:kc-plus-light 18s ease-in-out infinite}@keyframes kc-plus-light{0%,55%{transform:translateX(-110%)}80%,100%{transform:translateX(110%)}}}
 @media(forced-colors:active){.kc-plus-identity a,.kc-plus-identity .kc-plus-medallion{border:1px solid CanvasText}.kc-plus-identity a::before{display:none}.kc-plus-identity .kc-plus-brand,.kc-plus-identity .kc-plus-tier,.kc-plus-identity .kc-plus-state{color:CanvasText;text-shadow:none}}
-/* The approved mobile artwork contains baked-in button lettering. Cover only
-   its second button with a readable live label for a verified member. */
-@media(max-width:1023px){
- /* Position the interactive targets in artwork coordinates, not relative to
-    the old flex stack (which has inherited margins and a 200px minimum). */
- .member-shell .welcome-content .welcome-choices{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;max-width:none;transform:none;display:block;pointer-events:none}
- .member-shell .welcome-content .welcome-choices>a{position:absolute;left:22.7%;width:56.4%;min-width:0;max-width:none;min-height:0;margin:0;padding:0 4px;box-sizing:border-box;pointer-events:auto}
- .member-shell .welcome-content .welcome-choices>a:first-child{top:62.6%;height:6.7%}
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link{top:70.9%;height:5.8%}
- .member-shell .welcome-choices #member-plus-benefits-link[data-verified-member="true"]{opacity:1;font:650 clamp(.65rem,2.7vw,1rem)/1.15 system-ui,sans-serif;white-space:nowrap;letter-spacing:0;background:linear-gradient(115deg,#29132f,#432239);color:#ffe7b5;border:1.5px solid #e7bf77;box-shadow:0 0 12px #dca35c33;z-index:2}
- .member-shell .welcome-content .welcome-choices>a:focus-visible{opacity:1;outline:2px solid #fff;outline-offset:2px;font:650 clamp(.65rem,2.7vw,1rem)/1.15 system-ui,sans-serif;background:#321535;color:#fff}
-}
 .kc-member-benefits[hidden]{display:none!important}
 .kc-member-benefits{width:min(100%,720px);margin:16px auto 0;padding:clamp(16px,4vw,25px);border:1px solid #dbb87888;border-radius:20px;background:linear-gradient(135deg,#40203e,#24122d);box-shadow:0 12px 30px #13071944;color:#fff4e5;scroll-margin-top:100px;text-align:center}
 .kc-member-benefits h2{margin:0 0 7px;font:normal 1.65rem Georgia,serif;color:#f4d59b}
@@ -81,7 +69,6 @@ body.kc-home.kc-plus-visible>header a:focus-visible,body.kc-home.kc-plus-visible
  body.kc-home.kc-plus-visible>header .mobile-nav>summary{min-height:44px;padding:7px 13px}
  body.kc-home.kc-plus-visible>header .mobile-nav-panel{top:calc(100% + 6px);max-height:max(120px,calc(100dvh - var(--kc-plus-height,84px) - 64px - 84px - env(safe-area-inset-bottom,0px)))}
 }
-@media(max-width:360px){#member-plus-benefits-link[data-verified-member="true"]{gap:3px;font-size:.62rem}.kc-benefit-icon{max-width:12px}}
 @media(forced-colors:active){.kc-plus-identity .kc-plus-crown .kc-gold-fill{fill:Canvas;stroke:CanvasText}body.kc-home.kc-plus-visible>header{border-bottom:1px solid CanvasText}}
 
 /* Member edition: restrained, tactile metal and a continuous cinematic sanctuary.
@@ -127,28 +114,6 @@ body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"]
 @media(forced-colors:active){
  body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-hero-native::after{display:none}
  body.kc-home.kc-plus-visible #wellbeing-showcase[data-verified-wellbeing="true"] .wb-hero-photo{position:static;width:100%;mask-image:none}
-}
-
-/* Mobile approved artwork overlay: fit the full live label within its fixed
-   artwork coordinates, rather than inheriting desktop icon and gap sizing. */
-@media(max-width:1023px){
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{
-  display:inline-flex;flex-wrap:nowrap;align-items:center;justify-content:center;
-  gap:clamp(2px,.55vw,6px);padding:0 3px;letter-spacing:0;
-  font:650 clamp(10px,2.4vw,16px)/1.05 system-ui,-apple-system,Segoe UI,sans-serif;
-  text-indent:0;text-transform:none;white-space:nowrap;
- }
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-icon{
-  flex:0 0 auto;width:.95em;height:.95em;min-width:0;max-width:none;
- }
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-arrow{width:.7em;height:.7em}
-}
-@media(max-width:420px){
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{gap:3px;font-size:clamp(10px,2.7vw,11.3px)}
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"] .kc-benefit-arrow{display:none}
-}
-@media(max-width:360px){
- .member-shell .welcome-content .welcome-choices>#member-plus-benefits-link[data-verified-member="true"]{gap:2px;font-size:10px;padding-inline:2px}
 }
 
 /* Final member edition: preserve navigation destinations and access decisions. */
