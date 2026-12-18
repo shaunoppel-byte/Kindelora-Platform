@@ -1,5 +1,4 @@
-/* The approved text-free golden-halo landscape is reused from the desktop welcome.
-   The heading and all actions are real, account-scoped text, never part of the artwork. */
+/* The founder-approved, text-free landscape is shared by mobile, desktop and PWA. */
 .welcome-stage{background:#230e30;min-height:100svh;padding:0 16px 28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
 .welcome-content[hidden]{display:none!important}
 .welcome-stage>.member-state{position:static!important;display:block;flex:none;width:min(100%,720px);max-width:720px;margin:12px auto 0;padding:12px 18px;border:1px solid #6e567566;border-radius:14px;background:#321638;color:#fff8ee;text-shadow:none;line-height:1.5;min-height:2.5em;text-align:center}
@@ -8,17 +7,18 @@
 .welcome-content h1 #member-name{color:#ffda87;overflow-wrap:anywhere}
 
 @media(max-width:1023px){
- .member-shell .welcome-stage{padding:10px 16px 24px;min-height:calc(100svh - 110px)}
+ .member-shell .welcome-stage{display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:10px 0 24px;min-height:calc(100svh - 110px)}
  .member-shell .welcome-content:not([hidden]){
-  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  width:min(100%,720px);max-width:720px;min-height:clamp(490px,calc(100svh - 135px),700px);
-  margin:0 auto;padding:clamp(30px,7vw,55px) clamp(18px,6vw,46px);
-  border:1px solid #f1d29a65;border-radius:24px;box-shadow:0 22px 60px #12061778;text-align:center;
+  position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  width:min(100%,720px);max-width:720px;min-height:0;margin:0 auto;padding:0 clamp(18px,6vw,46px) 30px;
+  border:1px solid #f1d29a65;border-radius:24px;
+  background:linear-gradient(145deg,#32183c,#25112f);box-shadow:0 22px 60px #12061778;text-align:center;
  }
  .member-shell .approved-artwork{
-  position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:linear-gradient(180deg,#21102d94 0%,#21102dba 24%,#21102dd9 54%,#21102de0 78%,#21102d77 100%),
-   url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') 48% center/cover no-repeat;
+  position:relative;inset:auto;z-index:0;display:block;flex:none;width:calc(100% + clamp(18px,6vw,46px) + clamp(18px,6vw,46px));
+  aspect-ratio:16/9;margin:0 calc(0px - clamp(18px,6vw,46px)) 25px;pointer-events:none;
+  border-bottom:1px solid #f1d29a65;
+  background:#32183c url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat;
  }
  .member-shell .welcome-content .kc-eyebrow{color:#f7d59a;letter-spacing:.15em;font-size:clamp(.7rem,2.4vw,.86rem);margin:0 0 14px;text-shadow:0 2px 12px #18091e}
  .member-shell .welcome-orbit{width:clamp(48px,14vw,72px);margin:0 auto 20px;border-width:2px;box-shadow:0 0 16px #f1c47d99,0 0 35px #f1c47d55}
@@ -35,5 +35,20 @@
 }
 @media(prefers-reduced-motion:reduce){.member-shell .welcome-orbit{animation:none!important}}
 @media(min-width:1024px){
- .member-shell .welcome-content h1 #welcome-greeting{color:#fff8ee!important}
+ .member-shell .welcome-stage{
+  background:linear-gradient(90deg,rgba(24,8,32,.76) 0%,rgba(24,8,32,.48) 42%,rgba(24,8,32,.04) 78%),url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat;
+  display:flex;flex-direction:column;min-height:calc(100svh - 110px);padding:clamp(32px,5vw,80px) clamp(40px,7vw,110px);align-items:flex-start;justify-content:center;
+ }
+ .member-shell .welcome-content:not([hidden]){display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:460px;max-width:1320px;width:100%;padding:24px 0;background:none!important;border:0;border-radius:0;box-shadow:none;text-align:left}
+ .member-shell .welcome-content .approved-artwork,.member-shell .welcome-orbit{display:none!important}
+ .member-shell .welcome-content .kc-eyebrow,.member-shell .welcome-content .welcome-message,.member-shell .welcome-content .welcome-reassurance,.member-shell .welcome-content h1{position:static!important;clip:auto!important;clip-path:none!important;opacity:1!important;visibility:visible!important;transform:none!important;height:auto!important;width:auto!important;max-width:620px;text-shadow:0 2px 18px #190820}
+ .member-shell .welcome-content h1{font-size:clamp(2.8rem,4.5vw,5rem);line-height:1.04;margin:0 0 22px!important}
+ .member-shell .welcome-content h1 span{display:inline!important;font-size:inherit}
+ .member-shell .welcome-content .welcome-message{font-size:clamp(1.15rem,1.7vw,1.5rem);line-height:1.5;margin:0 0 14px;max-width:540px}
+ .member-shell .welcome-content .welcome-reassurance{line-height:1.55;margin:0 0 12px}
+ .member-shell .welcome-choices{position:static!important;transform:none!important;display:flex!important;max-width:600px;margin:12px 0 8px;gap:12px}
+ .member-shell .welcome-choices a{position:static!important;opacity:1!important;color:#24102c;background:linear-gradient(115deg,#fff0bc,#e7b35e);border:1px solid #f8d795;border-radius:99px;text-decoration:none;min-height:48px;display:inline-flex;align-items:center;justify-content:center;padding:14px 24px;text-align:center;box-shadow:0 6px 22px #18082055}
+ .member-shell .welcome-choices a.kc-button-secondary{color:#ffe7ad;background:#210c28dd}
+ .member-shell .member-state{background:#210c28cc;border-radius:12px;padding:8px 16px;width:fit-content!important}
+ .member-shell .welcome-stage>.member-state{margin:12px 0 0!important}
 }
