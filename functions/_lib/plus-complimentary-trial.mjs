@@ -8,7 +8,7 @@ export const TOTAL_LIMIT=25, DAILY_LIMIT=5;
 const idOK=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(id)&&!/^(trial-qa-|wellbeing-prod-qa-)/.test(id);
 const clockOK=ms=>Number.isSafeInteger(ms)&&ms>=0&&ms<=8640000000000000-TRIAL_MS;
 const enabled=env=>env?.KINDELORA_COMPLIMENTARY_TRIAL_ENABLED==='true'&&env?.KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED==='true'&&env?.MEMBER_AUTH_ENABLED==='true'&&!!env.DB&&env.DB!==env.PAYFAST_SANDBOX_DB&&typeof env.DB.prepare==='function';
-const newClaimsEnabled=env=>enabled(env)&&env.KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED==='true'&&env.KINDELORA_LIVE_TRIAL_CHECKOUT_RELEASE_APPROVED!=='true'&&env.KINDELORA_WELLBEING_RELEASE_APPROVED==='true';
+const newClaimsEnabled=env=>enabled(env)&&env.KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED==='true'&&env.KINDELORA_WELLBEING_RELEASE_APPROVED==='true';
 // Read-only readiness: do not advertise a missing migration.
 async function schemaReady(db){
  const r=await db.prepare("SELECT name FROM sqlite_schema WHERE name IN ('plus_complimentary_trials','plus_complimentary_trials_started','plus_complimentary_trials_insert_active','plus_complimentary_trials_end_only')").all();

@@ -347,7 +347,7 @@ test('existing immediate checkout and missing critical trigger fail closed witho
  assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_reservations').get().n,0);
  const get=await liveCheckoutGet({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout'),env:{}});
  assert.equal((await get.json()).trialAvailable,false);
- assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,503);
+ assert.equal((await liveCheckoutPost({request:new Request('https://kindelora.pages.dev/api/member/trial-live-checkout',{method:'POST'}),env:{}})).status,410);
 });
 
 test('authenticated trial status remains available independently of checkout release',async t=>{

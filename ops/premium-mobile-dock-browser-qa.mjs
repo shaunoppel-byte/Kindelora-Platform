@@ -13,7 +13,8 @@ try{
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await context.route('**/api/**',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
   await context.route('**/api/plus/subscription',route=>route.fulfill({status:status==='guest'?401:status==='failure'?503:200,contentType:'application/json',body:JSON.stringify(status==='active'?{active:true,reason:'active'}:status==='trial'?{active:true,reason:'verified_live_trial'}:{active:false,reason:'authentication_required'})}));
-  await context.route('**/api/member/trial-live-checkout',route=>{assert.equal(route.request().method(),'GET');return route.fulfill({status:trialMode==='failure'?503:200,contentType:'application/json',body:JSON.stringify({ok:true,trialAvailable:trialMode!=='not_available',immediateOptionUnchanged:trialMode!=='bad_contract'})});});
+  await context.route('**/api/member/trial-live-checkout',route=>{throw Error('Retired acquisition endpoint must not be requested by PLUS pages');});
+  await context.route('**/api/member/complimentary-trial',route=>{assert.equal(route.request().method(),'GET');return route.fulfill({status:trialMode==='failure'?503:200,contentType:'application/json',body:JSON.stringify({state:trialMode==='not_available'?'unavailable':'eligible',termsVersion:trialMode==='bad_contract'?'invalid':'kin-card-free-trial-v1'})});});
   const page=await context.newPage();
   const checkDock=async path=>{
    const dock=page.locator('.kc-mobile-dock');
@@ -51,7 +52,7 @@ try{
      assert.equal(await page.locator('main .products .product[href="/wellbeing-start.html"]').isVisible(),!entitled,path+' guest wellbeing card');
     }
     if(path==='/discover-plus.html'){
-     assert.equal(await page.locator('#trial-information').isVisible(),!entitled);assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);
+     assert.equal(await page.locator('#trial-information').isVisible(),!entitled);assert.equal(await page.locator('#cx-trial-available-link').count(),0);
      assert.equal(await page.locator('.cx-complete-list [data-plus-benefit]:visible').count(),7);
      assert.equal(await page.locator('.cx-life-moments .cx-life-card:visible').count(),3);
      await page.waitForFunction(()=>Array.from(document.querySelectorAll('.cx-life-moments .cx-life-card:not([hidden]) img')).filter(img=>img.getClientRects().length).every(img=>img.complete&&img.naturalWidth>0),{},{timeout:15000});
@@ -76,7 +77,18 @@ try{
    if(width===393){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:'cx-qa-artifacts/practice-guest-393.png',fullPage:true,animations:'disabled'});}
    status='guest';await page.goto(origin+'/');await page.locator('.cx-rhythm-links a[href="/daily-practice.html#moment-3"]').click();assert.ok(page.url().endsWith('/daily-practice.html#moment-3'));assert.equal(await page.locator('#moment-3').evaluate(e=>e.open),true);
    for(const plan of ['monthly','annual']){await page.goto(origin+'/discover-plus.html');await page.locator('main a[href="/plus-checkout.html?plan='+plan+'"]').click();assert.ok(page.url().endsWith('/plus-checkout.html?plan='+plan));await page.waitForLoadState('networkidle');assert.ok(await page.locator('#checkout-submit').isDisabled());assert.equal(await page.locator('form[action^="https://"]').count(),0);}
-   for(const mode of ['eligible','bad_contract','failure','not_available']){trialMode=mode;const response=page.waitForResponse(r=>r.url().endsWith('/api/member/trial-live-checkout'));await page.goto(origin+'/discover-plus.html?qa='+mode+'#trial-information');await response;if(mode==='eligible'){await page.locator('#cx-trial-available-link').waitFor({state:'visible'});assert.equal(await page.locator('#cx-trial-available-link').getAttribute('href'),'/trial-checkout.html');}else{await page.locator('#cx-trial-available-link').waitFor({state:'hidden'});}await page.evaluate(()=>window.dispatchEvent(new Event('offline')));assert.equal(await page.locator('#cx-trial-available-link').isVisible(),false);}
+   for(const mode of ['eligible','bad_contract','failure','not_available']){
+    trialMode=mode;const response=page.waitForResponse(r=>r.url().endsWith('/api/member/complimentary-trial'));
+    await page.goto(origin+'/discover-plus.html?qa='+mode+'#trial-information');await response;
+    const hero=page.locator('.cx-plus-hero [data-complimentary-offer]'),note=page.locator('.cx-plus-hero [data-complimentary-note]');
+    await page.waitForFunction(expected=>document.querySelector('.cx-plus-hero [data-complimentary-offer]')?.getAttribute('href')===expected,mode==='eligible'?'/complimentary-pass.html':'#trial-information');
+    assert.equal(await note.isVisible(),mode==='eligible');
+    assert.equal(await hero.getAttribute('href'),mode==='eligible'?'/complimentary-pass.html':'#trial-information');
+    assert.equal(await page.locator('a[href="/trial-checkout.html"]').count(),0);
+    await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+    assert.equal(await note.isVisible(),false);assert.equal(await hero.getAttribute('href'),'#trial-information');
+   }
+   trialMode='not_available';
   }
   status='active';await page.goto(origin+'/');await page.locator('#kc-plus-identity').waitFor({state:'visible'});await page.evaluate(()=>window.dispatchEvent(new Event('offline')));await page.locator('#kc-plus-identity').waitFor({state:'hidden'});assert.equal(await page.locator('main .cx-member-action:visible').count(),0);
   console.log('PASS '+width+'px: five same-row tabs, guest/PLUS/trial/error states, preserved content and safe-area layout');
