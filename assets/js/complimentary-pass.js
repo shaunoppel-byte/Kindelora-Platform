@@ -14,8 +14,8 @@
  function render(data){
   if(!data||typeof data.state!=='string')throw Error('unavailable');
   memberId=typeof data.memberId==='string'?data.memberId:null;terms=data.termsVersion===knownTerms?knownTerms:null;
-  if(data.state==='sign_in'&&terms){status.textContent='The complimentary pass is open to eligible new PLUS members. Sign in to check your account.';guest.hidden=false;}
-  else if(data.state==='eligible'&&memberId&&terms){status.textContent='Your account is eligible. Your seven complete days begin only when you confirm.';start.hidden=false;}
+  if(data.state==='sign_in'&&terms){status.textContent='Welcome! Create your free account or sign in to begin your seven-day trial.';guest.hidden=false;}
+  else if(data.state==='eligible'&&memberId&&terms){status.textContent='Your seven days are ready to begin. Confirm below to start your free trial.';start.hidden=false;}
   else if(data.state==='active'&&memberId&&terms&&Number.isSafeInteger(data.expiresAtMs)&&data.expiresAtMs>Date.now()){
    status.textContent='Your complimentary PLUS trial is active.';active.hidden=false;fallback.hidden=true;
    $('pass-expiry').textContent=new Intl.DateTimeFormat(undefined,{dateStyle:'long',timeStyle:'short'}).format(data.expiresAtMs)+' (your local time)';
@@ -30,7 +30,7 @@
   const d=await r.json();return {ok:r.ok,data:d};
  }
  async function check(){
-  reset('Checking availability securely…');if(!visible()){status.textContent='Reconnect to check your pass securely.';return;}
+  reset('Preparing your trial…');if(!visible()){status.textContent='Reconnect to check your pass securely.';return;}
   const seq=generation;controller=new AbortController();const current=controller,timeout=setTimeout(()=>current.abort(),8000);
   try{const {data}=await call('GET',null,current.signal);if(seq===generation&&visible())render(data);}
   catch{if(seq===generation){status.textContent='We could not check your pass. Please try again.';retry.hidden=false;}}
