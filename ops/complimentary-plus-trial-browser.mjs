@@ -27,13 +27,13 @@ try{
   }
   // Home offer is a real direct link only after server says available.
   await page.goto(origin+'/');
-  await page.getByText('7 days of PLUS — on us',{exact:true}).first().waitFor();
+  await page.getByText('Start My FREE 7-Day Trial',{exact:true}).first().waitFor();
   await assertProminentOffer();
   assert.equal(await page.locator('[data-complimentary-offer]').first().getAttribute('href'),'/complimentary-pass.html');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.screenshot({path:'cx-qa-artifacts/cardfree-home-'+width+'.png',fullPage:true});
   await page.goto(origin+'/discover-plus.html');
-  await page.getByText('7 days of PLUS — on us',{exact:true}).first().waitFor();
+  await page.getByText('Start My FREE 7-Day Trial',{exact:true}).first().waitFor();
   await assertProminentOffer();
   assert.ok(await page.locator('#trial-information').isVisible());
   await page.screenshot({path:'cx-qa-artifacts/cardfree-plus-'+width+'.png',fullPage:true});
@@ -63,6 +63,8 @@ try{
   await page.screenshot({path:'cx-qa-artifacts/cardfree-ended-'+width+'.png',fullPage:true});
   state='unavailable';await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/member/complimentary-trial')),page.goto(origin+'/')]);
   assert.equal(await page.locator('[data-complimentary-note]').first().isVisible(),false);
+  assert.equal(await page.locator('[data-complimentary-offer]').first().innerText(),'Discover your free 7-day trial');
+  assert.equal(await page.locator('[data-complimentary-offer]').first().getAttribute('href'),'/discover-plus.html#trial-information');
   await context.close();
  }
 }finally{await browser.close()}
