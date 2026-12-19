@@ -13,7 +13,7 @@ export async function onRequestGet({request,env}){
    verifiedIdentitySubject:user.id
   });
   if(verified.reason==="unavailable")return reply({error:"Membership verification unavailable"},503);
-  return reply({authenticated:true,plus:verified.entitled,memberId:user.id,...(verified.reason==="complimentary_trial"?{reason:verified.reason,expiresAtMs:verified.expiresAtMs}:{})});
+  return reply({authenticated:true,plus:verified.entitled,memberId:user.id,...(verified.reason==="active"?{reason:"active"}:verified.reason==="complimentary_trial"?{reason:verified.reason,expiresAtMs:verified.expiresAtMs}:{})});
  }catch{
   return reply({error:"Member access unavailable"},503);
  }

@@ -64,11 +64,11 @@ function environment(ids,fetch){
  return {nodes,win,doc,document,navigator,context:{window,document,navigator,location,fetch}};
 }
 const welcomeIDs=['loading','welcome-content','member-name','welcome-greeting','membership-state','signout'];
-let profile='Lisa',prefStatus=200,auth=true,entitled=false,delayPrefs=null;
+let profile='Lisa',prefStatus=200,auth=true,entitled=false,paid=false,delayPrefs=null;
 const w=environment(welcomeIDs,async url=>{
  if(url==='/api/member/me')return response(auth?200:401,{authenticated:auth,member:{id:'fixture-member'}});
  if(url==='/api/member/preferences')return delayPrefs?await delayPrefs:response(prefStatus,{preferred_name:profile});
- if(url==='/api/member/entitlement')return response(200,{authenticated:true,plus:entitled,reason:entitled?'complimentary_trial':'free'});
+ if(url==='/api/member/entitlement')return response(200,{authenticated:true,plus:entitled,reason:entitled?(paid?'active':'complimentary_trial'):'free'});
  throw Error('Unexpected welcome fetch: '+url);
 });
 runInNewContext(welcome,w.context);
@@ -82,6 +82,10 @@ assert.equal(w.nodes.get('welcome-content').hidden,true);
 profile='Michael';entitled=true;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
 assert.equal(w.nodes.get('member-name').textContent,'Michael');
 assert.match(w.nodes.get('membership-state').textContent,/complimentary PLUS trial is active/);
+assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,undefined);
+w.document.hidden=true;w.doc.get('visibilitychange')();paid=true;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
+assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,'true');
+w.document.hidden=true;w.doc.get('visibilitychange')();assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,undefined);paid=false;
 w.document.hidden=true;w.doc.get('visibilitychange')();profile=null;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
 assert.equal(w.nodes.get('welcome-greeting').textContent,'Welcome to');
 assert.equal(w.nodes.get('member-name').textContent,'KINDELORA');
@@ -141,3 +145,5 @@ console.log('PASS: farewell verified profile, unnamed/already signed out, error/
 assert.ok(welcomeHTML.includes('href="/wellbeing/reflect.html">My REFLECT Space</a>'));
 assert.ok(welcomeHTML.includes('id="member-complimentary-pass"'));
 assert.ok(welcomeCSS.includes('.member-shell:has(#kc-plus-identity[data-verified-reason="active"]:not([hidden])) #member-complimentary-pass{display:none!important}'));
+
+assert.ok(readFileSync("functions/api/member/entitlement.js","utf8").includes('verified.reason==="active"?{reason:"active"}'),"Paid entitlement must expose the verified active reason");
