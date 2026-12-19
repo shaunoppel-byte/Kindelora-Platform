@@ -8,7 +8,8 @@ test('REFLECT signature visual preserves six optional prompts and two rituals, n
  assert.equal((html.match(/<details(?:\s[^>]*)?>/g)||[]).length,8);
  assert.doesNotMatch(html,/<(?:form|input|textarea|script)\b/i);
  assert.match(html,/does not accept or save your words, record audio/);
- assert.match(html,/personalised keepsakes are not available/);
+ assert.match(html,/private written journal is available/);
+ assert.match(html,/Voice recording and personalised AI summaries are separate future experiences/);
  assert.match(html,/href="#moments"/);
  assert.match(html,/href="\/wellbeing\/reflect-keepsake.html"/);
  assert.match(html,/reflect-signature-hero\.webp/);
