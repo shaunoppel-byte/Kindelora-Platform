@@ -27,7 +27,7 @@ try{
   }
   // Home offer is a real direct link only after server says available.
   await page.goto(origin+'/');
-  await page.getByText('Start My FREE 7-Day Trial',{exact:true}).first().waitFor();
+  await page.getByText('Start My FREE 7-Day PLUS Trial',{exact:true}).first().waitFor();
   await assertProminentOffer();
   assert.equal(await page.locator('[data-complimentary-offer]').first().getAttribute('href'),'/complimentary-pass.html');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
