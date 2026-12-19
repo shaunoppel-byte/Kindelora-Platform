@@ -65,6 +65,9 @@ export async function onRequest(context) {
       (path === '/api/wellbeing/audio' && context.request.method === 'GET') ||
       (path === '/api/wellbeing/session' && context.request.method === 'GET') ||
       (path === '/api/wellbeing/access' && context.request.method === 'GET') ||
+      (path === '/api/reflect/vault' && ['GET','PUT','DELETE'].includes(context.request.method)) ||
+      (path === '/api/reflect/entries' && ['GET','POST','DELETE'].includes(context.request.method)) ||
+      (path === '/api/reflect/entry' && context.request.method === 'POST') ||
       (path === '/api/plus/subscription' && context.request.method === 'GET') ||
       (path === '/api/plus/entitlement' && context.request.method === 'GET') ||
       (path === '/api/plus/schema-readiness' && context.request.method === 'GET') ||
