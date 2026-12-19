@@ -52,7 +52,7 @@ const get = async (token, extra) => {
 
 assert.deepEqual(await get(null), { status: 401, body: { authenticated: false, plus: false } });
 assert.deepEqual(await get("f".repeat(64)), { status: 401, body: { authenticated: false, plus: false } });
-assert.deepEqual(await get(tokenA), { status: 200, body: { authenticated: true, plus: true, memberId: "a" } });
+assert.deepEqual(await get(tokenA), { status: 200, body: { authenticated: true, plus: true, memberId: "a", reason: "active" } });
 assert.deepEqual(await get(tokenB, "&member=a"), { status: 200, body: { authenticated: true, plus: false, memberId: "b" } });
 active = new Set();
 assert.deepEqual(await get(tokenA), { status: 200, body: { authenticated: true, plus: false, memberId: "a" } });
