@@ -12,7 +12,8 @@ const root=resolve(new URL('..',import.meta.url).pathname);
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.png':'image/png'};
 const server=createServer(async(req,res)=>{
  try{
-  const path=resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://local').pathname));
+  const pathname=decodeURIComponent(new URL(req.url,'http://local').pathname);
+  const path=resolve(root,'.'+pathname,pathname.endsWith('/')?'index.html':'');
   if(!path.startsWith(root+sep))throw Error('invalid path');
   const data=await readFile(path);
   res.writeHead(200,{'content-type':mime[extname(path)]||'application/octet-stream','cache-control':'no-store'});
@@ -81,13 +82,14 @@ try{
   assert.equal(posts,1);
   const farewell=await page.evaluate(()=>{
    const title=document.querySelector('#farewell-title'),links=[...document.querySelectorAll('.farewell-links a')].map(a=>({width:a.getBoundingClientRect().width,height:a.getBoundingClientRect().height}));
-   const art=document.querySelector('.farewell-artwork img'),artRect=art.getBoundingClientRect(),shell=getComputedStyle(document.querySelector('.shell'));
-   return {scrollWidth:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,headingWidth:title.getBoundingClientRect().width,links,artWidth:artRect.width,artHeight:artRect.height,artDisplay:getComputedStyle(art).display,artLoaded:art.complete&&art.naturalWidth===1672,background:shell.backgroundImage};
+   const art=document.querySelector('.farewell-artwork'),artRect=art.getBoundingClientRect(),artStyle=getComputedStyle(art),shell=getComputedStyle(document.querySelector('.shell'));
+   return {scrollWidth:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,headingWidth:title.getBoundingClientRect().width,links,artWidth:artRect.width,artHeight:artRect.height,artDisplay:artStyle.display,artBackground:artStyle.backgroundImage,background:shell.backgroundImage};
   });
   assert.equal(farewell.scrollWidth,width,'farewell horizontal overflow '+width);
   assert.ok(farewell.links.every(x=>x.width>=44&&x.height>=44),'farewell action targets');
   if(width<1024){
-   assert.ok(farewell.artLoaded&&farewell.artDisplay!=='none'&&farewell.artWidth>=width-8&&farewell.artHeight>=140,'approved farewell artwork remains prominent on mobile '+width);
+   assert.ok(farewell.artDisplay!=='none'&&farewell.artWidth>=width-8&&farewell.artHeight>=140,'approved farewell artwork remains prominent on mobile '+width);
+   assert.match(farewell.artBackground,/Cherry%20Blossom%20Mountain%20Sunrise-2\.png/,'mobile farewell uses original approved artwork');
   }else{
    assert.match(farewell.background,/Cherry%20Blossom%20Mountain%20Sunrise-2\.png/,'desktop farewell uses original approved artwork');
    assert.equal(farewell.artDisplay,'none','use the full-bleed desktop farewell composition');
@@ -98,6 +100,43 @@ try{
   report.push({width,welcomeHeight:metrics.height,farewellHeight:farewell.height,verifiedGreeting:true,trialAccess:true,logoutConfirmed:true});
   await page.close();
  }
+ // Exercise both private member routes from the real service-worker-controlled PWA origin.
+ const pwa=await browser.newContext({viewport:{width:393,height:844},serviceWorkers:'allow'});
+ try{
+  const page=await pwa.newPage();let signedOut=false;
+  await page.route('**/*',async route=>{
+   const u=new URL(route.request().url());
+   if(u.origin!==url)return route.abort();
+   if(!u.pathname.startsWith('/api/'))return route.continue();
+   const send=(status,body)=>route.fulfill({status,contentType:'application/json',headers:{'cache-control':'no-store'},body:JSON.stringify(body)});
+   if(u.pathname==='/api/member/me')return send(signedOut?401:200,{authenticated:!signedOut,member:{id:'pwa-fixture'}});
+   if(u.pathname==='/api/member/preferences')return send(signedOut?401:200,{preferred_name:'Sam'});
+   if(u.pathname==='/api/member/entitlement')return send(signedOut?401:200,{authenticated:!signedOut,plus:!signedOut,reason:'complimentary_trial'});
+   if(u.pathname==='/api/member/logout'){
+    assert.equal(route.request().method(),'POST');signedOut=true;return send(200,{ok:true});
+   }
+   return send(404,{});
+  });
+  await page.goto(url+'/');
+  const install=await page.evaluate(async()=>{
+   const registration=await navigator.serviceWorker.ready;
+   const manifest=await(await fetch('/manifest.webmanifest')).json();
+   return {scope:registration.scope,display:manifest.display};
+  });
+  assert.equal(install.scope,url+'/','PWA service worker must control the app scope');
+  assert.equal(install.display,'standalone','PWA must remain installable as a standalone app');
+  await page.goto(url+'/member-welcome.html');
+  await page.locator('#member-name').waitFor({state:'visible'});
+  assert.equal(await page.evaluate(()=>!!navigator.serviceWorker.controller),true,'welcome must run within the installed-app service worker scope');
+  assert.equal(await page.locator('#member-name').textContent(),'Sam');
+  assert.match(await page.locator('#membership-state').textContent(),/complimentary PLUS trial is active/);
+  await page.locator('#signout').click();
+  await page.waitForURL('**/member-farewell.html');
+  await page.locator('#signout-state').filter({hasText:'signed out securely'}).waitFor();
+  assert.equal(await page.locator('#farewell-name').textContent(),', Sam');
+  assert.equal(await page.evaluate(()=>!!navigator.serviceWorker.controller),true,'farewell must remain within the installed-app service worker scope');
+  console.log('PASS: standalone-installable PWA service worker, personalised welcome, card-free trial and confirmed farewell logout (synthetic identity)');
+ }finally{await pwa.close();}
  // Render the actual rich verification email with a synthetic token. Intercept
  // the delivery request and logo locally; do not send an email or contact Resend.
  const source=await readFile(resolve(root,'functions/_lib/member-verification-delivery.js'),'utf8');

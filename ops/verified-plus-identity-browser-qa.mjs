@@ -7,7 +7,7 @@ const root=new URL('../',import.meta.url),origin='https://kindelora.pages.dev';
 const read=p=>readFileSync(new URL(p,root));
 const pages=['member-welcome.html','index.html','discover-products.html','discover-plus.html','experience-centre-preview.html','welcome.html','affirmation-library.html','motivational-monday.html','wellbeing/member-hub.html','wellbeing/private-player.html','plus-account.html'];
 for(const p of pages){const html=read(p).toString();assert.equal((html.match(/verified-plus-identity\.js/g)||[]).length,1);assert.equal((html.match(/verified-plus-identity\.css/g)||[]).length,1);}
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_BIN||undefined});
 try{
  for(const width of [320,393,768,1440]){
   const context=await browser.newContext({viewport:{width,height:800},reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();

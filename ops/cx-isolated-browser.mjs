@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 await mkdir('cx-qa-artifacts',{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_BIN||undefined});
 try {
  for(const width of [320,360,390,393,768,1440]){
   const context=await browser.newContext({viewport:{width,height:844}});

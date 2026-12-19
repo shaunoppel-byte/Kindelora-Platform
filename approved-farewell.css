@@ -1,8 +1,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:#1b0c24;color:#fff7ee;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
 .shell{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:0 0 max(24px,env(safe-area-inset-bottom,0px));background:#210c28}
-.farewell-artwork{width:100%;line-height:0;flex:none;overflow:hidden}
-.farewell-artwork img{display:block;width:100%;height:auto;max-height:42svh;object-fit:cover;object-position:center 52%}
+.farewell-artwork{width:100%;aspect-ratio:16/9;max-height:42svh;flex:none;overflow:hidden;background:#32183c url('/assets/Cherry%20Blossom%20Mountain%20Sunrise-2.png') center/cover no-repeat}
 .farewell-card{position:relative;z-index:1;width:min(92vw,720px);margin:-22px auto 0;padding:clamp(28px,6vw,64px);border:1px solid #d9b47b99;border-radius:24px;background:linear-gradient(145deg,#2b1434ed,#21102deb);box-shadow:0 20px 60px #10071988;text-align:center}
 .farewell-kicker{color:#eac78f;font-size:.78rem;letter-spacing:.13em;text-transform:uppercase}
 .farewell-card h1{font:normal clamp(2.5rem,7vw,5rem)/1.12 Georgia,serif;color:#f6dba7;margin:26px 0;overflow-wrap:anywhere}
