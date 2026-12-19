@@ -40,7 +40,7 @@ const personalise=active=>{
   if(active)benefitsLink.dataset.verifiedMember='true';else delete benefitsLink.dataset.verifiedMember;
  }
 };
-const clear=()=>{strip.hidden=true;tier.textContent='';label.textContent='';personalise(false);for(const el of [document.body,document.documentElement]){el.classList.remove('kc-plus-visible');el.style.removeProperty('--kc-plus-height');}};
+const clear=()=>{strip.hidden=true;delete strip.dataset.verifiedReason;tier.textContent='';label.textContent='';personalise(false);for(const el of [document.body,document.documentElement]){el.classList.remove('kc-plus-visible');el.style.removeProperty('--kc-plus-height');}};
 const measure=()=>{if(!strip.hidden&&!player){const h=Math.ceil(strip.getBoundingClientRect().height);for(const el of [document.body,document.documentElement]){el.classList.add('kc-plus-visible');el.style.setProperty('--kc-plus-height',h+'px');}}};
 if('ResizeObserver'in window)new ResizeObserver(measure).observe(strip);
 function invalidate(){generation++;controller?.abort();clearTimeout(refreshTimer);clear();}
@@ -60,6 +60,7 @@ async function refresh(){
   link.href=pass?'/complimentary-pass.html':'/member-welcome.html#membership-state';
   link.setAttribute('aria-label',pass?'Manage your complimentary PLUS trial':'View your KINDELORA PLUS membership');
   personalise(true);
+  strip.dataset.verifiedReason=data.reason;
   strip.hidden=false;measure();
  }catch{if(seq===generation)clear();}
  finally{clearTimeout(timeout);if(seq===generation&&!document.hidden&&!stopped&&!strip.hidden)refreshTimer=setTimeout(refresh,passRefreshDelay);}
