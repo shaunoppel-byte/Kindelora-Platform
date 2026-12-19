@@ -26,3 +26,7 @@ body{margin:0;background:#1b0c24;color:#fff7ee;font-family:system-ui,-apple-syst
  .retry{margin:10px 0}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+.farewell-brand{display:flex;align-items:center;justify-content:center;gap:.65rem;color:#f6dba7;font-weight:750;letter-spacing:.13em}.farewell-brand img{width:36px;height:36px;border-radius:9px}
+@media(max-width:1023px){.farewell-artwork{aspect-ratio:4/3;max-height:52svh}.farewell-card{margin:-12px auto 0}.farewell-links a{max-width:100%;min-width:min(180px,100%)}}
+@media(min-width:1024px){.farewell-brand{justify-content:flex-start}}
