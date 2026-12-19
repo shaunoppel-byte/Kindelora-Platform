@@ -80,3 +80,6 @@
 /* Suppress only the duplicate paid confirmation when both server checks agree.
    Keep the anchor and live-region accessible; all other status messages remain visible. */
 .member-shell:has(#kc-plus-identity[data-verified-reason="active"]:not([hidden])) .welcome-stage>.member-state[data-confirmed-paid="true"]{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Paid members do not need a complimentary trial invitation. Preserve trial management. */
+.member-shell:has(#kc-plus-identity[data-verified-reason="active"]:not([hidden])) #member-complimentary-pass{display:none!important}
