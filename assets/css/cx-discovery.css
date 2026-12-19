@@ -240,3 +240,9 @@ main>section[aria-labelledby="needs"] .product:focus-visible{outline-offset:3px}
 /* Keep the premium invitation above the fold on desktop without removing content. */
 @media(min-width:761px){.cx-cinematic-home main,.cx-plus-main{padding-top:clamp(1rem,2vw,2rem)}.cx-cinematic-home .cx-hero{min-height:0;padding:clamp(1.5rem,3vw,2.5rem)}.cx-cinematic-home .cx-hero h1{max-width:28ch;font-size:clamp(2.3rem,4vw,3.5rem);line-height:1.1;margin:.25em 0}.cx-plus-main>.cx-plus-hero{padding:clamp(1.5rem,3vw,2.5rem)}.cx-plus-hero h1{max-width:24ch;font-size:clamp(2.3rem,4vw,3.5rem)}}
 .cx-hero .cx-trial-invitation a[data-complimentary-offer][href="/complimentary-pass.html"],.cx-plus-hero .cx-plus-hero-trial a[data-complimentary-offer][href="/complimentary-pass.html"]{background:linear-gradient(110deg,#f5dfae,#d9b16d);color:#302039;min-height:44px}
+
+/* Premium homepage invitation; eligibility and destination remain controlled by existing discovery logic. */
+.cx-hero .cx-trial-invitation{width:min(100%,34rem);padding:1rem 1.15rem}
+.cx-hero .cx-trial-invitation a[data-complimentary-offer]{min-height:48px;box-shadow:0 5px 18px #0004}
+.cx-hero .cx-actions .cx-secondary{min-height:44px}
+@media(max-width:760px){.cx-hero .cx-trial-invitation{padding:.85rem}.cx-hero .cx-trial-invitation a[data-complimentary-offer]{width:100%}}
