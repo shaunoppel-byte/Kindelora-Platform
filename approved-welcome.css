@@ -52,3 +52,8 @@
  .member-shell .member-state{background:#210c28cc;border-radius:12px;padding:8px 16px;width:fit-content!important}
  .member-shell .welcome-stage>.member-state{margin:12px 0 0!important}
 }
+
+/* Give the approved landscape more visual space without obscuring the live greeting. */
+.member-logo{display:inline-flex;align-items:center;gap:.65rem}.member-logo img{width:36px;height:36px;border-radius:9px}
+@media(max-width:1023px){.member-shell .approved-artwork{aspect-ratio:4/3;background-size:cover;background-position:center}.member-shell .welcome-content:not([hidden]){box-shadow:0 18px 48px #12061766}.member-shell .welcome-stage{padding-inline:clamp(8px,2vw,20px)}}
+@media(min-width:1024px){.member-shell .welcome-choices{margin-inline:0}.member-shell .welcome-content h1{max-width:620px}}
