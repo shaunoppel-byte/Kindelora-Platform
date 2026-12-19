@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 const html=readFileSync('member-farewell.html','utf8');
 const js=readFileSync('member-farewell.js','utf8');
 const welcome=readFileSync('member-welcome.js','utf8');
-// Current founder-directed farewell is a text-based, accessible card rather than the
-// superseded image-only version. Verify its human-centred, privacy-safe contract.
+const farewellCSS=readFileSync('approved-farewell.css','utf8');
+// Keep the accessible, personalised farewell copy over the founder-approved artwork.
 assert.ok(html.includes('class="farewell-card"'),'Farewell card must be present');
+assert.ok(html.includes('/approved-farewell.css?v=20261218-cinematic'),'Load the responsive approved farewell design');
+assert.ok(farewellCSS.includes('/assets/Cherry%20Blossom%20Mountain%20Sunrise-2.png'),'Use the founder-approved farewell artwork');
+assert.ok(farewellCSS.includes("url('/assets/Cherry%20Blossom%20Mountain%20Sunrise-2.png')"),'Use the exact original farewell artwork on desktop');
+assert.ok(html.includes('<div class="farewell-artwork" aria-hidden="true">'),'Keep the mobile artwork decorative');
+assert.ok(farewellCSS.includes('aspect-ratio:16/9;max-height:42svh'),'Keep mobile farewell artwork visible and responsive');
 assert.ok(html.includes('id="farewell-title"'),'Farewell heading must be accessible');
 assert.ok(html.includes('Until next time'),'Farewell copy must remain warm and human');
 assert.ok(html.includes('There is always a place for you here'),'Retain never-alone promise');
@@ -27,14 +32,19 @@ console.log('PASS: accessible farewell card, privacy-safe naming, session-revoca
 const welcomeHTML=readFileSync('member-welcome.html','utf8');
 const welcomeCSS=readFileSync('approved-welcome.css','utf8');
 assert.ok(welcomeHTML.includes('id="welcome-greeting"')&&welcomeHTML.includes('id="member-name"'));
-assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261218-live-greeting'));
+assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261218-cinematic'));
 assert.ok(welcomeHTML.includes('/member-welcome.js?v=5'));
 assert.ok(html.includes('/member-farewell.js?v=2'));
 assert.ok(!welcomeCSS.includes('file_000000006170820e8fbfcee5327aa110.png'),'Do not use the baked-name poster');
 assert.ok(welcomeCSS.includes('Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png'),'Reuse text-free approved image');
-assert.ok(!welcomeCSS.includes('clip-path')&&!welcomeCSS.includes('font-size:1px'),'Do not hide live names/actions');
+assert.ok(welcomeCSS.includes("background:#32183c url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat"),'Show the approved welcome image without an overlay on mobile');
+assert.ok(welcomeCSS.includes("url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat"),'Use the approved image as the cinematic desktop background');
+assert.ok(!welcomeCSS.includes('font-size:1px'),'Do not hide live names/actions');
+assert.doesNotMatch(welcomeCSS,/clip-path:\s*(?!none)/,'Do not clip live names/actions');
 assert.match(welcomeCSS,/welcome-content\[hidden\]\{display:none!important\}/);
 assert.ok(!welcome.includes('localStorage')&&!welcome.includes('sessionStorage')&&!welcome.includes('email.split'),'No client-stored or inferred names');
+assert.ok(welcomeHTML.includes('id="plus-member-benefits"'),'Preserve the existing PLUS membership benefits');
+assert.ok(welcomeHTML.includes('/assets/js/verified-plus-identity.js'),'Preserve verified PLUS identity banner');
 
 import {runInNewContext} from 'node:vm';
 const flush=()=>new Promise(resolve=>setImmediate(resolve));

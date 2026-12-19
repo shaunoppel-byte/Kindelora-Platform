@@ -1,37 +1,83 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#210c28"><meta name="robots" content="noindex"><title>Welcome home | KINDELORA</title><link rel="stylesheet" href="/cinematic-brand.css"><link rel="stylesheet" href="/approved-welcome.css?v=20261218-live-greeting"><style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#210c28;color:#fff8ee}a{color:inherit}button{font:inherit;cursor:pointer}.member-shell{min-height:100svh;display:flex;flex-direction:column}.member-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px clamp(18px,4vw,56px);max-width:1200px;width:100%;margin:auto auto 0}.member-logo{text-decoration:none;font-weight:850;letter-spacing:.13em;color:#f1d29a}.member-nav button{border:1px solid #e9c58d88;background:#ffffff10;color:#fff8ee;border-radius:40px;padding:10px 16px}.welcome-stage{flex:1;min-height:calc(100svh - 100px);padding:28px 20px 72px;display:grid;place-items:center;text-align:center}.welcome-content{max-width:750px;width:100%;position:relative;z-index:1}.welcome-orbit{width:clamp(155px,31vw,235px);margin:16px auto 28px}.welcome-content h1{font:normal clamp(2.7rem,8vw,5.5rem)/1.07 Georgia,serif;letter-spacing:-.035em;margin:12px auto 18px;overflow-wrap:anywhere}.welcome-content h1 span{color:#f1d29a}.welcome-message{font:normal clamp(1.2rem,2.7vw,1.55rem)/1.5 Georgia,serif;max-width:34ch;margin:0 auto 15px}.welcome-reassurance{max-width:53ch;margin:0 auto;color:#f2e0e9;line-height:1.7}.welcome-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:13px;margin:30px auto 18px}.welcome-choices a{min-width:200px}.welcome-choices a:focus-visible,.member-nav button:focus-visible{outline:3px solid white;outline-offset:4px}.member-state{color:#f1d29a;font-size:.9rem;min-height:1.5em}.member-state a{text-decoration:underline}.member-footer{text-align:center;padding:12px 20px 26px;color:#e3cfdb;font-size:.85rem}@media(max-width:540px){.welcome-choices{flex-direction:column}.welcome-choices a{width:100%}.member-nav{padding:17px}.welcome-stage{padding-top:12px}.welcome-content h1{font-size:clamp(2.5rem,11vw,4rem)}}
-/* Desktop only: preserve the approved mobile composition. */
-@media(min-width:1024px){
-.member-shell .welcome-stage{min-height:calc(100svh - 140px);padding:36px clamp(40px,7vw,110px);background:radial-gradient(ellipse at 76% 40%,#71405866,transparent 58%),linear-gradient(120deg,#210c28,#35163e 65%,#210c28)}
-.member-shell .welcome-content:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);grid-template-rows:auto auto auto auto auto;align-content:center;column-gap:clamp(32px,5vw,80px);width:100%;max-width:1320px;aspect-ratio:auto;min-height:520px;margin:0 auto;text-align:left}
-.member-shell .approved-artwork{position:relative;inset:auto;grid-column:2;grid-row:1/6;z-index:0;width:100%;max-width:440px;aspect-ratio:2/3;align-self:center;justify-self:center;border-radius:24px;box-shadow:0 24px 80px #10051999;border:1px solid #e9c58d66;background-size:cover;background-position:center; background-image:radial-gradient(ellipse at 72% 25%,#ffcf7a88,transparent 32%),radial-gradient(ellipse at 28% 68%,#b56b9a88,transparent 55%),linear-gradient(145deg,#27102f,#75405d 55%,#27102f);filter:none}
-.member-shell .approved-artwork::after{content:'♡';position:absolute;inset:12%;display:grid;place-items:center;border:1px solid #f6d99b99;border-radius:50%;font:normal 9rem Georgia,serif;color:#f6d99b;text-shadow:0 0 35px #f6d99b88;box-shadow:0 0 55px #e8b76a44,inset 0 0 55px #e8b76a33}.member-shell .welcome-content .kc-eyebrow,.member-shell .welcome-content .welcome-message,.member-shell .welcome-content .welcome-reassurance{position:static;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;grid-column:1;text-align:left;margin:0 0 18px}
-.member-shell .welcome-content h1{position:static!important;width:auto!important;height:auto!important;clip-path:none!important;white-space:normal!important;overflow-wrap:anywhere;overflow:visible!important;margin:0 0 20px!important;grid-column:1;text-align:left;font:normal clamp(3rem,5vw,5.6rem)/1.05 Georgia,serif}
-.member-shell .welcome-content h1 span{display:inline;font:inherit;color:#ffda87}
-.member-shell .welcome-choices{position:static;grid-column:1;display:flex;flex-direction:row;flex-wrap:wrap;width:auto;height:auto;gap:12px;margin:16px 0;justify-content:flex-start}
-.member-shell .welcome-choices a{opacity:1;font-size:1rem;width:auto;height:auto;min-height:48px;padding:14px 24px}
-.member-shell .welcome-stage>.member-state{max-width:1320px;width:100%;margin-top:22px}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#210c28">
+<meta name="robots" content="noindex">
+<title>Welcome home | KINDELORA</title>
+<link rel="stylesheet" href="/cinematic-brand.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#210c28;color:#fff8ee}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+.member-shell{min-height:100svh;display:flex;flex-direction:column}
+.member-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px clamp(18px,4vw,56px);max-width:1200px;width:100%;margin:auto auto 0}
+.member-logo{text-decoration:none;font-weight:850;letter-spacing:.13em;color:#f1d29a}
+.member-nav button{border:1px solid #e9c58d88;background:#ffffff10;color:#fff8ee;border-radius:40px;padding:10px 16px}
+.welcome-stage{flex:1;min-height:calc(100svh - 100px);padding:28px 20px 72px;display:grid;place-items:center;text-align:center}
+.welcome-content{max-width:750px;width:100%;position:relative;z-index:1}
+.welcome-orbit{width:clamp(155px,31vw,235px);margin:16px auto 28px}
+.welcome-content h1{font:normal clamp(2.7rem,8vw,5.5rem)/1.07 Georgia,serif;letter-spacing:-.035em;margin:12px auto 18px;overflow-wrap:anywhere}
+.welcome-content h1 span{color:#f1d29a}
+.welcome-message{font:normal clamp(1.2rem,2.7vw,1.55rem)/1.5 Georgia,serif;max-width:34ch;margin:0 auto 15px}
+.welcome-reassurance{max-width:53ch;margin:0 auto;color:#f2e0e9;line-height:1.7}
+.welcome-choices{display:flex;flex-wrap:wrap;justify-content:center;gap:13px;margin:30px auto 18px}
+.welcome-choices a{min-width:200px}
+.welcome-choices a:focus-visible,.member-nav button:focus-visible{outline:3px solid white;outline-offset:4px}
+.member-state{color:#f1d29a;font-size:.9rem;min-height:1.5em}
+.member-state a{text-decoration:underline}
+.member-footer{text-align:center;padding:12px 20px 26px;color:#e3cfdb;font-size:.85rem}
+@media(max-width:540px){
+ .welcome-choices{flex-direction:column}
+ .welcome-choices a{width:100%}
+ .member-nav{padding:17px}
+ .welcome-stage{padding-top:12px}
+ .welcome-content h1{font-size:clamp(2.5rem,11vw,4rem)}
 }
-@media(min-width:1024px){
-.member-shell .welcome-stage{background:linear-gradient(90deg,rgba(24,8,32,.94) 0%,rgba(24,8,32,.83) 32%,rgba(24,8,32,.15) 75%),url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat;min-height:calc(100svh - 110px);padding:clamp(32px,5vw,80px)}
-.member-shell .welcome-content:not([hidden]){display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:460px;max-width:1320px;width:100%;background:none!important;aspect-ratio:auto}
-.member-shell .welcome-content .approved-artwork,.member-shell .welcome-orbit{display:none!important}
-.member-shell .welcome-content .kc-eyebrow,.member-shell .welcome-content .welcome-message,.member-shell .welcome-content .welcome-reassurance,.member-shell .welcome-content h1{position:static!important;clip:auto!important;clip-path:none!important;opacity:1!important;visibility:visible!important;transform:none!important;height:auto!important;width:auto!important;max-width:540px;text-shadow:0 2px 18px #190820}
-.member-shell .welcome-content h1 span{position:static!important;display:block!important;color:#ffda87!important;font-size:1.12em}
-.member-shell .welcome-choices{position:static!important;transform:none!important;display:flex!important;max-width:600px}
-.member-shell .welcome-choices a{position:static!important;opacity:1!important;color:#24102c;background:linear-gradient(110deg,#ffe7ad,#e8b660);border:1px solid #f8d795;border-radius:99px;text-decoration:none;min-height:48px;display:inline-flex;align-items:center;justify-content:center}
-.member-shell .welcome-choices a.kc-button-secondary{color:#ffe7ad;background:#210c28cc}
-.member-shell .member-state{background:#210c28cc;border-radius:12px;padding:8px 16px;width:fit-content!important}
-}@media(min-width:1024px){
-.member-shell .welcome-stage{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(24px,4vw,64px) clamp(40px,7vw,110px);min-height:calc(100svh - 120px)}
-.member-shell .welcome-content:not([hidden]){align-items:flex-start;justify-content:center;min-height:0;margin:0!important;max-width:650px;text-align:left}
-.member-shell .welcome-content h1{font-size:clamp(2.8rem,4.5vw,5rem);line-height:1.04;margin:0 0 22px!important}
-.member-shell .welcome-content h1 span{display:inline!important;font-size:inherit}
-.member-shell .welcome-content .welcome-message{font-size:clamp(1.15rem,1.7vw,1.5rem);line-height:1.5;margin-bottom:14px}
-.member-shell .welcome-content .welcome-reassurance{line-height:1.55}
-.member-shell .welcome-choices{margin:12px 0 8px!important;gap:12px}
-.member-shell .welcome-choices a{background:linear-gradient(115deg,#fff0bc,#e7b35e);box-shadow:0 6px 22px #18082055;text-align:center}
-.member-shell .welcome-choices a.kc-button-secondary{background:#210c28dd}
-.member-shell .welcome-stage>.member-state{margin:12px 0 0!important}
-}</style><link rel="stylesheet" href="/assets/css/verified-plus-identity.css?v=9"><script src="/assets/js/verified-plus-identity.js?v=6" defer></script></head><body><div class="member-shell"><header class="member-nav"><a class="member-logo" href="/">✦ KINDELORA</a><button id="signout" type="button" hidden>Sign out</button></header><main class="kc-stage welcome-stage" id="welcome-stage"><div class="welcome-content" id="welcome-content" hidden><div class="approved-artwork" aria-hidden="true"></div><div class="kc-eyebrow">YOUR SPACE FOR KINDNESS</div><div class="kc-orbit welcome-orbit" aria-hidden="true"><div style="height:100%;display:grid;place-items:center"><span class="kc-orbit-mark">✦</span></div></div><h1><span id="welcome-greeting">Welcome to</span> <span id="member-name">KINDELORA</span></h1><p class="welcome-message">We're so glad you're here. You matter, your journey matters, and brighter moments are still ahead.</p><p class="welcome-reassurance">Take a moment for yourself. A little kindness, encouragement and hope can make today feel different. You never have to find your way alone.</p><nav class="welcome-choices" aria-label="Your next step"><a class="kc-button" href="/#daily-message">Find Today’s Message</a><a id="member-plus-benefits-link" class="kc-button kc-button-secondary" href="/plus-checkout.html">Discover KINDELORA PLUS</a></nav></div><p id="membership-state" class="member-state" aria-live="polite">Checking your membership…</p><section id="plus-member-benefits" class="kc-member-benefits" aria-labelledby="plus-member-benefits-title" hidden><h2 id="plus-member-benefits-title">Make your PLUS membership yours.</h2><p>Find the right guided moment, settle into Sleep Sanctuary, choose a personal journey, revisit premium weekly encouragement or keep the words that speak to you.</p><nav aria-label="Your PLUS benefits"><a id="wellbeing-member-entry" href="/wellbeing/member-hub.html" hidden style="display:none!important">My Wellbeing</a><a href="/discover-plus.html#plus-benefits-heading">Everything in My PLUS</a><a href="/motivational-monday.html">Motivational Monday</a><a href="/affirmation-library.html">Explore affirmations</a><a href="/daily-practice.html">My daily practice</a><a href="/complimentary-pass.html">Complimentary PLUS pass</a></nav></section><div id="loading" role="status" aria-live="polite">Preparing your welcome…</div></main><footer class="member-footer">A little kindness can change a day. <a href="/privacy.html">Privacy</a></footer></div><script src="/member-welcome.js?v=5" defer></script><script type="module" src="/wellbeing/member-entry.mjs"></script></body></html>
+</style>
+<link rel="stylesheet" href="/approved-welcome.css?v=20261218-cinematic">
+<link rel="stylesheet" href="/assets/css/verified-plus-identity.css?v=9">
+<script src="/assets/js/verified-plus-identity.js?v=6" defer></script>
+</head>
+<body>
+<div class="member-shell">
+<header class="member-nav">
+<a class="member-logo" href="/">✦ KINDELORA</a>
+<button id="signout" type="button" hidden>Sign out</button>
+</header>
+<main class="kc-stage welcome-stage" id="welcome-stage">
+<div class="welcome-content" id="welcome-content" hidden>
+<div class="approved-artwork" aria-hidden="true"></div>
+<div class="kc-eyebrow">YOUR SPACE FOR KINDNESS</div>
+<div class="kc-orbit welcome-orbit" aria-hidden="true"><div style="height:100%;display:grid;place-items:center"><span class="kc-orbit-mark">✦</span></div></div>
+<h1><span id="welcome-greeting">Welcome to</span> <span id="member-name">KINDELORA</span></h1>
+<p class="welcome-message">We're so glad you're here. You matter, your journey matters, and brighter moments are still ahead.</p>
+<p class="welcome-reassurance">Take a moment for yourself. A little kindness, encouragement and hope can make today feel different. You never have to find your way alone.</p>
+<nav class="welcome-choices" aria-label="Your next step">
+<a class="kc-button" href="/#daily-message">Find Today’s Message</a>
+<a id="member-plus-benefits-link" class="kc-button kc-button-secondary" href="/plus-checkout.html">Discover KINDELORA PLUS</a>
+</nav>
+</div>
+<p id="membership-state" class="member-state" aria-live="polite">Checking your membership…</p>
+<section id="plus-member-benefits" class="kc-member-benefits" aria-labelledby="plus-member-benefits-title" hidden>
+<h2 id="plus-member-benefits-title">Make your PLUS membership yours.</h2>
+<p>Find the right guided moment, settle into Sleep Sanctuary, choose a personal journey, revisit premium weekly encouragement or keep the words that speak to you.</p>
+<nav aria-label="Your PLUS benefits">
+<a id="wellbeing-member-entry" href="/wellbeing/member-hub.html" hidden style="display:none!important">My Wellbeing</a>
+<a href="/discover-plus.html#plus-benefits-heading">Everything in My PLUS</a>
+<a href="/motivational-monday.html">Motivational Monday</a>
+<a href="/affirmation-library.html">Explore affirmations</a>
+<a href="/daily-practice.html">My daily practice</a>
+<a href="/complimentary-pass.html">Complimentary PLUS pass</a>
+</nav>
+</section>
+<div id="loading" role="status" aria-live="polite">Preparing your welcome…</div>
+</main>
+<footer class="member-footer">A little kindness can change a day. <a href="/privacy.html">Privacy</a></footer>
+</div>
+<script src="/member-welcome.js?v=5" defer></script>
+<script type="module" src="/wellbeing/member-entry.mjs"></script>
+</body>
+</html>
