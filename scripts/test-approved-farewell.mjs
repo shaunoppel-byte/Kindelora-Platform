@@ -32,15 +32,18 @@ console.log('PASS: accessible farewell card, privacy-safe naming, session-revoca
 const welcomeHTML=readFileSync('member-welcome.html','utf8');
 const welcomeCSS=readFileSync('approved-welcome.css','utf8');
 assert.ok(welcomeHTML.includes('id="welcome-greeting"')&&welcomeHTML.includes('id="member-name"'));
-assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-mobile-polish-r2'),'Load the current cache-busted approved welcome stylesheet');
-assert.ok(welcomeHTML.includes('/member-welcome.js?v=5'));
+assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-mobile-polish-r3'),'Load the current cache-busted approved welcome stylesheet');
+assert.ok(welcomeHTML.includes('/member-welcome.js?v=6'));
 assert.ok(html.includes('/member-farewell.js?v=2'));
 assert.ok(!welcomeCSS.includes('file_000000006170820e8fbfcee5327aa110.png'),'Do not use the baked-name poster');
 assert.ok(welcomeCSS.includes('Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png'),'Reuse text-free approved image');
 assert.ok(welcomeCSS.includes("background:#32183c url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat"),'Show the approved welcome image without an overlay on mobile');
 assert.ok(welcomeCSS.includes("url('/assets/Golden%20Halo%20Over%20Misty%20Blossom%20Mountains-1.png') center/cover no-repeat"),'Use the approved image as the cinematic desktop background');
 assert.ok(!welcomeCSS.includes('font-size:1px'),'Do not hide live names/actions');
-assert.doesNotMatch(welcomeCSS,/clip-path:\s*(?!none)/,'Do not clip live names/actions');
+const duplicateSelector=".member-shell:has(#kc-plus-identity[data-verified-reason=\"active\"]:not([hidden])) .welcome-stage>.member-state[data-confirmed-paid=\"true\"]";
+const duplicateRule=welcomeCSS.split('\n').find(line=>line.startsWith(duplicateSelector+'{'));
+assert.ok(duplicateRule&&duplicateRule.includes('clip-path:inset(50%)'),'Only verified duplicate paid status may be visually hidden');
+assert.doesNotMatch(welcomeCSS.replace(duplicateRule,''),/clip-path:\s*(?!none)/,'Do not clip live names/actions');
 assert.match(welcomeCSS,/welcome-content\[hidden\]\{display:none!important\}/);
 assert.ok(!welcome.includes('localStorage')&&!welcome.includes('sessionStorage')&&!welcome.includes('email.split'),'No client-stored or inferred names');
 assert.ok(welcomeHTML.includes('id="plus-member-benefits"'),'Preserve the existing PLUS membership benefits');
@@ -52,7 +55,7 @@ function response(status,data={}){
  return {status,ok:status>=200&&status<300,json:async()=>data};
 }
 function environment(ids,fetch){
- const nodes=new Map(ids.map(id=>[id,{textContent:'',hidden:false,disabled:false,
+ const nodes=new Map(ids.map(id=>[id,{textContent:'',hidden:false,disabled:false,dataset:{},
   handlers:new Map(),addEventListener(event,fn){this.handlers.set(event,fn)}}]));
  const win=new Map(),doc=new Map(),location={replace:()=>{},assign:()=>{}};
  const document={hidden:false,getElementById:id=>nodes.get(id),addEventListener:(event,fn)=>doc.set(event,fn)};
@@ -61,11 +64,11 @@ function environment(ids,fetch){
  return {nodes,win,doc,document,navigator,context:{window,document,navigator,location,fetch}};
 }
 const welcomeIDs=['loading','welcome-content','member-name','welcome-greeting','membership-state','signout'];
-let profile='Lisa',prefStatus=200,auth=true,entitled=false,delayPrefs=null;
+let profile='Lisa',prefStatus=200,auth=true,entitled=false,paid=false,delayPrefs=null;
 const w=environment(welcomeIDs,async url=>{
  if(url==='/api/member/me')return response(auth?200:401,{authenticated:auth,member:{id:'fixture-member'}});
  if(url==='/api/member/preferences')return delayPrefs?await delayPrefs:response(prefStatus,{preferred_name:profile});
- if(url==='/api/member/entitlement')return response(200,{authenticated:true,plus:entitled,reason:entitled?'complimentary_trial':'free'});
+ if(url==='/api/member/entitlement')return response(200,{authenticated:true,plus:entitled,reason:entitled?(paid?'active':'complimentary_trial'):'free'});
  throw Error('Unexpected welcome fetch: '+url);
 });
 runInNewContext(welcome,w.context);
@@ -79,6 +82,10 @@ assert.equal(w.nodes.get('welcome-content').hidden,true);
 profile='Michael';entitled=true;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
 assert.equal(w.nodes.get('member-name').textContent,'Michael');
 assert.match(w.nodes.get('membership-state').textContent,/complimentary PLUS trial is active/);
+assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,undefined);
+w.document.hidden=true;w.doc.get('visibilitychange')();paid=true;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
+assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,'true');
+w.document.hidden=true;w.doc.get('visibilitychange')();assert.equal(w.nodes.get('membership-state').dataset.confirmedPaid,undefined);paid=false;
 w.document.hidden=true;w.doc.get('visibilitychange')();profile=null;w.document.hidden=false;w.doc.get('visibilitychange')();await flush();
 assert.equal(w.nodes.get('welcome-greeting').textContent,'Welcome to');
 assert.equal(w.nodes.get('member-name').textContent,'KINDELORA');
