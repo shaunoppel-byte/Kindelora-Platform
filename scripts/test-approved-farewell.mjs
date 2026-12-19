@@ -32,7 +32,7 @@ console.log('PASS: accessible farewell card, privacy-safe naming, session-revoca
 const welcomeHTML=readFileSync('member-welcome.html','utf8');
 const welcomeCSS=readFileSync('approved-welcome.css','utf8');
 assert.ok(welcomeHTML.includes('id="welcome-greeting"')&&welcomeHTML.includes('id="member-name"'));
-assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-mobile-polish-r3'),'Load the current cache-busted approved welcome stylesheet');
+assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-mobile-polish-r4'),'Load the current cache-busted approved welcome stylesheet');
 assert.ok(welcomeHTML.includes('/member-welcome.js?v=6'));
 assert.ok(html.includes('/member-farewell.js?v=2'));
 assert.ok(!welcomeCSS.includes('file_000000006170820e8fbfcee5327aa110.png'),'Do not use the baked-name poster');
@@ -137,3 +137,7 @@ a.f.document.hidden=true;a.f.doc.get('visibilitychange')();a.release();await flu
 assert.equal(a.f.nodes.get('farewell-name').textContent,'');
 assert.match(a.f.nodes.get('signout-state').textContent,/signed out securely/);
 console.log('PASS: farewell verified profile, unnamed/already signed out, error/retry identity, page lifecycle and hidden in-flight logout');
+
+assert.ok(welcomeHTML.includes('href="/wellbeing/reflect.html">My REFLECT Space</a>'));
+assert.ok(welcomeHTML.includes('id="member-complimentary-pass"'));
+assert.ok(welcomeCSS.includes('.member-shell:has(#kc-plus-identity[data-verified-reason="active"]:not([hidden])) #member-complimentary-pass{display:none!important}'));
