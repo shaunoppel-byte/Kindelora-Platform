@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#092d28">
+<meta name="robots" content="noindex,nofollow">
+<title>Private journal · REFLECT | KINDELORA</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261219-phase2a">
+</head>
+<body>
+<div class="shell">
+<nav class="topbar" aria-label="REFLECT journal navigation">
+<a class="brand" href="/wellbeing/reflect.html">✦ REFLECT · KINDELORA</a>
+<a href="/wellbeing/member-hub.html">My Wellbeing</a>
+</nav>
+<section class="hero" aria-labelledby="journal-title">
+<div>
+<p class="kicker">PRIVATE REFLECT JOURNAL</p>
+<h1 id="journal-title">A private place for your words.</h1>
+<p>Write only what you choose to keep. Entries are encrypted before storage and linked only to your verified member account.</p>
+</div>
+<div class="art" role="img" aria-label="A tranquil REFLECT journal scene"></div>
+</section>
+<p id="journal-status" class="status" role="status" aria-live="polite">Checking verified member access…</p>
+
+<section id="setup-panel" class="panel" hidden>
+<h2>Create your private vault</h2>
+<p>Set up an encrypted journal on this account. Save the recovery code somewhere private. It is not recoverable by KINDELORA.</p>
+<div class="actions">
+<button id="create-vault" class="primary" type="button">Create my private vault</button>
+</div>
+<div id="recovery" class="recovery" hidden>
+<p><strong>Save this recovery code now.</strong></p>
+<code id="recovery-code"></code>
+<div class="actions"><button id="download-recovery" type="button">Download recovery code</button></div>
+</div>
+</section>
+
+<section id="unlock-panel" class="panel" hidden>
+<h2>Unlock your journal</h2>
+<label for="recovery-input">Recovery code</label>
+<input id="recovery-input" type="password" autocomplete="off" spellcheck="false" maxlength="96">
+<div class="actions"><button id="unlock-vault" class="primary" type="button">Unlock private journal</button><button id="delete-vault" type="button">Delete vault and entries</button></div>
+</section>
+
+<section id="journal-panel" class="panel" hidden>
+<div class="grid">
+<form id="entry-form" class="editor">
+<label for="entry-date">Reflection date</label>
+<input id="entry-date" type="date">
+<label for="entry-kind">Reflection</label>
+<select id="entry-kind"><option value="free">Free reflection</option><option value="gratitude">Gratitude</option><option value="small-victory">Small victory</option><option value="memory">Meaningful memory</option><option value="future">Future self</option><option value="weekly">Weekly reflection</option><option value="monthly">Monthly reflection</option></select>
+<label for="entry-title">Title</label>
+<input id="entry-title" maxlength="120">
+<label for="entry-text">Your words</label>
+<textarea id="entry-text" maxlength="20000"></textarea>
+<div class="actions"><button class="primary" type="submit">Save privately</button><button id="lock-vault" type="button">Lock journal</button><button id="print-journal" type="button">Print / save report</button></div>
+</form>
+<aside>
+<h2>Private library</h2>
+<div id="entries" class="entries"></div>
+</aside>
+</div>
+</section>
+</div>
+<script src="/assets/js/reflect-journal.js?v=20261219-phase2a" defer></script>
+</body>
+</html>
