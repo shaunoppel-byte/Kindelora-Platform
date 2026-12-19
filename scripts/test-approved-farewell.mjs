@@ -32,7 +32,7 @@ console.log('PASS: accessible farewell card, privacy-safe naming, session-revoca
 const welcomeHTML=readFileSync('member-welcome.html','utf8');
 const welcomeCSS=readFileSync('approved-welcome.css','utf8');
 assert.ok(welcomeHTML.includes('id="welcome-greeting"')&&welcomeHTML.includes('id="member-name"'));
-assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-premium'));
+assert.ok(welcomeHTML.includes('/approved-welcome.css?v=20261219-mobile-polish-r2'),'Load the current cache-busted approved welcome stylesheet');
 assert.ok(welcomeHTML.includes('/member-welcome.js?v=5'));
 assert.ok(html.includes('/member-farewell.js?v=2'));
 assert.ok(!welcomeCSS.includes('file_000000006170820e8fbfcee5327aa110.png'),'Do not use the baked-name poster');

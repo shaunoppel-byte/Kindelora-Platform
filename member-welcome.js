@@ -6,7 +6,7 @@
  const current=seq=>seq===generation&&visible()&&!leaving;
  function clear(message){
   generation++;greeting.textContent='Welcome to';name.textContent='KINDELORA';content.hidden=true;signout.hidden=true;signout.disabled=true;
-  membership.textContent='';loading.hidden=false;loading.textContent=message;
+  delete membership.dataset.confirmedPaid;membership.textContent='';loading.hidden=false;loading.textContent=message;
  }
  const get=async url=>{
   const r=await fetch(url,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
@@ -31,6 +31,7 @@
     const ent=await get('/api/member/entitlement');if(!current(seq))return;
     if(ent.status===401){clear('Your session has ended. Please sign in again.');return;}
     if(ent.status===200&&ent.data?.authenticated===true&&ent.data.plus===true){
+     if(ent.data.reason==='active')membership.dataset.confirmedPaid='true';
      membership.textContent=ent.data.reason==='complimentary_trial'?'Your complimentary PLUS trial is active. No card or automatic billing.':'Your KINDELORA PLUS membership is active. Welcome back.';
     }
     else if(ent.status===200&&ent.data?.authenticated===true&&ent.data.plus===false&&ent.data.reason!=='unavailable')membership.textContent='Your free space is always here. Explore PLUS whenever you feel ready.';
