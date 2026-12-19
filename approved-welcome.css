@@ -57,3 +57,21 @@
 .member-logo{display:inline-flex;align-items:center;gap:.65rem}.member-logo img{width:36px;height:36px;border-radius:9px}
 @media(max-width:1023px){.member-shell .approved-artwork{aspect-ratio:4/3;background-size:cover;background-position:center}.member-shell .welcome-content:not([hidden]){box-shadow:0 18px 48px #12061766}}
 @media(min-width:1024px){.member-shell .welcome-choices{margin-inline:0}.member-shell .welcome-content h1{max-width:620px}}
+
+/* Mobile polish: retain approved artwork and all verified account status messages. */
+@media(max-width:600px){
+ .member-shell .member-nav{padding:12px 16px;margin-top:0}
+ .member-shell .welcome-stage{padding:8px 0 24px;justify-content:flex-start}
+ .member-shell .welcome-content:not([hidden]),.member-shell .welcome-stage>.member-state,.member-shell .kc-member-benefits{width:min(92vw,720px)}
+ .member-shell .approved-artwork{aspect-ratio:4/3;margin-bottom:16px}
+ .member-shell .welcome-content .kc-eyebrow{margin-bottom:9px}
+ .member-shell .welcome-orbit{width:clamp(44px,12vw,60px);margin-bottom:12px}
+ .member-shell .welcome-content h1{margin-bottom:16px}
+ .member-shell .welcome-content h1 #welcome-greeting{margin-bottom:5px}
+ .member-shell .welcome-choices{margin-top:20px}
+ .member-shell .welcome-stage>.member-state{padding:8px 12px;font-size:.82rem;margin-top:8px}
+ body:has(.member-shell) .kc-plus-identity:not(.kc-plus-player){padding-block:3px}
+ body:has(.member-shell) .kc-plus-identity:not(.kc-plus-player) a{min-height:60px;padding-block:5px;gap:10px}
+ body:has(.member-shell) .kc-plus-identity:not(.kc-plus-player) .kc-plus-medallion{width:42px;height:42px}
+ body:has(.member-shell) .kc-plus-identity:not(.kc-plus-player) .kc-plus-crown{width:25px;height:25px}
+}
