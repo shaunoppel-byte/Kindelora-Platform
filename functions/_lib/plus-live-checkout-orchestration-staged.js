@@ -8,6 +8,7 @@ import {buildPayFastLiveRedirect} from './payfast-live-redirect.js';
 import {verifyLivePlusD1Schema} from './payfast-live-d1-schema-preflight.js';
 import {verifyPlusEntitlement} from './plus-entitlement.js';
 import {findLivePendingCheckout} from './payfast-live-pending-resume.js';
+import {validatePaidPlanSelection,assertPayFastRedirectContract} from './payfast-cardfree-journey-contract.mjs';
 const deny=(status,reason)=>reply({ok:false,reason,checkoutReady:false},status);
 export async function onRequestPost({request,env}={}){
  if(!request||!ready(env)||env.PAYFAST_LIVE_CHECKOUT_ENABLED!=='true'||
@@ -25,6 +26,7 @@ export async function onRequestPost({request,env}={}){
  let data;try{const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>1024)return deny(413,'body_too_large');data=JSON.parse(raw)}catch{return deny(400,'invalid_request')}
  if(!data||typeof data!=='object'||Array.isArray(data)||!['monthly','annual'].includes(data.plan)||
   Object.keys(data).length!==1)return deny(400,'invalid_plan');
+ try{validatePaidPlanSelection({plan:data.plan})}catch{return deny(400,'invalid_plan')}
  if(!/^[0-9]{8,16}$/.test(env.PAYFAST_LIVE_MERCHANT_ID||'')||
   typeof env.PAYFAST_LIVE_MERCHANT_KEY!=='string'||env.PAYFAST_LIVE_MERCHANT_KEY.length<8||
   typeof env.PAYFAST_LIVE_PASSPHRASE!=='string'||!env.PAYFAST_LIVE_PASSPHRASE||
@@ -52,6 +54,7 @@ export async function onRequestPost({request,env}={}){
   cancelUrl:origin+'/plus-account.html?payment=live-cancel',
   notifyUrl:origin+'/api/plus/payfast-live-itn',recurringApproved:env.PAYFAST_LIVE_RECURRING_VERIFIED==='true',nowMs});
  if(!redirect.ok)return deny(503,'redirect_unavailable');
+ try{assertPayFastRedirectContract(redirect)}catch{return deny(503,'redirect_unavailable')}
  const mapping=await ensurePlusCustomerForVerifiedMember({db:env.DB,verifiedMemberId:user.id,customerId:'cus_'+random()});
  if(!mapping.mapped)return deny(503,'customer_mapping_unavailable');
  const stored=await persistLivePendingOrder({db:env.DB,order:prepared.order,verifiedMemberId:user.id,
