@@ -70,7 +70,7 @@ async function journey(browser,width){
   const env=fixture(sql);
   const id='offline-member-one',owner=await account(sql,env,id),other=await account(sql,env,'offline-member-two');
   const marker='Private synthetic 界 '+width;
-  let code='',failed=false;
+  let code='';const failures=[];
   const statuses=[];
   await context.route('**/*',async route=>{
    try{
@@ -79,7 +79,7 @@ async function journey(browser,width){
     if(files.has(url.pathname)&&req.method()==='GET'){
      return await route.fulfill({contentType:files.get(url.pathname)+'; charset=utf-8',body:source(url.pathname)});
     }
-    if(['/manifest.webmanifest','/favicon.ico'].includes(url.pathname))return await route.abort();
+    if(['/manifest.webmanifest','/favicon.ico','/assets/reflect-signature-hero.webp'].includes(url.pathname))return await route.abort();
     const handler=routes.get(req.method()+' '+url.pathname);
     if(!handler)throw Error();
     const body=req.postDataBuffer(),headers=await req.allHeaders();
@@ -91,11 +91,11 @@ async function journey(browser,width){
     assert.ok(!wire.includes(marker)&&(!code||!wire.includes(code)));
     statuses.push(result.status);
     await route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:response});
-   }catch{failed=true;await route.abort();}
+   }catch(error){failures.push('route '+route.request().resourceType()+' '+error.name);await route.abort();}
   });
   const page=await context.newPage();
   page.setDefaultTimeout(5000);
-  page.on('pageerror',()=>{failed=true});
+  page.on('pageerror',error=>{failures.push('page '+error.name)});
   const el=name=>page.locator('#'+name);
   const open=()=>page.goto(origin+'/wellbeing/reflect-journal.html');
   await context.addCookies([owner]);
@@ -134,7 +134,7 @@ async function journey(browser,width){
   assert.ok(await el('entry-form').isHidden());
   page.once('dialog',async dialog=>{
    if(dialog.type()==='confirm'&&dialog.message().includes('unencrypted JSON file'))await dialog.accept();
-   else {failed=true;await dialog.dismiss();}
+   else {failures.push('unexpected dialog');await dialog.dismiss();}
   });
   const download=page.waitForEvent('download');
   await el('export-journal').click();
@@ -154,7 +154,7 @@ async function journey(browser,width){
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#journal-status').textContent.includes('Sign in'));
   assert.equal(statuses.at(-1),401);
-  assert.equal(failed,false);
+  assert.deepEqual(failures,[]);
   console.log('PASS offline REFLECT browser and Pages handlers at',width);
  }finally{await context.close();sql.close();}
 }
