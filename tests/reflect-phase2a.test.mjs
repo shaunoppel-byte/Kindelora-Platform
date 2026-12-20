@@ -920,3 +920,78 @@ test('a replaced vault locks a stale preview and cancels export without a retry 
  assert.match(by('journal-status').textContent,/account changed/);
  assert.equal(calls.filter(c=>c.path==='/api/reflect/entries').length,1);
 });
+
+test('one unreadable record does not lock out an owner with a valid recovery code',async t=>{
+ const {by,sql,calls}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ by('entry-text').value='Still readable';
+ await by('entry-form').fire('submit');
+ await by('lock-vault').fire();
+ sql.prepare('INSERT INTO reflect_entries(member_id,entry_id,revision,iv,ciphertext) SELECT member_id,?,1,?,? FROM reflect_vaults').run('reflect-'+'3'.repeat(32),'12'.repeat(12),'34'.repeat(40));
+ const before=calls.length;
+ by('recovery-input').value=code;
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,false);
+ assert.equal(by('entries').children.length,1);
+ assert.equal(by('entries').children[0].children[2].textContent,'Still readable');
+ assert.match(by('unreadable-count').textContent,/1 entry/);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
+ assert.ok(calls.slice(before).every(c=>c.path==='/api/reflect/read'));
+ await by('lock-vault').fire();
+ assert.equal(by('unreadable-count').textContent,'');
+ assert.equal(by('library-warning').hidden,true);
+});
+
+test('an incomplete library blocks full export and retry keeps the draft and stored data intact',async t=>{
+ const {by,write,sql,document,control}=await libraryFixture(t);
+ await write('Title','Original','2026-01-01');
+ const original=sql.prepare('SELECT ciphertext FROM reflect_entries').get().ciphertext;
+ by('entry-text').value='Unsaved draft';
+ await by('entry-form').fire('input');
+ let clicks=0;
+ const create=document.createElement;
+ document.createElement=tag=>tag==='a'?{click(){clicks++;}}:create(tag);
+ sql.prepare('UPDATE reflect_entries SET ciphertext=?').run('invalid');
+ await by('export-journal').fire();
+ assert.equal(clicks,0);
+ assert.equal(by('export-journal').disabled,true);
+ assert.equal(by('select-visible').disabled,true);
+ assert.match(by('entries').children[0].textContent,/No entries could/);
+ assert.match(by('unreadable-count').textContent,/0 readable/);
+ await by('entry-form').fire('submit');
+ assert.match(by('journal-status').textContent,/could not be reopened/);
+ control.failRead=true;
+ await by('retry-library').fire();
+ assert.match(by('journal-status').textContent,/connection/);
+ assert.equal(by('library-warning').hidden,false);
+ assert.equal(sql.prepare('SELECT ciphertext FROM reflect_entries').get().ciphertext,'invalid');
+ control.failRead=false;
+ sql.prepare('UPDATE reflect_entries SET ciphertext=?').run(original);
+ await by('retry-library').fire();
+ assert.equal(by('entry-text').value,'Unsaved draft');
+ assert.equal(by('library-warning').hidden,true);
+ assert.equal(by('export-journal').disabled,false);
+ assert.equal(by('entries').children[0].children[2].textContent,'Original');
+});
+
+test('a selected entry becoming unreadable cancels the report rather than silently reducing it',async t=>{
+ const {by,write,sql,window}=await libraryFixture(t);
+ await write('One','First','2026-03-01');
+ const id=by('entry-form').dataset.entryId;
+ await write('Two','Second','2026-03-02');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ let printed=false;
+ window.print=()=>{printed=true;};
+ sql.prepare('UPDATE reflect_entries SET ciphertext=? WHERE entry_id=?').run('ab'.repeat(40),id);
+ await by('confirm-print').fire();
+ assert.equal(printed,false);
+ assert.equal(by('report-preview').hidden,true);
+ assert.equal(by('print-report').children.length,0);
+ assert.equal(by('entries').children.length,1);
+ assert.match(by('journal-status').textContent,/selection changed/);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
+});

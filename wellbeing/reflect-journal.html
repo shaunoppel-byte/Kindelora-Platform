@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-vault-scope">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-partial-library">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -64,6 +64,12 @@
 </section>
 
 <section id="journal-panel" class="panel" hidden>
+<section id="library-warning" hidden aria-labelledby="warning-heading">
+<h2 id="warning-heading">Some entries couldn’t open</h2>
+<p id="unreadable-count" role="status"></p>
+<p>Your saved entries are still in the journal. Keep your recovery code. You can select readable entries to download, but a complete download needs every entry to open.</p>
+<div class="actions"><button id="retry-library" type="button">Check entries again</button></div>
+</section>
 <p id="owner-notice" hidden>Your journal is still yours. You can read, download or delete your entries. To write or edit, you’ll need active PLUS access.</p>
 <div class="actions">
 <button id="lock-vault" type="button">Lock journal</button>
@@ -124,6 +130,7 @@
 <section id="report-preview" hidden aria-label="Private report preview">
 <div class="report-tools">
 <p class="kicker">PRIVATE REPORT PREVIEW</p>
+<p id="partial-preview" role="status" hidden>This selection includes readable entries only. Some saved entries could not be opened.</p>
 <p>Printing and downloading include all selected entries. These copies are unencrypted. Keep them somewhere private.</p>
 <div class="actions">
 <button id="back-library" type="button">Back to library</button>
@@ -168,6 +175,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-vault-scope" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-partial-library" defer></script>
 </body>
 </html>

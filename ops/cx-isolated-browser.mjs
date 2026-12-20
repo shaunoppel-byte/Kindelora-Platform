@@ -314,11 +314,17 @@ try {
     console.log('REFLECT stale tab locked and access rechecked at width '+width);
    }
    ended=true;
+   const inaccessible={entryId:'reflect-'+'7'.repeat(32),revision:1,iv:'12'.repeat(12),ciphertext:'34'.repeat(40)};
+   records.unshift(inaccessible);
    await p.reload();
    await p.locator('#recovery-input').fill(code);
    await p.locator('#unlock-vault').click();
    await p.locator('#entries article p').waitFor();
    assert.ok(await p.locator('#owner-notice').isVisible());
+   assert.ok(await p.locator('#library-warning').isVisible());
+   assert.ok(await p.locator('#export-journal').isDisabled());
+   assert.equal(await p.locator('#entries article').count(),1);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    assert.ok(await p.locator('#entry-form').isHidden());
    assert.equal(await p.getByRole('button',{name:'Edit',exact:true}).count(),0);
    assert.ok(await p.locator('#lock-vault').isVisible());
@@ -331,6 +337,7 @@ try {
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    assert.ok(await p.locator('#write-review').isHidden());
    console.log('REFLECT weekly review and owner limits passed at width '+width);
+   assert.ok(await p.locator('#partial-preview').isVisible());
    const selected=JSON.parse(await selectionFile('json'));
    assert.equal(selected.entries.length,1);
    assert.equal(selected.entries[0].text,'Synthetic journal only');
@@ -343,6 +350,12 @@ try {
    assert.ok(!(await p.evaluate(()=>window.printSnapshot)).includes(code));
    console.log('REFLECT draft, search, lock and report selection passed at width '+width);
    p.once('dialog',dialog=>dialog.accept());
+   assert.equal(records.shift(),inaccessible);
+   await p.locator('#retry-library').click();
+   await p.locator('#library-warning').waitFor({state:'hidden'});
+   assert.ok(await p.locator('#export-journal').isEnabled());
+   assert.ok(await p.locator('#entry-form').isHidden());
+   console.log('REFLECT partial library and former owner retry passed at width '+width);
    const downloaded=p.waitForEvent('download');
    await p.locator('#export-journal').click();
    const file=await downloaded;
