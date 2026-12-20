@@ -3,23 +3,49 @@
  const by=id=>document.getElementById(id);
  const status=by('journal-status'),setup=by('setup-panel'),unlock=by('unlock-panel'),journal=by('journal-panel');
  const input=by('recovery-input'),entries=by('entries'),form=by('entry-form');
- let key=null,cache=[],locked=false;
+ let key=null,cache=[],locked=true,epoch=0,pendingCode='';
+ const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
+ const current=version=>version===epoch&&!document.hidden;
+ function clearSetup(){
+  pendingCode='';
+  by('recovery-code').textContent='';
+  by('recovery').hidden=true;
+  ack.checked=false;
+  confirm.disabled=true;
+  create.disabled=false;
+ }
  const hexBytes=v=>Uint8Array.from(v.match(/.{2}/g).map(x=>parseInt(x,16)));
  const bytesHex=b=>Array.from(b,b=>b.toString(16).padStart(2,'0')).join('');
  const randomHex=n=>bytesHex(crypto.getRandomValues(new Uint8Array(n)));
  const enc=new TextEncoder(),dec=new TextDecoder();
  async function derive(code,salt){
   const base=await crypto.subtle.importKey('raw',enc.encode(code),{name:'PBKDF2'},false,['deriveKey']);
-  return crypto.subtle.deriveKey({name:'PBKDF2',salt:hexBytes(salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:hexBytes(salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['wrapKey','unwrapKey']);
  }
  async function fetchJSON(url,options={}){
-  const r=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{accept:'application/json',...(options.headers||{})},...options});
-  let data={};try{data=await r.json()}catch{}
-  if(r.status===401)throw Error('sign_in');
+  const r=await fetch(url,{...options,mode:'same-origin',credentials:'same-origin',redirect:'error',
+   cache:'no-store',referrer:'',referrerPolicy:'same-origin',headers:{accept:'application/json',...options.headers}});
+  const data=await r.json();
+  if(r.status===401||r.status===403){
+   if(!locked)lock('Access has changed. Sign in again to open your journal.');
+   throw Error('sign_in');
+  }
   if(!r.ok)throw Error(data.error||'unavailable');
+  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('invalid_response');
+  return data;
+ }
+ async function readPrivate(target){
+  const data=await fetchJSON('/api/reflect/read',{method:'POST',headers:{'x-reflect-read':target}});
+  if(target==='vault'?typeof data.available!=='boolean':!Array.isArray(data.entries))throw Error('invalid_read');
   return data;
  }
  function lock(message='Journal locked.'){
+  epoch++;
+  clearSetup();
+  input.value='';
+  form.reset();
+  delete form.dataset.entryId;
+  delete form.dataset.revision;
   key=null;cache=[];locked=true;entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
  async function decryptEntry(record){
@@ -30,9 +56,15 @@
   return {...data,entryId:record.entryId,revision:record.revision,createdAt:record.createdAt,updatedAt:record.updatedAt};
  }
  async function loadEntries(){
-  const data=await fetchJSON('/api/reflect/entries');
-  cache=[];for(const record of data.entries||[])cache.push(await decryptEntry(record));
-  cache=cache.filter(Boolean);renderEntries();
+  const version=epoch;
+  const data=await readPrivate('entries');
+  const rows=[];
+  for(const record of data.entries){
+   if(!current(version)||locked)return;
+   rows.push(await decryptEntry(record));
+  }
+  if(!current(version)||locked)return;
+  cache=rows.filter(Boolean);renderEntries();
  }
  function renderEntries(){
   entries.replaceChildren();
@@ -45,61 +77,105 @@
    const open=document.createElement('button');open.type='button';open.textContent='Edit';open.addEventListener('click',()=>{by('entry-date').value=item.date;by('entry-kind').value=item.kind;by('entry-title').value=item.title;by('entry-text').value=item.text;form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);window.scrollTo({top:0,behavior:'smooth'})});
    const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.addEventListener('click',async()=>{
     if(!window.confirm('Delete this private reflection?'))return;
-    try{await fetchJSON('/api/reflect/entries',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({entryId:item.entryId})});if(form.dataset.entryId===item.entryId){delete form.dataset.entryId;delete form.dataset.revision;}await loadEntries();status.textContent='Private reflection deleted.';}catch{status.textContent='The reflection could not be deleted.';}
+    const version=epoch;
+    try{await fetchJSON('/api/reflect/entries',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({entryId:item.entryId})});if(!current(version))return;if(form.dataset.entryId===item.entryId){delete form.dataset.entryId;delete form.dataset.revision;}await loadEntries();if(current(version))status.textContent='Private reflection deleted.';}catch{if(current(version))status.textContent='The reflection could not be deleted.';}
    });
    article.append(time,h,p,open,remove);entries.append(article);
   }
  }
  async function init(){
+  const version=epoch;
   try{
    const ent=await fetchJSON('/api/member/entitlement');
+   if(!current(version))return;
    if(!ent.authenticated||!ent.plus){status.textContent='REFLECT journaling is available with a verified PLUS membership or active trial.';document.querySelector('.hero').hidden=true;return;}
-   const vault=await fetchJSON('/api/reflect/vault');
+   const vault=await readPrivate('vault');
+   if(!current(version))return;
    if(vault.available){setup.hidden=true;unlock.hidden=false;status.textContent='Your vault is private and locked. Enter your recovery code to unlock it.';}
    else{unlock.hidden=true;setup.hidden=false;status.textContent='Create a private vault to begin.';}
-  }catch(e){status.textContent=e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
+  }catch(e){if(!current(version))return;status.textContent=e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
  }
- by('create-vault').addEventListener('click',async()=>{
-  if(!crypto.subtle)return;setup.querySelector('button').disabled=true;
+ create.addEventListener('click',()=>{
+  if(!crypto.subtle||setup.hidden||pendingCode||document.hidden)return;
+  pendingCode=randomHex(24);
+  create.disabled=true;
+  ack.checked=false;
+  confirm.disabled=true;
+  by('recovery-code').textContent=pendingCode;
+  by('recovery').hidden=false;
+  status.textContent='Save your code before creating the vault. You will need it to unlock your journal.';
+ });
+ ack.addEventListener('change',()=>{confirm.disabled=!ack.checked||!pendingCode;});
+ by('cancel-setup').addEventListener('click',()=>{
+  if(ack.disabled)return;
+  clearSetup();
+  status.textContent='Setup cancelled. No vault was created.';
+ });
+ confirm.addEventListener('click',async()=>{
+  if(!pendingCode||!ack.checked||ack.disabled||setup.hidden)return;
+  const version=++epoch,recovery=pendingCode;
+  confirm.disabled=ack.disabled=by('cancel-setup').disabled=true;
   try{
-   const recovery=randomHex(24),salt=randomHex(32),iv=randomHex(12);
+   const salt=randomHex(32),iv=randomHex(12);
    const vaultKey=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
-   const wrapKey=await derive(recovery,salt),wrapped=await crypto.subtle.wrapKey('raw',vaultKey,wrapKey,{name:'AES-GCM',iv:hexBytes(iv),tagLength:128});
-   await fetchJSON('/api/reflect/vault',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({wrappedKey:bytesHex(new Uint8Array(wrapped)),salt,iv,kdfIterations:250000})});
-   key=await crypto.subtle.importKey('raw',await crypto.subtle.exportKey('raw',vaultKey),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-   by('recovery-code').textContent=recovery;by('recovery').hidden=false;setup.querySelector('button').disabled=false;unlock.hidden=true;status.textContent='Vault created. Save your recovery code, then begin writing.';
-   journal.hidden=false;locked=false;await loadEntries();
-  }catch{setup.querySelector('button').disabled=false;status.textContent='The vault could not be created. Nothing was stored.';}
+   const wrapKey=await derive(recovery,salt);
+   const wrapped=await crypto.subtle.wrapKey('raw',vaultKey,wrapKey,{name:'AES-GCM',iv:hexBytes(iv),tagLength:128});
+   if(!current(version))return;
+   const result=await fetchJSON('/api/reflect/vault',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({wrappedKey:bytesHex(new Uint8Array(wrapped)),salt,iv,kdfIterations:250000})});
+   if(result.available!==true)throw Error('unknown');
+   const imported=await crypto.subtle.importKey('raw',await crypto.subtle.exportKey('raw',vaultKey),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   if(!current(version))return;
+   clearSetup();
+   key=imported;
+   setup.hidden=unlock.hidden=true;
+   journal.hidden=false;
+   locked=false;
+   status.textContent='Vault created. Your journal is open.';
+   await loadEntries();
+  }catch(e){
+   if(current(version))lock(e.message==='vault_exists'
+    ?'A vault already exists. Use the original recovery code.'
+    :'Setup could not be confirmed. Keep your code and reload before trying again.');
+  }finally{ack.disabled=by('cancel-setup').disabled=false;}
  });
  by('download-recovery').addEventListener('click',()=>{
-  const text=by('recovery-code').textContent;const blob=new Blob(['KINDELORA REFLECT recovery code\n\n'+text+'\n\nKeep this private. KINDELORA cannot recover this code.\n'],{type:'text/plain'});
+  if(!pendingCode)return;
+  const text=pendingCode;const blob=new Blob(['KINDELORA REFLECT recovery code\n\n'+text+'\n\nKeep this private. KINDELORA cannot recover this code.\n'],{type:'text/plain'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kindelora-reflect-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  });
  by('unlock-vault').addEventListener('click',async()=>{
-  const code=input.value.trim();if(!/^[a-f0-9]{48}$/.test(code)){status.textContent='Enter the 48-character recovery code.';return;}
+  const code=input.value.trim().toLowerCase();input.value='';if(!/^[a-f0-9]{48}$/.test(code)){status.textContent='Enter the 48-character recovery code.';return;}
+  const version=++epoch;
   try{
-   const vault=await fetchJSON('/api/reflect/vault');if(!vault.available)return;
+   const vault=await readPrivate('vault');
+   if(!current(version))return;
+   if(!vault.available){unlock.hidden=true;setup.hidden=false;status.textContent='No vault was found. You can start setup.';return;}
    const wrapKey=await derive(code,vault.salt),wrapped=hexBytes(vault.wrappedKey);
    const vaultKey=await crypto.subtle.unwrapKey('raw',wrapped,wrapKey,{name:'AES-GCM',iv:hexBytes(vault.iv),tagLength:128},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   if(!current(version))return;
    key=vaultKey;locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
-  }catch{lock('The recovery code is invalid or the vault is unavailable.');unlock.hidden=false;}
+  }catch{if(!current(version))return;lock('The recovery code is invalid or the vault is unavailable.');unlock.hidden=false;}
  });
  by('lock-vault').addEventListener('click',()=>lock());
  by('delete-vault').addEventListener('click',async()=>{
   if(!window.confirm('Delete every private REFLECT entry and recovery envelope? This cannot be undone.'))return;
-  try{await fetchJSON('/api/reflect/vault',{method:'DELETE'});cache=[];key=null;setup.hidden=false;unlock.hidden=true;journal.hidden=true;status.textContent='Vault and private entries deleted.';}catch{status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
+  const version=++epoch;
+  try{await fetchJSON('/api/reflect/vault',{method:'DELETE'});if(!current(version))return;lock();setup.hidden=false;unlock.hidden=true;journal.hidden=true;status.textContent='Vault and private entries deleted.';}catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
  });
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
+  const version=epoch;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   try{
    const entryId=form.dataset.entryId||'reflect-'+randomHex(16),revision=(Number(form.dataset.revision||0)+1);
    const plaintext=JSON.stringify({title,date:by('entry-date').value||new Date().toISOString().slice(0,10),kind:by('entry-kind').value,text});
    const iv=crypto.getRandomValues(new Uint8Array(12)),aad=enc.encode('reflect-entry:'+entryId+':'+revision);
    const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},key,enc.encode(plaintext)));
+   if(!current(version))return;
    await fetchJSON('/api/reflect/entries',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({entryId,revision,iv:bytesHex(iv),ciphertext:bytesHex(ciphertext)})});
+   if(!current(version))return;
    form.dataset.entryId=entryId;form.dataset.revision=String(revision);status.textContent='Private reflection saved.';await loadEntries();
-  }catch{status.textContent='The private reflection could not be saved.';}
+  }catch{if(current(version))status.textContent='Save could not be confirmed. Check your journal before trying again.';}
  });
  by('print-journal').addEventListener('click',()=>{
   const period=window.prompt('Enter report period: weekly or monthly','weekly');
@@ -112,7 +188,16 @@
  function escapeHTML(v){
   return String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
  }
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&!locked)lock('Journal locked when the page is hidden.')});
+ function suspend(){
+  const beforeSetup=!setup.hidden&&!ack.disabled;
+  lock('Journal locked when the page was hidden.');
+  if(beforeSetup){
+   setup.hidden=false;
+   unlock.hidden=true;
+   status.textContent='Setup paused. Generate a new code to continue. Any previous unconfirmed code is no longer valid.';
+  }
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
  window.addEventListener('pagehide',()=>lock('Private journal closed.'));
  init();
 })();
