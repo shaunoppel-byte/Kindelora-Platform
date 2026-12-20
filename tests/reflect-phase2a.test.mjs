@@ -145,6 +145,10 @@ async function screen(t){
    'PUT /api/reflect/vault':vaultPut,'POST /api/reflect/entries':entriesPost})[method+' '+path];
   if(!handler)throw Error('Unexpected request');
   const response=await middleware({env,request,next:()=>handler({env,request})});
+  if(path==='/api/reflect/entries'&&method==='POST'&&control.loseResponse){
+   control.loseResponse=false;
+   throw Error('Synthetic response lost after commit');
+  }
   if(control.hold===headers.get('x-reflect-read'))await control.wait;
   return response;
  }
@@ -416,4 +420,42 @@ test('late recovery response is ignored after connection loss',async t=>{
  assert.equal(by('unlock-panel').hidden,true);
  assert.equal(by('recovery-input').value,'');
  assert.match(by('journal-status').textContent,/offline/);
+});
+
+test('stale edits cannot recreate deleted entries or skip revisions',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET current_period_end='2099-01-01T00:00:00.000Z'");
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:3})).status,409);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId})).status,200);
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,409);
+ assert.equal((await (await call(entriesGet,a)).json()).entries.length,0);
+});
+
+test('only one competing edit may advance the same revision',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET current_period_end='2099-01-01T00:00:00.000Z'");
+ const replies=await Promise.all(['aa','bb'].map(x=>call(entriesPost,a,'POST',{...item,revision:2,ciphertext:x.repeat(40)})));
+ assert.deepEqual(replies.map(r=>r.status).sort(),[200,409]);
+ const row=(await (await call(entriesGet,a)).json()).entries[0];
+ assert.equal(row.revision,2);
+ assert.equal(row.ciphertext,['aa','bb'][replies.findIndex(r=>r.status===200)].repeat(40));
+});
+
+test('lost acknowledgement and double submit leave one entry and the next edit advances it',async t=>{
+ const {by,control,calls,sql}=await screen(t);
+ await by('create-vault').fire();
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ by('entry-text').value='Only once';
+ control.loseResponse=true;
+ const form=by('entry-form');
+ await Promise.all([form.fire('submit'),form.fire('submit')]);
+ assert.equal(by('journal-status').textContent,'Private reflection saved.');
+ assert.equal(calls.filter(c=>c.path==='/api/reflect/entries').length,1);
+ assert.equal(form.dataset.revision,'1');
+ by('entry-text').value='Edited';
+ await form.fire('submit');
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
+ assert.equal(sql.prepare('SELECT revision FROM reflect_entries').get().revision,2);
+ assert.equal(by('entries').children[0].children[2].textContent,'Edited');
 });
