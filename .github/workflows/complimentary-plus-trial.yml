@@ -3,6 +3,13 @@ on:
   pull_request:
     paths:
       - 'functions/**'
+      - 'sw.js'
+      - 'wellbeing/reflect-journal.html'
+      - 'assets/js/reflect-journal.js'
+      - 'assets/css/reflect-journal.css'
+      - 'ops/cx-isolated-browser.mjs'
+      - 'tests/reflect-phase2a.test.mjs'
+      - 'tests/reflect-worker.test.mjs'
       - 'ops/complimentary-plus-trial*'
       - 'tests/complimentary-plus-trial*'
       - 'complimentary-pass.html'
@@ -22,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/complimentary-plus-trial.test.mjs
+      - run: node --test tests/complimentary-plus-trial.test.mjs tests/reflect-phase2a.test.mjs tests/reflect-worker.test.mjs
       - run: |
           npm install --prefix "$RUNNER_TEMP/cardfree-native" --no-audit --no-fund wrangler@4.171.0
           ln -s "$RUNNER_TEMP/cardfree-native/node_modules" ops/node_modules
