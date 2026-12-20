@@ -7,3 +7,7 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 @media(max-width:760px){.shell{padding:16px}.hero{grid-template-columns:1fr;padding:20px 0}.art{min-height:220px;order:-1}.grid{grid-template-columns:1fr}.actions>*{width:100%}.topbar{align-items:flex-start}.topbar a:last-child{min-height:44px}}
 @media print{body{background:white;color:#111}.topbar,.hero,.actions,.entries,.recovery,.status{display:none!important}.shell{max-width:none;padding:0}.grid{display:block}.panel{border:0;box-shadow:none;background:white;color:#111}.editor{display:none!important}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#entry-form[hidden]{display:none!important}
+#entry-form[hidden]+aside{grid-column:1/-1}
+#owner-notice{border-left:3px solid #d7b873;padding:.75rem 1rem}
+@media print{#journal-panel,#unlock-panel,#setup-panel{display:none!important}}
