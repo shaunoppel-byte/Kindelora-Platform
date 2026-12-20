@@ -397,7 +397,108 @@
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
   finally{download.disabled=false;}
  });
+ by('review-week').addEventListener('click',async()=>{
+  if(locked||saving||download.disabled)return;
+  search.value='';period.value='week';applyFilters();
+  if(!visible.length){
+   status.textContent='No entries in the last seven days. Clear filters to revisit an earlier reflection.';
+   return;
+  }
+  for(const item of visible)chosen.set(item.entryId,item.revision);
+  renderEntries();
+  await prepareReport(false);
+ });
+ let pages=[],index=0,speechRun=0,speaking=false;
+ const listen=by('read-entry'),stop=by('stop-reading'),voiceStatus=by('voice-status');
+ function localVoice(){
+  try{
+   if(!window.SpeechSynthesisUtterance||!window.speechSynthesis?.cancel)return null;
+   return window.speechSynthesis.getVoices().find(v=>v.localService===true&&/^en(-|$)/i.test(v.lang))||null;
+  }catch{return null;}
+ }
+ function stopReading(){
+  speechRun++;
+  if(speaking){
+   speaking=false;
+   try{window.speechSynthesis.cancel();}catch{}
+  }
+  stop.hidden=true;listen.hidden=pages[index]?.[0].dataset.review==='all';
+  voiceStatus.textContent='';
+ }
+ function showPage(next){
+  if(!previewSelection||next<0||next>=pages.length)return;
+  stopReading();
+  index=next;listen.hidden=false;
+  pages.forEach((pair,i)=>pair.forEach(node=>{node.dataset.review=i===index?'current':'other';}));
+  by('show-all-pages').hidden=pages.length<2;
+  by('show-all-pages').textContent='Show full report';
+  by('review-position').textContent='Entry '+(index+1)+' of '+pages.length+' · Print includes all selected entries.';
+  by('earlier-entry').disabled=index===0;
+  by('later-entry').disabled=index===pages.length-1;
+  by('write-review').hidden=readOnly;
+  voiceStatus.textContent=localVoice()?'Use headphones to keep your words private.':'Listening requires an English voice marked as local by your browser.';
+ }
+ by('show-all-pages').addEventListener('click',()=>{
+  if(!previewSelection)return;
+  if(pages[0][0].dataset.review==='all'){showPage(index);return;}
+  stopReading();
+  pages.forEach(pair=>pair.forEach(node=>{node.dataset.review='all';}));
+  by('show-all-pages').textContent='Return to entry';
+  by('review-position').textContent='All '+pages.length+' selected entries';
+  listen.hidden=true;
+ });
+ by('earlier-entry').addEventListener('click',()=>showPage(index-1));
+ by('later-entry').addEventListener('click',()=>showPage(index+1));
+ stop.addEventListener('click',()=>{stopReading();voiceStatus.textContent='Reading stopped.';});
+ window.addEventListener('beforeprint',stopReading);
+ listen.addEventListener('click',()=>{
+  if(!previewSelection||locked||saving||speaking||!current(epoch)||pages[index][0].dataset.review!=='current')return;
+  const voice=localVoice();
+  if(!voice){voiceStatus.textContent='No local English voice found. You can still read each entry here.';return;}
+  if(!window.confirm('Read this entry aloud using the voice your browser marks as local? People nearby may hear your words.'))return;
+  const run=++speechRun,version=epoch;
+  const words=pages[index][1].textContent;
+  let start=0;
+  speaking=true;listen.hidden=true;stop.hidden=false;
+  voiceStatus.textContent='Reading this entry aloud…';
+  function failed(){
+   if(run!==speechRun)return;
+   stopReading();voiceStatus.textContent='Reading stopped. Your entry is still here to read.';
+  }
+  function play(){
+   if(run!==speechRun||!current(version)||locked||!previewSelection)return;
+   if(start>=words.length){stopReading();voiceStatus.textContent='End of entry.';return;}
+   try{
+    if(voice.localService!==true||!window.speechSynthesis.getVoices().some(v=>v.localService===true&&v.voiceURI===voice.voiceURI))return failed();
+    let end=Math.min(start+180,words.length);
+    if(end<words.length){
+     const space=words.lastIndexOf(' ',end);
+     if(space>start+80)end=space;
+     if(/[\uD800-\uDBFF]/.test(words[end-1]))end--;
+    }
+    const part=new window.SpeechSynthesisUtterance(words.slice(start,end));
+    start=end;
+    part.voice=voice;part.lang=voice.lang;
+    part.onend=play;part.onerror=failed;
+    window.speechSynthesis.speak(part);
+   }catch{failed();}
+  }
+  play();
+ });
+ by('write-review').addEventListener('click',()=>{
+  if(!previewSelection)return;
+  if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
+  if(!canSwitch())return;
+  const prompt=by('review-prompt').value;
+  closeReport(false);resetEditor();
+  search.value='';period.value='all';applyFilters();
+  by('entry-kind').value='weekly';by('entry-title').value=prompt;
+  changes++;draftState();by('entry-text').focus();
+  status.textContent='Write in your own words. Save when you are ready.';
+ });
  function closeReport(focus=true){
+  stopReading();pages=[];index=0;
+  by('review-position').textContent='';by('review-prompt').selectedIndex=0;
   previewSelection=null;
   report.replaceChildren();
   preview.hidden=true;
@@ -413,6 +514,7 @@
  async function prepareReport(print){
   if(locked||saving||!chosen.size||download.disabled||print!==!!previewSelection)return;
   const version=epoch,requested=previewSelection||new Map(chosen);
+  if(print)stopReading();
   if(print&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
   saving=true;
   try{
@@ -438,8 +540,9 @@
     title.textContent=item.date+' · '+(item.title||'Private reflection');
     words.textContent=item.text;
     report.append(title,words);
+    pages.push([title,words]);
    }
-   previewSelection=requested;
+   previewSelection=requested;showPage(0);
    shell.hidden=true;
    preview.hidden=false;
    by('back-library').focus();
