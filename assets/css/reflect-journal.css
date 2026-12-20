@@ -76,3 +76,9 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #library-warning,#partial-preview{border:1px solid #d7b87388;border-left:4px solid #efcf8a;border-radius:14px;background:#092720;color:#fff2d4;padding:1rem;margin-bottom:1rem;line-height:1.55}
 #library-warning h2{margin:0;font:1.35rem Georgia,serif}
 #library-warning[hidden],#partial-preview[hidden]{display:none!important}
+
+.backup-check{margin:1rem 0;padding:1rem 0;border-block:1px solid #d7b87355}
+.backup-check label{font-weight:600;color:#fff2ce}
+#backup-help,#unlock-help,#backup-result{font-size:.95rem;line-height:1.5;color:#e5eee7}
+#backup-copy,#recovery-input{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:38rem;min-height:48px;padding:.8rem;margin:.65rem 0;border:1px solid #dab97c;border-radius:12px;background:#092720;color:#fff}
+#backup-result:empty{display:none}
