@@ -50,9 +50,11 @@ export async function onRequestPost({request,env}){
   let raw;try{raw=await request.text()}catch{return fail(400,'invalid_request')}
   if(raw.length>512)return fail(413,'body_too_large');
   let b;try{b=JSON.parse(raw)}catch{return fail(400,'invalid_json')}
-  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).join(',')!== 'entryId'||!id(b.entryId))return fail(400,'invalid_entry');
+  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).sort().join(',')!=='entryId,revision'||!id(b.entryId)||!Number.isSafeInteger(b.revision)||b.revision<1||b.revision>2147483647)return fail(400,'invalid_entry');
   try{
-   const r=await env.DB.prepare('DELETE FROM reflect_entries WHERE member_id=? AND entry_id=?').bind(user.id,b.entryId).run();
-   return r?.success?reply({deleted:true,entryId:b.entryId},200,headers):fail(503,'journal_unavailable');
+   const r=await env.DB.prepare('DELETE FROM reflect_entries WHERE member_id=? AND entry_id=? AND revision=?').bind(user.id,b.entryId,b.revision).run();
+   if(r?.success!==true||![0,1].includes(r.meta?.changes))return fail(503,'journal_unavailable');
+   if(!r.meta.changes)return fail(409,'revision_conflict');
+   return reply({deleted:true,entryId:b.entryId,revision:b.revision},200,headers);
   }catch{return fail(503,'journal_unavailable')}
  }

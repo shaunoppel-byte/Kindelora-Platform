@@ -89,7 +89,7 @@ try {
   const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
   try{
    const local='http://127.0.0.1:8765';
-   let vault=null,records=[],ended=false;
+   let vault=null,records=[],ended=false,interruptRead=false,writes=0;
    const unexpected=[];
    await ctx.route('**/*',async route=>{
     const req=route.request(), url=new URL(req.url());
@@ -101,14 +101,23 @@ try {
      if(req.method()==='POST'&&url.pathname==='/api/reflect/read'){
       const target=req.headers()['x-reflect-read'];
       if(target==='vault')return send(vault?{...vault,readOnly:ended}:{available:false});
+      if(target==='entries'&&interruptRead){interruptRead=false;return route.abort('failed');}
       if(target==='entries')return send({entries:records,readOnly:ended});
      }
      if(req.method()==='PUT'&&url.pathname==='/api/reflect/vault'&&!vault){
       vault={available:true,...req.postDataJSON()};
       return send({available:true});
      }
+     if(req.method()==='DELETE'&&url.pathname==='/api/reflect/entries'){
+      const {entryId,revision}=req.postDataJSON();
+      if(entryId!==records[0]?.entryId||revision!==1)return route.fulfill({status:409,json:{error:'revision_conflict'}});
+      records=[];
+      return send({deleted:true,entryId,revision});
+     }
      if(req.method()==='POST'&&url.pathname==='/api/reflect/entries'){
+      writes++;
       records.push(req.postDataJSON());
+      if(width===360){interruptRead=true;return route.abort('failed');}
       if(controlled)return route.abort('failed');
       const {entryId,revision}=records.at(-1);
       return send({saved:true,entryId,revision});
@@ -138,7 +147,13 @@ try {
    await p.locator('#entries p').waitFor();
    await p.locator('#entry-text').fill('Synthetic journal only');
    await p.locator('#entry-form button[type=submit]').click();
+   if(width===360){
+    await p.locator('#journal-status').filter({hasText:'Save could not be confirmed'}).waitFor();
+    await p.locator('#entry-form button[type=submit]').click();
+   }
    await p.locator('#entries article').waitFor();
+   assert.equal(writes,1);
+   if(width===360)console.log('REFLECT recovered after losing both acknowledgement and first read without another write');
    assert.equal(records.length,1);
    assert.equal(await p.locator('#entry-form').getAttribute('data-revision'),'1');
    if(controlled)console.log('REFLECT verified a lost response without replaying the save');
@@ -199,6 +214,11 @@ try {
    assert.equal(payload.entries[0].text,'Synthetic journal only');
    assert.ok(!json.includes(code));
    await file.delete();
+   p.once('dialog',dialog=>dialog.accept());
+   await p.getByRole('button',{name:'Delete',exact:true}).click();
+   await p.locator('#journal-status').filter({hasText:'Private reflection deleted.'}).waitFor();
+   assert.equal(records.length,0);
+   console.log('REFLECT revision-checked owner deletion passed at width '+width);
    console.log('REFLECT expired owner read and download passed at width '+width);
    assert.deepEqual(unexpected,[]);
    console.log('REFLECT synthetic create, save, lock and reopen passed at width '+width);

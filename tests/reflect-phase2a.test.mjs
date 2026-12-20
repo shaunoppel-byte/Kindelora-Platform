@@ -52,7 +52,7 @@ test('vault migration and ciphertext-only API isolate members',async()=>{
  r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:b.cookie}}),env:b.env});assert.equal((await r.json()).entries.length,0);
  r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:a.cookie}}),env:a.env});assert.equal((await r.json()).entries.length,1);
  r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,409);
- r=await entriesDelete({request:new Request(origin+'/api/reflect/entries',{method:'DELETE',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify({entryId:entry.entryId})}),env:a.env});assert.equal(r.status,200);
+ r=await entriesDelete({request:new Request(origin+'/api/reflect/entries',{method:'DELETE',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify({entryId:entry.entryId,revision:1})}),env:a.env});assert.equal(r.status,200);
  r=await vaultDelete({request:request(a.cookie,'DELETE'),env:a.env});assert.equal(r.status,200);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,0);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,0);
@@ -149,6 +149,7 @@ async function screen(t){
    control.loseResponse=false;
    throw Error('Synthetic response lost after commit');
   }
+  if(control.failRead&&headers.get('x-reflect-read')==='entries')throw Error('Read interrupted');
   if(control.hold===headers.get('x-reflect-read'))await control.wait;
   return response;
  }
@@ -309,7 +310,7 @@ test('former members retain only their own vault, entry reads and deletion',asyn
  assert.equal((await call(vaultPut,a,'PUT',vault)).status,401);
  assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,401);
  assert.equal((await call(entriesPost,a,'POST',{...item,entryId:'reflect-'+'8'.repeat(32)})).status,401);
- assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId})).status,200);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId,revision:1})).status,200);
  assert.equal((await call(vaultDelete,a,'DELETE')).status,200);
  assert.equal((await call(vaultGet,a)).status,401);
  assert.equal((await call(vaultPut,a,'PUT',vault)).status,401);
@@ -426,7 +427,7 @@ test('stale edits cannot recreate deleted entries or skip revisions',async t=>{
  const {a,sql,call,item}=await ownerFixture(t);
  sql.exec("UPDATE plus_subscriptions SET current_period_end='2099-01-01T00:00:00.000Z'");
  assert.equal((await call(entriesPost,a,'POST',{...item,revision:3})).status,409);
- assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId})).status,200);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId,revision:1})).status,200);
  assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,409);
  assert.equal((await (await call(entriesGet,a)).json()).entries.length,0);
 });
@@ -458,4 +459,40 @@ test('lost acknowledgement and double submit leave one entry and the next edit a
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
  assert.equal(sql.prepare('SELECT revision FROM reflect_entries').get().revision,2);
  assert.equal(by('entries').children[0].children[2].textContent,'Edited');
+});
+
+test('deletion requires the current revision and an actual owner row',async t=>{
+ const {a,call,item}=await ownerFixture(t);
+ const entryId=item.entryId;
+ for(const revision of [undefined,0,'1',-1,1.5,2147483648]){
+  assert.equal((await call(entriesDelete,a,'DELETE',{entryId,revision})).status,400);
+ }
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId,revision:2})).status,409);
+ assert.equal((await (await call(entriesGet,a)).json()).entries.length,1);
+ assert.equal((await call(entriesDelete,a,'DELETE',{revision:1,entryId})).status,200);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId,revision:1})).status,409);
+});
+
+test('lost write acknowledgement and unavailable readback never duplicate a saved draft',async t=>{
+ const {by,control,calls,sql}=await screen(t);
+ await by('create-vault').fire();
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ by('entry-text').value='First version';
+ control.loseResponse=true;
+ control.failRead=true;
+ const form=by('entry-form');
+ await form.fire('submit');
+ await form.fire('submit');
+ assert.equal(calls.filter(c=>c.path==='/api/reflect/entries').length,1);
+ control.failRead=false;
+ by('entry-text').value='New draft';
+ await form.fire('input');
+ await form.fire('submit');
+ assert.equal(form.dataset.revision,'1');
+ assert.match(by('journal-status').textContent,/newer changes/i);
+ assert.equal(by('entry-text').value,'New draft');
+ await form.fire('submit');
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
+ assert.equal(form.dataset.revision,'2');
 });
