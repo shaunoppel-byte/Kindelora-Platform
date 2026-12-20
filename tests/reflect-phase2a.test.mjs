@@ -53,7 +53,8 @@ test('vault migration and ciphertext-only API isolate members',async()=>{
  r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:a.cookie}}),env:a.env});assert.equal((await r.json()).entries.length,1);
  r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,409);
  r=await entriesDelete({request:new Request(origin+'/api/reflect/entries',{method:'DELETE',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify({entryId:entry.entryId,revision:1})}),env:a.env});assert.equal(r.status,200);
- r=await vaultDelete({request:request(a.cookie,'DELETE'),env:a.env});assert.equal(r.status,200);
+ const preview=await (await vaultGet({request:request(a.cookie,'GET',undefined,{'x-reflect-delete-preview':'1'}),env:a.env})).json();
+ r=await vaultDelete({request:request(a.cookie,'DELETE',undefined,{'x-reflect-delete-confirmation':preview.confirmation}),env:a.env});assert.equal(r.status,200);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,0);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,0);
 });
@@ -142,7 +143,7 @@ async function screen(t){
   const request=new Request(origin+path,{...opts,headers});
   calls.push({path,method,opts});
   const handler=({'GET /api/member/entitlement':entitlement,'POST /api/reflect/read':privateRead,
-   'PUT /api/reflect/vault':vaultPut,'POST /api/reflect/entries':entriesPost})[method+' '+path];
+   'DELETE /api/reflect/vault':vaultDelete,'PUT /api/reflect/vault':vaultPut,'POST /api/reflect/entries':entriesPost})[method+' '+path];
   if(!handler)throw Error('Unexpected request');
   const response=await middleware({env,request,next:()=>handler({env,request})});
   if(path==='/api/reflect/entries'&&method==='POST'&&control.loseResponse){
@@ -299,6 +300,13 @@ async function ownerFixture(t){
  return {a,b,sql,call,vault,item};
 }
 
+async function deletionHeaders(call,owner){
+ const preview=await (await call(vaultGet,owner,'GET',undefined,{'x-reflect-delete-preview':'1'})).json();
+ assert.match(preview.confirmation,/^[a-f0-9]{64}$/);
+ assert.deepEqual(Object.keys(preview).sort(),['available','confirmation','count','vaultId']);
+ return {'x-reflect-delete-confirmation':preview.confirmation};
+}
+
 test('former members retain only their own vault, entry reads and deletion',async t=>{
  const {a,b,call,item,vault,sql}=await ownerFixture(t);
  const data=await (await call(vaultGet,a)).json();
@@ -311,7 +319,7 @@ test('former members retain only their own vault, entry reads and deletion',asyn
  assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,401);
  assert.equal((await call(entriesPost,a,'POST',{...item,entryId:'reflect-'+'8'.repeat(32)})).status,401);
  assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId,revision:1})).status,200);
- assert.equal((await call(vaultDelete,a,'DELETE')).status,200);
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,await deletionHeaders(call,a))).status,200);
  assert.equal((await call(vaultGet,a)).status,401);
  assert.equal((await call(vaultPut,a,'PUT',vault)).status,401);
  assert.equal((await (await call(entriesGet,b)).json()).entries[0].ciphertext,'56'.repeat(40));
@@ -329,10 +337,10 @@ test('duplicate cookies, invalid origins and revoked sessions cannot use owner a
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,2);
 });
 
-test('vault deletion rolls back entry removal on a database failure',async t=>{
+test('vault deletion rolls back vault removal on a database failure',async t=>{
  const {a,sql,call}=await ownerFixture(t);
- sql.exec("CREATE TRIGGER reject_delete BEFORE DELETE ON reflect_vaults BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
- assert.equal((await call(vaultDelete,a,'DELETE')).status,503);
+ sql.exec("CREATE TRIGGER reject_delete BEFORE DELETE ON reflect_entries BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,await deletionHeaders(call,a))).status,503);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,2);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,2);
 });
@@ -340,7 +348,7 @@ test('vault deletion rolls back entry removal on a database failure',async t=>{
 test('a stale editor cannot write an orphan entry after vault deletion',async t=>{
  const {a,sql,call,item}=await ownerFixture(t);
  sql.exec("UPDATE plus_subscriptions SET status='active',current_period_end='2099-01-01T00:00:00.000Z'");
- assert.equal((await call(vaultDelete,a,'DELETE')).status,200);
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,await deletionHeaders(call,a))).status,200);
  assert.equal((await call(entriesPost,a,'POST',item)).status,409);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,1);
 });
@@ -795,4 +803,51 @@ test('removed selections and a lock during a pending read cancel downloads',asyn
  assert.equal(clicks,0);
  assert.equal(by('print-report').children.length,0);
  assert.equal(by('selected-status').textContent,'');
+});
+
+test('whole journal deletion rejects missing, cross-owner and superseded confirmations',async t=>{
+ const {a,b,call,sql}=await ownerFixture(t);
+ const approval=await deletionHeaders(call,a);
+ assert.equal((await call(vaultDelete,a,'DELETE')).status,428);
+ assert.equal((await call(vaultDelete,b,'DELETE',undefined,approval)).status,409);
+ sql.prepare('UPDATE reflect_vaults SET salt=? WHERE member_id=?').run('bb'.repeat(32),'reflect-member-a');
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,approval)).status,409);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
+});
+
+test('a write after confirmation validation but before the batch blocks both deletes',async t=>{
+ const {a,call,sql}=await ownerFixture(t);
+ const approval=await deletionHeaders(call,a),batch=a.env.DB.batch;
+ a.env.DB.batch=async statements=>{
+  sql.exec("UPDATE reflect_entries SET revision=revision+1 WHERE member_id='reflect-member-a'");
+  return batch(statements);
+ };
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,approval)).status,409);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,2);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,2);
+});
+
+test('journal deletion shows count, clears cancelled intent and requires a fresh review after edits',async t=>{
+ const {by,write,sql,calls}=await libraryFixture(t);
+ await write('Private','Keep until confirmed','2026-01-01');
+ await by('lock-vault').fire();
+ await by('delete-vault').fire();
+ assert.match(by('delete-count').textContent,/1 saved entry/);
+ by('delete-phrase').value='DELETE';
+ await by('delete-phrase').fire('input');
+ await by('cancel-delete').fire();
+ assert.equal(by('delete-phrase').value,'');
+ await by('confirm-delete').fire();
+ assert.equal(calls.filter(c=>c.method==='DELETE').length,0);
+ for(const stale of [true,false]){
+  await by('delete-vault').fire();
+  assert.equal(by('confirm-delete').disabled,true);
+  by('delete-phrase').value='DELETE';
+  await by('delete-phrase').fire('input');
+  if(stale)sql.exec('UPDATE reflect_entries SET revision=revision+1');
+  await by('confirm-delete').fire();
+  if(stale)assert.match(by('journal-status').textContent,/journal changed/);
+  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,stale?1:0);
+ }
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,0);
 });
