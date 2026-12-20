@@ -52,6 +52,10 @@ jobs:
           python3 scripts/check-heart-consistency.py
           node scripts/check-plus-checkout-guard.mjs
       - run: |
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
           npm install --prefix "$RUNNER_TEMP/cardfree-browser" --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/cardfree-browser/node_modules/.bin/playwright" install --with-deps chromium
           ln -s "$RUNNER_TEMP/cardfree-browser/node_modules" ops/node_modules
