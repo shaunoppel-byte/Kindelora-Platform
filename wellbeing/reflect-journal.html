@@ -7,10 +7,10 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-library">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-preview">
 </head>
 <body>
-<div class="shell">
+<div class="shell" id="journal-shell">
 <nav class="topbar" aria-label="REFLECT journal navigation">
 <a class="brand" href="/wellbeing/reflect.html">✦ REFLECT · KINDELORA</a>
 <a href="/wellbeing/member-hub.html">My Wellbeing</a>
@@ -91,7 +91,7 @@
 <p id="library-count" role="status"></p>
 <div class="actions">
 <button id="select-visible" type="button">Select all shown</button>
-<button id="print-journal" type="button" disabled>Print selected / Save as PDF</button>
+<button id="print-journal" type="button" disabled>Preview selected entries</button>
 </div>
 <p class="privacy-note">Changing filters clears your selection. Printed copies and PDFs are unencrypted.</p>
 <div id="entries" class="entries"></div>
@@ -99,7 +99,18 @@
 </div>
 </section>
 </div>
-<section id="print-report" aria-label="Selected reflections"></section>
-<script src="/assets/js/reflect-journal.js?v=20261220-library" defer></script>
+<section id="report-preview" hidden aria-label="Private report preview">
+<div class="report-tools">
+<p class="kicker">PRIVATE REPORT PREVIEW</p>
+<p>Check your selection below. Printed copies and PDFs are unencrypted. Save them somewhere private.</p>
+<div class="actions">
+<button id="back-library" type="button">Back to library</button>
+<button id="confirm-print" type="button" class="primary">Print / Save as PDF</button>
+<button id="lock-preview" type="button">Lock journal</button>
+</div>
+</div>
+<div id="print-report"></div>
+</section>
+<script src="/assets/js/reflect-journal.js?v=20261220-preview" defer></script>
 </body>
 </html>
