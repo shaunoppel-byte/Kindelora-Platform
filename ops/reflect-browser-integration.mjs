@@ -69,6 +69,8 @@ async function journey(browser,width){
  try{
   const env=fixture(sql);
   const id='offline-member-one',owner=await account(sql,env,id),other=await account(sql,env,'offline-member-two');
+  const enroll=memberId=>sql.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').run(memberId);
+  enroll(id);enroll('offline-member-two');
   const marker='Private synthetic 界 '+width;
   let code='';const failures=[];
   const statuses=[];
@@ -119,7 +121,25 @@ async function journey(browser,width){
   const stored=JSON.stringify(sql.prepare('SELECT * FROM reflect_entries JOIN reflect_vaults USING(member_id)').all());
   assert.ok(!stored.includes(marker)&&!stored.includes(code));
   assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
-  await el('lock-vault').click();
+  // An already open editor must clear private data at the next denied save.
+  // Alternate individual withdrawal and withdrawal of the whole deployment.
+  const revokeWindow=width===320||width===390||width===412||width===768;
+  if(revokeWindow)sql.exec('DELETE FROM reflect_preview_permit');
+  else sql.prepare('DELETE FROM reflect_preview_accounts WHERE member_id=?').run(id);
+  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_preview_accounts').get().n,revokeWindow?0:1);
+  await el('entry-text').fill(marker+' unsaved');
+  await el('save-entry').click();
+  await el('journal-status').filter({hasText:'Access has changed'}).waitFor();
+  assert.equal(await el('entry-text').inputValue(),'');
+  assert.equal(await el('entries article').count(),0);
+  assert.ok(await el('journal-panel').isHidden());
+  assert.equal(await el('recovery-input').inputValue(),'');
+  assert.ok(JSON.stringify(sql.prepare('SELECT * FROM reflect_entries JOIN reflect_vaults USING(member_id)').all())===stored);
+  if(revokeWindow){
+   sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run(origin,Date.now(),Date.now()+300000);
+   enroll('offline-member-two');
+  }
+  enroll(id);
   await context.addCookies([other]);
   await page.reload();
   await el('create-vault').waitFor();
@@ -154,9 +174,9 @@ async function journey(browser,width){
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#journal-status').textContent.includes('Sign in'));
   assert.equal(statuses.at(-1),401);
-  assert.deepEqual(statuses.filter(status=>status!==200),[503,401]);
+  assert.deepEqual(statuses.filter(status=>status!==200),[503,revokeWindow?403:401,401]);
   assert.deepEqual(failures,[]);
-  console.log('PASS offline REFLECT browser and Pages handlers at',width);
+  console.log('PASS offline REFLECT browser, revocation and Pages handlers at',width);
  }finally{await context.close();sql.close();}
 }
 const browser=await chromium.launch({executablePath:process.env.BROWSER_BIN||undefined});

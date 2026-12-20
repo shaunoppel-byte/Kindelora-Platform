@@ -10,6 +10,10 @@ export async function journalPrincipal(request,env,{existingOwner=false}={}){
  if(cookies.length!==1)return null;
  const user=await member(request,env);
  if(!user||typeof user.id!=='string'||!user.id||/^(wellbeing-prod-qa-|trial-qa-|reflect-synthetic-)/i.test(user.id))return null;
+ // Preview permissions only narrow ordinary session access. Never issue a
+ // session, grant PLUS or trust a subject supplied by the client here.
+ const origin=new URL(request.url).origin;
+ if(origin!==production&&!await previewAccount(env.DB,origin,user))return null;
  const access=await verifyMemberPlusAccess({env,verifiedIdentitySubject:user.id});
  if(access.entitled===true)return {id:user.id,readOnly:false};
  if(access.reason!=='not_entitled')throw Error('Access unavailable');
@@ -21,21 +25,36 @@ export async function journalPrincipal(request,env,{existingOwner=false}={}){
 // A concurrency check only. The authenticated principal always supplies owner.
 export const vaultIdentity=(owner,row)=>hash(JSON.stringify([owner,row.wrapped_key,row.salt,row.iv]));
 
+const production='https://kindelora.pages.dev';
+async function previewAccount(db,origin,user){
+ if(!/^[a-z0-9_-]{8,128}$/.test(user.id)||user.email_normalized!==user.id+'@example.invalid')return false;
+ try{
+  const row=await db.prepare(`SELECT a.member_id,p.origin,p.issued_ms,p.expires_ms
+   FROM reflect_preview_accounts a JOIN reflect_preview_permit p
+    ON p.origin=a.origin AND p.issued_ms=a.issued_ms AND p.expires_ms=a.expires_ms
+   WHERE p.singleton=1 AND p.origin=? AND a.member_id=?`).bind(origin,user.id).first();
+  return row?.member_id===user.id&&activeWindow(row,origin);
+ }catch{return false;}
+}
+function activeWindow(permit,origin){
+ const now=Date.now();
+ return permit?.origin===origin&&Number.isSafeInteger(permit.expires_ms)&&
+  Number.isSafeInteger(permit.issued_ms)&&permit.issued_ms<=now&&
+  permit.expires_ms>now&&permit.expires_ms-permit.issued_ms<=3600000;
+}
+
 // A preview needs two independent controls: explicit configuration and a
 // short-lived permit in its synthetic DB. Production never needs that table.
 export async function journalOrigin(request,env){
  const origin=new URL(request.url).origin;
  if(request.headers.get('origin')!==origin)return false;
- if(origin==='https://kindelora.pages.dev')return true;
+ if(origin===production)return true;
  if(!/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(origin)||
     env?.REFLECT_PREVIEW_MODE!=='synthetic-only'||!env.DB||env.PAYFAST_SANDBOX_DB||env.REPORT_INTAKE_DB)return false;
  try{
   const permit=await env.DB.prepare(
    'SELECT origin,issued_ms,expires_ms FROM reflect_preview_permit WHERE singleton=1 AND origin=?'
   ).bind(origin).first();
-  const now=Date.now();
-  return permit?.origin===origin&&Number.isSafeInteger(permit.expires_ms)&&
-   Number.isSafeInteger(permit.issued_ms)&&permit.issued_ms<=now&&
-   permit.expires_ms>now&&permit.expires_ms-permit.issued_ms<=3600000;
+  return activeWindow(permit,origin);
  }catch{return false;}
 }
