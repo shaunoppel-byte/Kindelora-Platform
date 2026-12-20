@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-preview">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-review">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -76,6 +76,8 @@
 </form>
 <aside>
 <h2>Private library</h2>
+<div class="actions"><button type="button" id="review-week">Review the last 7 days</button></div>
+<p class="privacy-note">Choose entries below to read or listen to privately.</p>
 <div class="editor filters">
 <label for="library-search">Find a title or phrase</label>
 <input id="library-search" type="search" autocomplete="off" spellcheck="false" maxlength="120">
@@ -109,8 +111,27 @@
 <button id="lock-preview" type="button">Lock journal</button>
 </div>
 </div>
+<section id="review-tools" aria-label="Guided review">
+<p id="review-position" role="status"></p>
+<div class="actions">
+<button id="earlier-entry" type="button">Previous</button>
+<button id="later-entry" type="button">Next</button>
+<button type="button" id="show-all-pages">Show full report</button>
+<button id="read-entry" type="button">Listen to this entry</button>
+<button id="stop-reading" type="button" hidden>Stop reading</button>
+</div>
+<p id="voice-status" role="status"></p>
+<label for="review-prompt">A question to take with you</label>
+<select id="review-prompt">
+<option>What stayed with me this week?</option>
+<option>What helped me through a difficult moment?</option>
+<option>Which small win do I want to remember?</option>
+<option>What would I like to make time for next week?</option>
+</select>
+<div class="actions"><button id="write-review" type="button">Start a weekly reflection</button></div>
+</section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-preview" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-review" defer></script>
 </body>
 </html>
