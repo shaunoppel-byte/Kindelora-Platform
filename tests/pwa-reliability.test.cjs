@@ -5,7 +5,11 @@ const vm=require('node:vm');
 const source=fs.readFileSync('sw.js','utf8');
 function setup({offline=true,cached=true}={}){
  const events={},matched=[],deleted=[],fetched=[],precached=[];
- const cache={match:async path=>{matched.push(path);return cached&&path==='/offline.html'?{text:async()=>'<h1>A little pause.</h1>'}:null;},addAll:async paths=>precached.push(...paths)};
+ const removed=[];
+ const cache={
+  keys:async()=>['/index.html','/wellbeing/reflect-journal.html','/assets/js/reflect-journal.js?v=old'].map(path=>new Request('https://kindelora.pages.dev'+path)),
+  delete:async request=>{removed.push(new URL(request.url).pathname);return true;},
+  match:async path=>{matched.push(path);return cached&&path==='/offline.html'?{text:async()=>'<h1>A little pause.</h1>'}:null;},addAll:async paths=>precached.push(...paths)};
  const caches={open:async()=>cache,keys:async()=>['kindelora-launch-v31','kindelora-launch-v32','kindelora-launch-v33','kindelora-launch-v34','kindelora-launch-v35','kindelora-launch-v36','kindelora-launch-v37','unknown-legacy-cache'],delete:async key=>deleted.push(key)};
  const self={location:{origin:'https://kindelora.pages.dev'},addEventListener:(n,fn)=>events[n]=fn,skipWaiting:()=>{},clients:{claim:()=>{}}};
  vm.runInNewContext(source,{self,caches,URL,Response,fetch:async(req,opts)=>{fetched.push({req,opts});if(offline)throw Error('offline');return new Response('network');}});
@@ -14,7 +18,7 @@ function setup({offline=true,cached=true}={}){
   return promise?await promise:null;
  }
  async function lifecycle(name){let p;events[name]({waitUntil:value=>p=value});await p;}
- return {request,lifecycle,matched,deleted,fetched,precached};
+ return {request,lifecycle,removed,matched,deleted,fetched,precached};
 }
 test('offline navigation preserves unavailable status instead of substituting homepage',async()=>{
  const m=setup();
@@ -42,7 +46,9 @@ test('online navigation remains network first and activation purges stale versio
  assert.equal(await (await m.request('/wellbeing/member-hub.html')).text(),'network');
  assert.equal(m.fetched[0].opts.cache,'no-store');
  await m.lifecycle('install');assert.ok(m.precached.includes('/offline.html'));assert.ok(m.precached.includes('/assets/js/offline-retry.js'));
- await m.lifecycle('activate');assert.ok(m.deleted.includes('kindelora-launch-v31'));assert.ok(m.deleted.includes('kindelora-launch-v32'));assert.ok(m.deleted.includes('kindelora-launch-v33'));assert.ok(m.deleted.includes('unknown-legacy-cache'));assert.ok(m.deleted.includes('kindelora-launch-v34'));assert.ok(m.deleted.includes('kindelora-launch-v35'));assert.ok(m.deleted.includes('kindelora-launch-v36'));assert.ok(!m.deleted.includes('kindelora-launch-v37'));
+ await m.lifecycle('activate');
+ assert.deepEqual(m.removed.sort(),['/assets/js/reflect-journal.js','/wellbeing/reflect-journal.html']);
+ assert.ok(m.deleted.includes('kindelora-launch-v31'));assert.ok(m.deleted.includes('kindelora-launch-v32'));assert.ok(m.deleted.includes('kindelora-launch-v33'));assert.ok(m.deleted.includes('unknown-legacy-cache'));assert.ok(m.deleted.includes('kindelora-launch-v34'));assert.ok(m.deleted.includes('kindelora-launch-v35'));assert.ok(m.deleted.includes('kindelora-launch-v36'));assert.ok(!m.deleted.includes('kindelora-launch-v37'));
 });
 test('manifest preserves original identity and declares a distinct maskable icon',()=>{
  const m=JSON.parse(fs.readFileSync('manifest.webmanifest','utf8'));

@@ -3,11 +3,13 @@ const CACHE="kindelora-launch-v37";
 const ASSETS=["/","/index.html","/app.js","/affirmation-preview.js","/member-favourites.js","/member-favourites.css","/message-catalogue.json","/manifest.webmanifest","/icon.svg","/privacy.html","/terms.html","/offline.html","/assets/js/offline-retry.js","/assets/icon-maskable.svg","/assets/css/mobile-dock.css","/assets/css/cx-discovery.css","/assets/js/cx-deep-links.js"];
 // Match the server middleware's fail-closed path policy, including encoded paths.
 // Do not allow an offline cache to serve a path the origin would reject.
+const journalPath=path=>/^\/(?:wellbeing\/reflect-journal(?:\.html)?\/?|assets\/js\/reflect-journal\.js|assets\/css\/reflect-journal\.css|api\/reflect(?:\/.*)?)$/i.test(path);
 const classifyPath=raw=>{
   if (/%(?:2f|5c|25|00)/i.test(raw)) return 'invalid';
   let path;
   try { path=decodeURIComponent(raw); } catch { return 'invalid'; }
   if (/%(?:2f|5c|25|00)/i.test(path)) return 'invalid';
+  if (journalPath(path)) return 'wellbeing-network';
   if (/^\/assets\/audio\/(?:heygen-speech-2|motivational-monday-2026-11-16-approved|motivational-monday-joanna)\.mp3$/i.test(path)||/^\/(?:api\/)?(?:plus|premium|members)(?:\/|$)/i.test(path)||/^\/assets\/(?:plus|premium|members)(?:\/|$)/i.test(path)) return 'protected';
   if (/^\/api\/wellbeing(?:\/|$)/i.test(path)||/^\/wellbeing\/(?:private-player|member-hub|private-session-client|recorded-session|catalogue-policy|member-entry|personal-library|sanctuary-greeting|narration-timeline|moment-discovery|guided-journeys|player-comfort|listening-collections|reflect|reflect-keepsake)(?:\.html|\.mjs)?$/i.test(path)) return 'wellbeing-network';
   return 'public';
@@ -15,7 +17,18 @@ const classifyPath=raw=>{
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting())));
 // Dedicated application origin: purge every previous cache, even unknown legacy names.
 // This preserves the original premium-exposure security contract.
-self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+async function purgeJournalCopies(){
+ const cache=await caches.open(CACHE);
+ const requests=await cache.keys();
+ await Promise.all(requests.map(request=>{
+  const url=new URL(request.url);
+  if(url.origin!==self.location.origin)return;
+  let path;
+  try{path=decodeURIComponent(url.pathname);}catch{return;}
+  if(journalPath(path))return cache.delete(request);
+ }));
+}
+self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(purgeJournalCopies).then(()=>self.clients.claim())));
 // Never substitute a stale homepage for a failed navigation. Only the generic
 // offline document is returned, with the original requested URL retained for retry.
 const offlineNavigation=async()=>{

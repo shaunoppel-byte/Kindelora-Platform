@@ -5,7 +5,10 @@
  const input=by('recovery-input'),entries=by('entries'),form=by('entry-form');
  let key=null,cache=[],readOnly=false,locked=true,epoch=0,pendingCode='';
  const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
- const current=version=>version===epoch&&!document.hidden;
+ const retry=by('retry-access');
+ const offline=()=>window.navigator?.onLine===false;
+ let disconnected=false;
+ const current=version=>version===epoch&&!document.hidden&&!offline();
  function clearSetup(){
   pendingCode='';
   by('recovery-code').textContent='';
@@ -25,11 +28,11 @@
  async function fetchJSON(url,options={}){
   const r=await fetch(url,{...options,mode:'same-origin',credentials:'same-origin',redirect:'error',
    cache:'no-store',referrer:'',referrerPolicy:'same-origin',headers:{accept:'application/json',...options.headers}});
-  const data=await r.json();
   if(r.status===401||r.status===403){
    if(!locked)lock('Access has changed. Sign in again to open your journal.');
    throw Error('sign_in');
   }
+  const data=await r.json();
   if(!r.ok)throw Error(data.error||'unavailable');
   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('invalid_response');
   return data;
@@ -90,8 +93,22 @@
    article.append(time,h,p);if(!readOnly)article.append(open);article.append(remove);entries.append(article);
   }
  }
+ function disconnect(){
+  disconnected=true;
+  lock('You’re offline. Your journal is locked. Reconnect to check your access again.');
+  setup.hidden=unlock.hidden=retry.hidden=true;
+ }
+ function reconnect(){
+  if(!disconnected||offline()||document.hidden)return;
+  disconnected=false;
+  init();
+ }
  async function init(){
-  const version=epoch;
+  if(offline()){disconnect();return;}
+  const version=++epoch;
+  retry.hidden=true;
+  setup.hidden=unlock.hidden=true;
+  status.textContent='Checking verified member access…';
   let free=false;
   try{
    const ent=await fetchJSON('/api/member/entitlement');
@@ -105,7 +122,7 @@
     status.textContent=vault.readOnly?'Enter your recovery code to read, download or delete your existing entries.':'Your vault is private and locked. Enter your recovery code to unlock it.';
    }
    else{unlock.hidden=true;setup.hidden=false;status.textContent='Create a private vault to begin.';}
-  }catch(e){if(!current(version))return;status.textContent=free&&e.message==='sign_in'?'Creating a journal requires active PLUS or a trial. Sign in with the account that owns your existing journal.':e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
+  }catch(e){if(!current(version))return;retry.hidden=false;status.textContent=free&&e.message==='sign_in'?'Creating a journal requires active PLUS or a trial. Sign in with the account that owns your existing journal.':e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
  }
  create.addEventListener('click',()=>{
   if(!crypto.subtle||setup.hidden||pendingCode||document.hidden)return;
@@ -228,6 +245,7 @@
  }
  function suspend(){
   const beforeSetup=!setup.hidden&&!ack.disabled;
+  if(locked&&setup.hidden&&unlock.hidden){disconnect();return;}
   lock('Journal locked when the page was hidden.');
   if(beforeSetup){
    setup.hidden=false;
@@ -235,7 +253,20 @@
    status.textContent='Setup paused. Generate a new code to continue. Any previous unconfirmed code is no longer valid.';
   }
  }
- document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
+ retry.addEventListener('click',()=>{if(!retry.hidden&&locked)init();});
+ window.addEventListener('offline',disconnect);
+ window.addEventListener('online',reconnect);
+ window.addEventListener('pageshow',event=>{
+  if(event.persisted){
+   disconnect();
+   reconnect();
+  }
+ });
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+   if(!disconnected)suspend();
+  }else reconnect();
+ });
  window.addEventListener('pagehide',()=>lock('Private journal closed.'));
  init();
 })();

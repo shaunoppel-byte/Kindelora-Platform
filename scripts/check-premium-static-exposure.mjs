@@ -65,13 +65,19 @@ const handlers={};
 const currentCache=sw.match(/const CACHE="([^"]+)"/)?.[1];
 const legacyCaches=['kindelora-launch-v1','kindelora-launch-v33','unknown-legacy-cache'];
 const deletedCaches=[];
+const removedPaths=[];
+const activeStore={
+ keys:async()=>['/api/reflect/vault','/assets/css/reflect-journal.css?v=old','/index.html'].map(path=>new Request('https://kindelora.pages.dev'+path)),
+ delete:async request=>{removedPaths.push(new URL(request.url).pathname);return true;}
+};
 let claimed=false;
-vm.runInNewContext(sw,{self:{location:{origin:'https://kindelora.pages.dev'},addEventListener:(name,fn)=>{handlers[name]=fn},clients:{claim:()=>{claimed=true}}},caches:{keys:async()=>[...legacyCaches,currentCache],delete:async key=>{deletedCaches.push(key);return true}},URL,Response,Promise});
+vm.runInNewContext(sw,{self:{location:{origin:'https://kindelora.pages.dev'},addEventListener:(name,fn)=>{handlers[name]=fn},clients:{claim:()=>{claimed=true}}},caches:{open:async key=>{assert(key===currentCache,'Unexpected cache opened');return activeStore;},keys:async()=>[...legacyCaches,currentCache],delete:async key=>{deletedCaches.push(key);return true}},URL,Response,Promise});
 // Exercise actual activation, rather than relying solely on source text.
 assert(Boolean(currentCache)&&!legacyCaches.includes(currentCache),'Current cache version not distinct from legacy caches');
 let activation;
 handlers.activate({waitUntil:p=>{activation=p}});
 await activation;
+assert(removedPaths.sort().join(',')==='/api/reflect/vault,/assets/css/reflect-journal.css','Activation must remove private journal remnants and preserve the homepage');
 assert(legacyCaches.every(key=>deletedCaches.includes(key)),'Activation left stale or unknown caches');
 assert(!deletedCaches.includes(currentCache),'Activation deleted the active cache');
 assert(claimed,'Activation did not claim clients after cleanup');

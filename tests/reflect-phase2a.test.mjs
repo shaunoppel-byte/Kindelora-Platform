@@ -359,3 +359,61 @@ test('expired card-free owner can unlock but cannot extend writing access',async
  assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,401);
  assert.equal((await (await call(entriesGet,a)).json()).entries.length,1);
 });
+
+test('offline clears the open journal and reconnect checks membership without unlocking',async t=>{
+ const {by,window,calls}=await screen(t);
+ await by('create-vault').fire();
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ by('entry-text').value='Temporary writing';
+ const before=calls.length;
+ window.navigator={onLine:false};
+ await window.fire('offline');
+ assert.equal(by('entry-text').value,'');
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(calls.length,before);
+ window.navigator.onLine=true;
+ await window.fire('online');
+ await t.waitFor(()=>assert.equal(by('unlock-panel').hidden,false));
+ assert.equal(by('journal-panel').hidden,true);
+ assert.deepEqual(calls.slice(before).map(x=>x.path),['/api/member/entitlement','/api/reflect/read']);
+});
+
+test('reconnection in a hidden tab waits for visibility and clears unconfirmed codes',async t=>{
+ const {by,window,document,calls}=await screen(t);
+ await by('create-vault').fire();
+ const before=calls.length;
+ document.hidden=true;
+ await window.fire('offline');
+ assert.equal(by('recovery-code').textContent,'');
+ await window.fire('online');
+ assert.equal(calls.length,before);
+ document.hidden=false;
+ await document.fire('visibilitychange');
+ await t.waitFor(()=>assert.equal(by('setup-panel').hidden,false));
+ assert.equal(by('recovery-code').textContent,'');
+ assert.equal(by('backup-ack').checked,false);
+ assert.equal(calls.length,before+2);
+});
+
+test('late recovery response is ignored after connection loss',async t=>{
+ const {by,control,window}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ await by('lock-vault').fire();
+ by('recovery-input').value=code;
+ control.hold='vault';
+ const pending=Promise.withResolvers();
+ control.wait=pending.promise;
+ const task=by('unlock-vault').fire();
+ await window.fire('offline');
+ pending.resolve();
+ await task;
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(by('recovery-input').value,'');
+ assert.match(by('journal-status').textContent,/offline/);
+});
