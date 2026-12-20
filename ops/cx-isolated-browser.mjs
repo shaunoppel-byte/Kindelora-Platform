@@ -318,6 +318,15 @@ try {
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
    if(controlled){
     const lifecycle=await ctx.newCDPSession(p);
+    // Playwright normally emulates a foreground tab even while Chromium
+    // backgrounds it. Allow native visibility transitions for this check.
+    await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+    await p.evaluate(()=>{
+     window.lifecycleEvidence=[];
+     for(const event of ['freeze','resume','visibilitychange']){
+      document.addEventListener(event,()=>window.lifecycleEvidence.push([event,document.visibilityState]));
+     }
+    });
     const beforePause=writes;
     await p.locator('#entry-text').fill('Unsaved paused fixture');
     await p.locator('#library-search').fill('Private filter');
@@ -325,9 +334,14 @@ try {
      await lifecycle.send('Page.setWebLifecycleState',{state:'frozen'});
     }finally{
      await lifecycle.send('Page.setWebLifecycleState',{state:'active'});
+     await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:true});
      await lifecycle.detach();
      await p.bringToFront();
     }
+    const signals=await p.evaluate(()=>window.lifecycleEvidence);
+    console.log('Chromium lifecycle events',JSON.stringify(signals));
+    assert.ok(signals.some(([event])=>event==='freeze'));
+    assert.ok(signals.some(([event])=>event==='resume'));
     await p.locator('#recovery-input').waitFor().catch(async error=>{
      console.log('Resume state',await p.evaluate(()=>({visibility:document.visibilityState,online:navigator.onLine,locked:document.querySelector('#journal-panel').hidden,retry:!document.querySelector('#retry-access').hidden})));
      throw error;
