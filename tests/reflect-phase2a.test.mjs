@@ -730,3 +730,69 @@ test('monthly review refreshes an empty tab before selecting and never overwrite
  assert.equal(by('entry-form').dataset.entryId,undefined);
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
 });
+
+test('selected exports require consent, keep chronological order and omit private metadata',async t=>{
+ const {by,write,window,document}=await libraryFixture(t);
+ await write('Omitted','Never export','2026-01-01');
+ await write('First','Café 🌿\nSecond line','2026-01-02','memory');
+ await write('Last','Final words','2026-01-03');
+ for(const row of by('entries').children.slice(0,2)){
+  const box=row.children[3].children[0];
+  box.checked=true;await box.fire('change');
+ }
+ by('entry-text').value='Unsaved words';
+ await by('print-journal').fire();
+ const files=[],original=document.createElement;
+ document.createElement=tag=>tag==='a'?{click(){files.push({name:this.download,body:fetch(this.href).then(r=>r.text())});}}:original(tag);
+ window.confirm=()=>false;
+ by('selected-format').value='txt';
+ await by('download-selected').fire();
+ assert.equal(files.length,0);
+ window.confirm=message=>{assert.match(message,/2 selected entries.*unencrypted/);return true;};
+ for(const format of ['txt','json']){
+  by('selected-format').value=format;
+  await by('download-selected').fire();
+  const file=files.at(-1),text=await file.body;
+  assert.equal(file.name,'kindelora-reflect-selection.'+format);
+  assert.doesNotMatch(text,/Omitted|Never export|Unsaved words|entryId|revision|ciphertext|wrappedKey/);
+  assert.ok(text.indexOf('First')<text.indexOf('Last'));
+  if(format==='txt')assert.match(text,/Café 🌿\nSecond line/);
+  else{
+   const parsed=JSON.parse(text);
+   assert.deepEqual(parsed.entries.map(e=>e.title),['First','Last']);
+   assert.deepEqual(Object.keys(parsed.entries[0]),['date','title','kind','text']);
+  }
+ }
+ assert.equal(files.length,2);
+ await by('back-library').fire();
+ assert.equal(by('selected-status').textContent,'');
+ assert.equal(by('selected-format').value,'txt');
+ assert.equal(by('entry-text').value,'Unsaved words');
+});
+
+test('removed selections and a lock during a pending read cancel downloads',async t=>{
+ const {by,write,sql,control,document}=await libraryFixture(t);
+ let clicks=0;
+ const original=document.createElement;
+ document.createElement=tag=>tag==='a'?{click(){clicks++;}}:original(tag);
+ await write('First','Private','2026-04-01');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ by('selected-format').value='json';
+ sql.exec('DELETE FROM reflect_entries');
+ await by('download-selected').fire();
+ assert.match(by('journal-status').textContent,/selection changed/);
+ assert.equal(clicks,0);
+ await write('Second','Private','2026-04-02');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ control.hold='entries';
+ let release;
+ control.wait=new Promise(resolve=>{release=resolve;});
+ const pending=by('download-selected').fire();
+ await by('lock-preview').fire();
+ release();await pending;
+ assert.equal(clicks,0);
+ assert.equal(by('print-report').children.length,0);
+ assert.equal(by('selected-status').textContent,'');
+});
