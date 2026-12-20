@@ -120,7 +120,7 @@ async function screen(t){
   focus(){},listeners:{},dataset:{},children:[],value:'',textContent:'',
   addEventListener(name,fn){this.listeners[name]=fn;},
   fire(name='click'){return this.listeners[name]({preventDefault(){}});},
-  replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;},append(...nodes){this.children.push(...nodes);}
  });
  const nodes=new Map();
  for(const [tag,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)){
@@ -570,13 +570,43 @@ test('report includes only selected saved text, clears afterwards and rejects re
  const outputs=[];
  window.print=()=>outputs.push(by('print-report').children.map(node=>node.textContent).join(' '));
  await by('print-journal').fire();
+ assert.equal(outputs.length,0);
+ assert.equal(by('journal-shell').hidden,true);
+ await by('confirm-print').fire();
+ assert.equal(by('journal-shell').hidden,false);
  assert.equal(outputs.length,1);
  assert.match(outputs[0],/<b>Literal<\/b>/);
  assert.doesNotMatch(outputs[0],/Excluded/);
  assert.equal(by('print-report').children.length,0);
- sql.exec('DELETE FROM reflect_entries');
  await by('print-journal').fire();
+ sql.exec('DELETE FROM reflect_entries');
+ await by('confirm-print').fire();
  assert.equal(outputs.length,1);
  assert.match(by('journal-status').textContent,/selection changed/);
  assert.equal(by('print-journal').disabled,true);
+});
+
+test('preview orders entries by date, preserves drafts on return and clears private text on lock',async t=>{
+ const {by,write,window}=await libraryFixture(t);
+ await write('Older','First words','2026-01-01');
+ await write('Newer','Second words','2026-02-01');
+ by('entry-text').value='Unsaved draft';
+ await by('entry-form').fire('input');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ const content=by('print-report').children.map(n=>n.textContent).join(' ');
+ assert.match(content,/2 reflections.*First words.*Second words/);
+ assert.doesNotMatch(content,/Unsaved draft/);
+ window.confirm=()=>false;
+ await by('confirm-print').fire();
+ assert.equal(by('report-preview').hidden,false);
+ await by('back-library').fire();
+ assert.equal(by('entry-text').value,'Unsaved draft');
+ assert.equal(by('print-report').children.length,0);
+ await by('print-journal').fire();
+ await by('lock-preview').fire();
+ assert.equal(by('report-preview').hidden,true);
+ assert.equal(by('journal-shell').hidden,false);
+ assert.equal(by('print-report').children.length,0);
+ assert.equal(by('entry-text').value,'');
 });
