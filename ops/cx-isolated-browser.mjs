@@ -84,7 +84,7 @@ try {
   }
  }finally{await member.close();}
  // Exercise the actual journal script against isolated, in-memory browser fixtures.
- for(const width of [360,390,1440]){
+ for(const width of [320,360,390,393,412,430,768,1440]){
   const controlled=width===390;
   const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
   try{
@@ -159,8 +159,24 @@ try {
    if(controlled)console.log('REFLECT verified a lost response without replaying the save');
    assert.ok(!JSON.stringify([vault,records]).includes(code));
    assert.ok(!JSON.stringify(records).includes('Synthetic journal only'));
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Journal overflow '+width);
+   await p.locator('#new-entry').click();
+   assert.equal(await p.locator('#entry-text').inputValue(),'');
+   assert.equal(await p.locator('#entry-form').getAttribute('data-entry-id'),null);
+   await p.locator('#entry-text').fill('Unsaved second draft');
+   p.once('dialog',dialog=>dialog.dismiss());
+   await p.getByRole('button',{name:'Edit',exact:true}).click();
+   assert.equal(await p.locator('#entry-text').inputValue(),'Unsaved second draft');
+   await p.locator('#select-visible').click();
+   assert.ok(await p.locator('#print-journal').isEnabled());
+   await p.locator('#library-search').fill('not in this entry');
+   assert.ok(await p.locator('#print-journal').isDisabled());
+   assert.equal(await p.locator('#entries article').count(),0);
+   await p.locator('#library-search').fill('SyNtHeTiC');
+   assert.equal(await p.locator('#entries article').count(),1);
    await p.locator('#lock-vault').click();
    assert.equal(await p.locator('#entry-text').inputValue(),'');
+   assert.equal(await p.locator('#library-search').inputValue(),'');
    assert.equal(await p.locator('#recovery-code').textContent(),'');
    await p.locator('#recovery-input').fill(code);
    await p.locator('#unlock-vault').click();
@@ -202,6 +218,16 @@ try {
    assert.ok(await p.locator('#entry-form').isHidden());
    assert.equal(await p.getByRole('button',{name:'Edit',exact:true}).count(),0);
    assert.ok(await p.locator('#lock-vault').isVisible());
+   p.once('dialog',dialog=>dialog.accept());
+   await p.locator('#entries input[type=checkbox]').check();
+   await p.evaluate(()=>{
+    window.print=()=>{window.printSnapshot=document.querySelector('#print-report').textContent;};
+   });
+   await p.locator('#print-journal').click();
+   await p.waitForFunction(()=>window.printSnapshot?.includes('Synthetic journal only'));
+   assert.equal(await p.locator('#print-report').textContent(),'');
+   assert.ok(!(await p.evaluate(()=>window.printSnapshot)).includes(code));
+   console.log('REFLECT draft, search, lock and report selection passed at width '+width);
    p.once('dialog',dialog=>dialog.accept());
    const downloaded=p.waitForEvent('download');
    await p.locator('#export-journal').click();
