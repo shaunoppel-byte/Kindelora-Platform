@@ -154,6 +154,7 @@ async function journey(browser,width){
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#journal-status').textContent.includes('Sign in'));
   assert.equal(statuses.at(-1),401);
+  assert.deepEqual(statuses.filter(status=>status!==200),[503,401]);
   assert.deepEqual(failures,[]);
   console.log('PASS offline REFLECT browser and Pages handlers at',width);
  }finally{await context.close();sql.close();}
