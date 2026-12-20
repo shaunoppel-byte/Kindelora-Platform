@@ -151,6 +151,9 @@ async function screen(t){
    control.loseResponse=false;
    throw Error('Synthetic response lost after commit');
   }
+  if(method==='PUT'&&control.replaceSetup)sql.prepare('UPDATE reflect_vaults SET salt=?').run('ff'.repeat(32));
+  if(method==='PUT'&&control.lostSetup)throw Error('Synthetic setup response lost');
+  if(control.failVault&&headers.get('x-reflect-read')==='vault')throw Error('Synthetic vault read unavailable');
   if(control.failRead&&headers.get('x-reflect-read')==='entries')throw Error('Read interrupted');
   if(control.hold===headers.get('x-reflect-read'))await control.wait;
   return response;
@@ -994,4 +997,91 @@ test('a selected entry becoming unreadable cancels the report rather than silent
  assert.equal(by('entries').children.length,1);
  assert.match(by('journal-status').textContent,/selection changed/);
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
+});
+
+test('lost setup response is confirmed with one owner read and no repeated creation',async t=>{
+ const {by,control,calls,sql}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ control.lostSetup=true;
+ await Promise.all([by('confirm-vault').fire(),by('confirm-vault').fire()]);
+ assert.equal(by('journal-panel').hidden,false);
+ assert.equal(calls.filter(c=>c.method==='PUT').length,1);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,1);
+ assert.ok(!JSON.stringify(calls).includes(code));
+ await by('lock-vault').fire();
+ by('recovery-input').value=code;
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,false);
+});
+
+test('connection trouble after successful unlock does not blame the recovery code',async t=>{
+ const {by,control}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ await by('lock-vault').fire();
+ control.failRead=true;
+ by('recovery-input').value=code;
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,true);
+ assert.match(by('journal-status').textContent,/entries could not be loaded/i);
+ assert.equal(by('recovery-input').value,'');
+});
+
+test('saved copy checks stay local, reject mismatches and clear on hide',async t=>{
+ const {by,document,calls}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent,before=calls.length;
+ by('backup-copy').value=code+' unrelated text';
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ assert.equal(by('backup-ack').checked,false);
+ assert.equal(by('backup-copy').value,'');
+ assert.match(by('backup-result').textContent,/does not match/);
+ by('backup-copy').value=code.toUpperCase().match(/.{4}/g).join('-');
+ await by('check-backup').fire();
+ assert.match(by('backup-result').textContent,/copy matches/);
+ assert.equal(by('backup-copy').value,'');
+ by('backup-copy').value=code;
+ document.hidden=true;
+ await document.fire('visibilitychange');
+ assert.equal(by('backup-copy').value,'');
+ assert.equal(by('backup-result').textContent,'');
+ assert.equal(calls.length,before);
+});
+
+test('lost setup and readback leave access retryable without generating another vault',async t=>{
+ const {by,control,calls,sql}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ control.lostSetup=control.failVault=true;
+ await by('confirm-vault').fire();
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('retry-access').hidden,false);
+ assert.equal(by('recovery-code').textContent,'');
+ control.failVault=false;
+ await by('retry-access').fire();
+ await t.waitFor(()=>assert.equal(by('unlock-panel').hidden,false));
+ by('recovery-input').value='KINDELORA REFLECT recovery code\r\n\r\n'+code+'\r\n\r\nKeep this private. KINDELORA cannot recover this code.';
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,false);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,1);
+ assert.equal(calls.filter(c=>c.method==='PUT').length,1);
+ assert.ok(!JSON.stringify(calls).includes(code));
+});
+
+test('a different saved envelope never opens as a confirmed setup',async t=>{
+ const {by,control,sql,calls}=await screen(t);
+ await by('create-vault').fire();
+ by('backup-ack').checked=true;
+ control.replaceSetup=true;
+ await by('confirm-vault').fire();
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,1);
+ assert.equal(calls.filter(c=>c.method==='PUT').length,1);
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('retry-access').hidden,false);
 });

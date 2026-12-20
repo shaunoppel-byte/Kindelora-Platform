@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-partial-library">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-recovery">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -37,6 +37,13 @@
 <p>Your code is not active until you confirm setup. Keep this page open until then.</p>
 <code id="recovery-code"></code>
 <div class="actions"><button id="download-recovery" type="button">Download recovery code</button></div>
+<div class="backup-check">
+<label for="backup-copy">Check your saved copy (optional)</label>
+<p id="backup-help">Type your saved code or paste the contents of your recovery file. The check runs on this device.</p>
+<input id="backup-copy" type="password" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="backup-help">
+<div class="actions"><button id="check-backup" type="button">Check my copy</button></div>
+<p id="backup-result" role="status"></p>
+</div>
 <label><input id="backup-ack" type="checkbox" autocomplete="off"> I have saved my recovery code somewhere private.</label>
 <div class="actions">
 <button id="confirm-vault" type="button" class="primary" disabled>Create my private vault</button>
@@ -48,7 +55,8 @@
 <section id="unlock-panel" class="panel" hidden>
 <h2>Unlock your journal</h2>
 <label for="recovery-input">Recovery code</label>
-<input id="recovery-input" type="password" autocomplete="off" spellcheck="false" maxlength="96">
+<p id="unlock-help">Enter your 48-character code or paste the contents of your KINDELORA REFLECT recovery file. Never share this code.</p>
+<input id="recovery-input" type="password" autocomplete="off" spellcheck="false" maxlength="512" aria-describedby="unlock-help">
 <div class="actions"><button id="unlock-vault" class="primary" type="button">Unlock private journal</button><button id="delete-vault" type="button">Review journal deletion</button></div>
 <div id="delete-panel" hidden>
 <h3>Delete your entire journal?</h3>
@@ -175,6 +183,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-partial-library" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-recovery" defer></script>
 </body>
 </html>
