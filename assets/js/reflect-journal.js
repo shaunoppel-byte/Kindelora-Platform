@@ -9,6 +9,13 @@
  let clean=0,visible=[];
  const chosen=new Map();
  const search=by('library-search'),period=by('library-period'),report=by('print-report');
+ const kindFilter=by('library-kind'),from=by('library-from'),through=by('library-to');
+ const types={free:'Free reflection',gratitude:'Gratitude','small-victory':'Small victory',memory:'Meaningful memory',future:'Future self',weekly:'Weekly reflection',monthly:'Monthly reflection'};
+ let monthly=false;
+ function resetFilters(range='all'){
+  search.value='';period.value=range;kindFilter.value='all';
+  from.value='';through.value='';by('custom-dates').hidden=true;
+ }
  const preview=by('report-preview'),shell=by('journal-shell');
  let previewSelection=null;
  const printButton=by('print-journal'),selectButton=by('select-visible');
@@ -89,7 +96,7 @@
   clearSetup();
   input.value='';
   resetEditor();
-  search.value='';period.value='all';visible=[];chosen.clear();updateSelection();
+  resetFilters();visible=[];chosen.clear();updateSelection();
   closeReport(false);by('library-count').textContent='';
   key=null;cache=[];locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
@@ -121,6 +128,7 @@
  }
  function filterDates(now){
   const today=localDay(now),year=now.getFullYear(),month=now.getMonth();
+  if(period.value==='custom')return [from.value,through.value];
   if(period.value==='week')return [localDay(new Date(year,month,now.getDate()-6)),today];
   if(period.value==='month')return [localDay(new Date(year,month,1)),today];
   if(period.value==='previous')return [localDay(new Date(year,month-1,1)),localDay(new Date(year,month,0))];
@@ -131,8 +139,14 @@
   renderEntries();
  }
  search.addEventListener('input',applyFilters);
- period.addEventListener('change',applyFilters);
- by('clear-filters').addEventListener('click',()=>{search.value='';period.value='all';applyFilters();});
+ period.addEventListener('change',()=>{
+  by('custom-dates').hidden=period.value!=='custom';
+  applyFilters();
+ });
+ kindFilter.addEventListener('change',applyFilters);
+ from.addEventListener('input',applyFilters);
+ through.addEventListener('input',applyFilters);
+ by('clear-filters').addEventListener('click',()=>{resetFilters();applyFilters();});
  selectButton.addEventListener('click',()=>{
   if(chosen.size===visible.length)chosen.clear();
   else for(const item of visible)chosen.set(item.entryId,item.revision);
@@ -140,17 +154,22 @@
  });
  function renderEntries(){
   const bounds=filterDates(new Date()),query=search.value.trim().toLowerCase();
-  visible=cache.filter(item=>(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
+  const invalid=period.value==='custom'&&(!from.value||!through.value||from.value>through.value);
+  visible=cache.filter(item=>!invalid&&(!kindFilter.value||kindFilter.value==='all'||item.kind===kindFilter.value)&&(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
    (!query||item.title.toLowerCase().includes(query)||item.text.toLowerCase().includes(query)))
    .sort((a,b)=>b.date.localeCompare(a.date));
   const revisions=new Map(visible.map(item=>[item.entryId,item.revision]));
   for(const [id,revision] of chosen)if(revisions.get(id)!==revision)chosen.delete(id);
   updateSelection();
   entries.replaceChildren();
+  if(invalid){
+   by('library-count').textContent=!from.value||!through.value?'Choose both dates to see entries.':'The end date must be on or after the start date.';
+   return;
+  }
   if(!visible.length){const p=document.createElement('p');p.textContent=cache.length?'No matches. Try clearing your filters.':'No private reflections saved yet.';entries.append(p);return;}
   for(const item of visible){
    const article=document.createElement('article');article.className='entry';
-   const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date;
+   const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date+' · '+types[item.kind];
    const h=document.createElement('h3');h.textContent=item.title||'Private reflection';
    const p=document.createElement('p');p.textContent=item.text;
    const label=document.createElement('label'),box=document.createElement('input');
@@ -397,17 +416,9 @@
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
   finally{download.disabled=false;}
  });
- by('review-week').addEventListener('click',async()=>{
-  if(locked||saving||download.disabled)return;
-  search.value='';period.value='week';applyFilters();
-  if(!visible.length){
-   status.textContent='No entries in the last seven days. Clear filters to revisit an earlier reflection.';
-   return;
-  }
-  for(const item of visible)chosen.set(item.entryId,item.revision);
-  renderEntries();
-  await prepareReport(false);
- });
+ for(const range of ['week','month']){
+  by('review-'+range).addEventListener('click',()=>prepareReport(false,range));
+ }
  let pages=[],index=0,speechRun=0,speaking=false;
  const listen=by('read-entry'),stop=by('stop-reading'),voiceStatus=by('voice-status');
  function localVoice(){
@@ -489,16 +500,17 @@
   if(!previewSelection)return;
   if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
   if(!canSwitch())return;
-  const prompt=by('review-prompt').value;
+  const prompt=by(monthly?'monthly-prompt':'review-prompt').value;
+  const reviewKind=monthly?'monthly':'weekly';
   closeReport(false);resetEditor();
-  search.value='';period.value='all';applyFilters();
-  by('entry-kind').value='weekly';by('entry-title').value=prompt;
+  resetFilters();applyFilters();
+  by('entry-kind').value=reviewKind;by('entry-title').value=prompt;
   changes++;draftState();by('entry-text').focus();
   status.textContent='Write in your own words. Save when you are ready.';
  });
  function closeReport(focus=true){
   stopReading();pages=[];index=0;
-  by('review-position').textContent='';by('review-prompt').selectedIndex=0;
+  by('review-position').textContent='';by('review-prompt').selectedIndex=0;by('monthly-prompt').selectedIndex=0;monthly=false;
   previewSelection=null;
   report.replaceChildren();
   preview.hidden=true;
@@ -511,14 +523,26 @@
  window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&previewSelection)closeReport();
  });
- async function prepareReport(print){
-  if(locked||saving||!chosen.size||download.disabled||print!==!!previewSelection)return;
+ async function prepareReport(print,range=null){
+  if(locked||saving||(!range&&!chosen.size)||download.disabled||print!==!!previewSelection)return;
   const version=epoch,requested=previewSelection||new Map(chosen);
+  if(range){resetFilters(range);applyFilters();requested.clear();}
   if(print)stopReading();
   if(print&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
   saving=true;
   try{
    if(!await loadEntries()||!current(version)||(print&&previewSelection!==requested))return;
+   if(range){
+    if(period.value!==range||search.value||kindFilter.value!=='all'||chosen.size){
+     status.textContent='Your filters changed. Choose entries to review.';return;
+    }
+    if(!visible.length){
+     status.textContent=range==='week'?'No entries in the last seven days.':'No entries yet this month.';
+     return;
+    }
+    for(const item of visible){chosen.set(item.entryId,item.revision);requested.set(item.entryId,item.revision);}
+    renderEntries();
+   }
    const items=visible.filter(item=>requested.get(item.entryId)===item.revision);
    if(items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
     closeReport();
@@ -529,12 +553,21 @@
     window.print();
     return;
    }
+   monthly=['month','previous'].includes(period.value);
+   by('monthly-label').hidden=by('monthly-prompt').hidden=!monthly;
+   by('weekly-label').hidden=by('review-prompt').hidden=monthly;
+   by('write-review').textContent=monthly?'Start a monthly reflection':'Start a weekly reflection';
    const heading=document.createElement('h1');
    heading.textContent='KINDELORA REFLECT · Private reflections';
    const summary=document.createElement('p');
    summary.textContent=items.length+(items.length===1?' reflection':' reflections')+' · '+
     (items.at(-1).date===items[0].date?items[0].date:items.at(-1).date+' – '+items[0].date);
-   report.replaceChildren(heading,summary);
+   const days=new Set(items.map(item=>item.date)).size;
+   const counts=new Map();
+   for(const item of items)counts.set(item.kind,(counts.get(item.kind)||0)+1);
+   const breakdown=document.createElement('p');
+   breakdown.textContent=days+(days===1?' day':' days')+' · '+[...counts].map(([kind,n])=>types[kind]+' ('+n+')').join(' · ');
+   report.replaceChildren(heading,summary,breakdown);
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');
