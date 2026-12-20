@@ -6,7 +6,17 @@
  let key=null,cache=[],readOnly=false,locked=true,epoch=0,pendingCode='';
  const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
  let saving=false,uncertain=null,changes=0;
- let clean=0,visible=[];
+ let clean=0,visible=[],unreadable=0;
+ function libraryHealth(count){
+  unreadable=count;
+  by('library-warning').hidden=count===0;
+  by('partial-preview').hidden=count===0;
+  by('unreadable-count').textContent=count
+   ?count+(count===1?' entry could':' entries could')+' not be opened. '+cache.length+' readable.'
+   :'';
+  by('export-journal').disabled=count>0;
+  by('export-journal').textContent=count?'Full download unavailable':'Download all entries (JSON)';
+ }
  const chosen=new Map();
  const search=by('library-search'),period=by('library-period'),report=by('print-report');
  const kindFilter=by('library-kind'),from=by('library-from'),through=by('library-to');
@@ -28,7 +38,7 @@
  }
  form.addEventListener('input',()=>{changes++;draftState();});
  function canSwitch(){
-  if(saving||locked||readOnly||by('export-journal').disabled)return false;
+  if(saving||locked||readOnly)return false;
   if(uncertain){status.textContent='Tap Save again to check the earlier attempt first.';return false;}
   return changes===clean||window.confirm('Discard the unsaved changes in this draft?');
  }
@@ -63,7 +73,7 @@
  const hexBytes=v=>Uint8Array.from(v.match(/.{2}/g).map(x=>parseInt(x,16)));
  const bytesHex=b=>Array.from(b,b=>b.toString(16).padStart(2,'0')).join('');
  const randomHex=n=>bytesHex(crypto.getRandomValues(new Uint8Array(n)));
- const enc=new TextEncoder(),dec=new TextDecoder();
+ const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
  async function derive(code,salt){
   const base=await crypto.subtle.importKey('raw',enc.encode(code),{name:'PBKDF2'},false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:hexBytes(salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['wrapKey','unwrapKey']);
@@ -100,19 +110,27 @@
  function lock(message='Journal locked.'){
   epoch++;
   clearDeletion();
+  by('retry-library').disabled=false;
   saving=false;uncertain=null;
   clearSetup();
   input.value='';
   resetEditor();
   resetFilters();visible=[];chosen.clear();updateSelection();
   closeReport(false);by('library-count').textContent='';
-  key=null;cache=[];locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
+  key=null;cache=[];libraryHealth(0);locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
  async function decryptEntry(record){
   if(!key)return null;
+  if(!record||typeof record.entryId!=='string'||!/^reflect-[a-f0-9]{32}$/.test(record.entryId)||
+   !Number.isSafeInteger(record.revision)||record.revision<1||record.revision>2147483647||
+   typeof record.iv!=='string'||!/^[a-f0-9]{24}$/.test(record.iv)||
+   typeof record.ciphertext!=='string'||record.ciphertext.length<34||record.ciphertext.length>60034||
+   record.ciphertext.length%2||!/^[a-f0-9]+$/.test(record.ciphertext))throw Error('invalid_entry');
   const aad=enc.encode('reflect-entry:'+record.entryId+':'+record.revision);
   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:hexBytes(record.iv),additionalData:aad,tagLength:128},key,hexBytes(record.ciphertext));
-  const data=JSON.parse(dec.decode(bytes));if(!data||typeof data.text!=='string'||data.text.length>20000||typeof data.title!=='string'||typeof data.date!=='string'||!/^(free|gratitude|small-victory|memory|future|weekly|monthly)$/.test(data.kind))throw Error('invalid_entry');
+  let data;
+  try{data=JSON.parse(dec.decode(bytes));}catch{throw Error('invalid_entry');}
+  if(!data||typeof data.text!=='string'||data.text.length>20000||typeof data.title!=='string'||typeof data.date!=='string'||!/^(free|gratitude|small-victory|memory|future|weekly|monthly)$/.test(data.kind))throw Error('invalid_entry');
   return {...data,entryId:record.entryId,revision:record.revision,createdAt:record.createdAt,updatedAt:record.updatedAt};
  }
  async function loadEntries(){
@@ -121,15 +139,21 @@
   const rows=[];
   for(const record of data.entries){
    if(!current(version)||locked)return;
-   rows.push(await decryptEntry(record));
+   try{
+    rows.push(await decryptEntry(record));
+   }catch(error){
+    // Only isolate failures specific to this record. Never reinterpret a
+    // network, session, vault or general runtime failure as a missing entry.
+    if(error.name!=='OperationError'&&error.message!=='invalid_entry')throw error;
+   }
   }
   if(!current(version)||locked)return;
   if(data.readOnly===true)setOwnerMode(true);
-  cache=rows.filter(Boolean);renderEntries();
+  cache=rows.filter(Boolean);libraryHealth(data.entries.length-cache.length);renderEntries();
   return true;
  }
  function updateSelection(){
-  by('library-count').textContent=visible.length+' of '+cache.length+' shown · '+chosen.size+' selected';
+  by('library-count').textContent=visible.length+' of '+cache.length+(unreadable?' readable shown · ':' shown · ')+chosen.size+' selected';
   printButton.disabled=!chosen.size;
   selectButton.disabled=!visible.length;
   selectButton.textContent=visible.length&&chosen.size===visible.length?'Clear selection':'Select all shown';
@@ -174,7 +198,7 @@
    by('library-count').textContent=!from.value||!through.value?'Choose both dates to see entries.':'The end date must be on or after the start date.';
    return;
   }
-  if(!visible.length){const p=document.createElement('p');p.textContent=cache.length?'No matches. Try clearing your filters.':'No private reflections saved yet.';entries.append(p);return;}
+  if(!visible.length){const p=document.createElement('p');p.textContent=cache.length?'No matches. Try clearing your filters.':unreadable?'No entries could be opened. Check your entries again.':'No private reflections saved yet.';entries.append(p);return;}
   for(const item of visible){
    const article=document.createElement('article');article.className='entry';
    const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date+' · '+types[item.kind];
@@ -197,7 +221,7 @@
    });
    const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.addEventListener('click',async()=>{
     if(form.dataset.entryId===item.entryId&&changes!==clean){status.textContent='Save or discard your draft before deleting this entry.';return;}
-    if(saving||locked||uncertain||download.disabled||!window.confirm('Delete this private reflection?'))return;
+    if(saving||locked||uncertain||!window.confirm('Delete this private reflection?'))return;
     const version=epoch;
     saving=true;
     let deleted=false;
@@ -359,8 +383,12 @@
   }
  });
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(saving||download.disabled)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
+  e.preventDefault();if(saving)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
   const version=epoch;
+  if(unreadable&&form.dataset.entryId&&!cache.some(row=>row.entryId===form.dataset.entryId)){
+   status.textContent='This entry could not be reopened. Your draft is still here. Check entries again before saving.';
+   return;
+  }
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   saving=true;
   const submittedAt=changes;
@@ -438,6 +466,21 @@
   }
  });
  const download=by('export-journal');
+ const retryLibrary=by('retry-library');
+ retryLibrary.addEventListener('click',async()=>{
+  if(!key||locked||saving||previewSelection||!unreadable)return;
+  const version=epoch;
+  saving=true;retryLibrary.disabled=true;
+  try{
+   if(!await loadEntries()||!current(version))return;
+   status.textContent=unreadable?'Some entries still could not be opened.':'All saved entries opened.';
+  }catch{
+   if(current(version))status.textContent='Could not refresh your journal. Check your connection and try again.';
+  }finally{
+   if(version===epoch)saving=false;
+   retryLibrary.disabled=false;
+  }
+ });
  const selectedFormat=by('selected-format'),selectedStatus=by('selected-status');
  function downloadEntries(rows,format,selected){
   const items=rows.map(({date,title,kind,text})=>({date,title,kind,text}));
@@ -456,17 +499,19 @@
   }finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  }
  download.addEventListener('click',async()=>{
-  if(!key||locked||saving||download.disabled||previewSelection)return;
+  if(!key||locked||saving||previewSelection)return;
+  if(unreadable){retryLibrary.focus();return;}
   if(!window.confirm('Download every saved entry, including entries outside your filters, as an unencrypted JSON file? Anyone with the file can read it.'))return;
   const version=epoch;
-  download.disabled=true;
+  saving=true;download.disabled=true;
   try{
    if(!await loadEntries()||!current(version)||locked)return;
+   if(unreadable){status.textContent='Full download stopped because some entries could not be opened.';return;}
    if(!cache.length){status.textContent='There are no saved entries to download.';return;}
    downloadEntries(cache,'json',false);
    status.textContent='Download requested. Keep your copy private.';
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
-  finally{download.disabled=false;}
+  finally{if(version===epoch){saving=false;download.disabled=unreadable>0;}}
  });
  for(const range of ['week','month']){
   by('review-'+range).addEventListener('click',()=>prepareReport('preview',range));
@@ -579,7 +624,7 @@
  async function prepareReport(output,range=null){
   const exporting=output==='download',printing=output==='print';
   const recheck=printing||exporting;
-  if(locked||saving||(!range&&!chosen.size)||download.disabled||recheck!==!!previewSelection)return;
+  if(locked||saving||(!range&&!chosen.size)||recheck!==!!previewSelection)return;
   const version=epoch,requested=previewSelection||new Map(chosen);
   if(range){resetFilters(range);applyFilters();requested.clear();}
   if(recheck)stopReading();
@@ -599,7 +644,7 @@
      status.textContent='Your filters changed. Choose entries to review.';return;
     }
     if(!visible.length){
-     status.textContent=range==='week'?'No entries in the last seven days.':'No entries yet this month.';
+     status.textContent=unreadable?'No readable entries for this period.':range==='week'?'No entries in the last seven days.':'No entries yet this month.';
      return;
     }
     for(const item of visible){chosen.set(item.entryId,item.revision);requested.set(item.entryId,item.revision);}
