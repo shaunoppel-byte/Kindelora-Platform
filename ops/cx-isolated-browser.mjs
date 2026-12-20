@@ -129,6 +129,21 @@ try {
    });
    const p=await ctx.newPage();
    p.setDefaultTimeout(8000);
+   async function selectionFile(format){
+    await p.locator('#selected-format').selectOption(format);
+    p.once('dialog',dialog=>dialog.accept());
+    const pending=p.waitForEvent('download');
+    await p.locator('#download-selected').click();
+    const file=await pending;
+    assert.equal(file.suggestedFilename(),'kindelora-reflect-selection.'+format);
+    const chunks=[];
+    for await(const chunk of await file.createReadStream())chunks.push(chunk);
+    await file.delete();
+    const output=Buffer.concat(chunks).toString('utf8');
+    assert.ok(!output.includes(code));
+    assert.doesNotMatch(output,/entryId|ciphertext|wrappedKey|UNSAVEDPRIVATEWORDS/);
+    return output;
+   }
    if(controlled){
     await p.goto(local+'/offline.html');
     await p.evaluate(async()=>{
@@ -213,6 +228,9 @@ try {
     for(const format of ['A4','Letter']){
      await p.locator('#print-journal').click();
      await p.locator('#report-preview').waitFor();
+     const output=await selectionFile(format==='A4'?'txt':'json');
+     assert.doesNotMatch(output,/Synthetic journal only/);
+     assert.deepEqual(output.match(/SyntheticLine[0-9]+/g),lines);
      const pdf=await p.pdf({format,printBackground:true});
      const text=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'});
      const pages=text.trim().split('\f');
@@ -278,7 +296,6 @@ try {
    assert.ok(await p.locator('#entry-form').isHidden());
    assert.equal(await p.getByRole('button',{name:'Edit',exact:true}).count(),0);
    assert.ok(await p.locator('#lock-vault').isVisible());
-   p.once('dialog',dialog=>dialog.accept());
    await p.locator('#entries input[type=checkbox]').check();
    await p.evaluate(()=>{
     window.print=()=>{window.printSnapshot=document.querySelector('#print-report').textContent;};
@@ -288,6 +305,12 @@ try {
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    assert.ok(await p.locator('#write-review').isHidden());
    console.log('REFLECT weekly review and owner limits passed at width '+width);
+   const selected=JSON.parse(await selectionFile('json'));
+   assert.equal(selected.entries.length,1);
+   assert.equal(selected.entries[0].text,'Synthetic journal only');
+   assert.match(await selectionFile('txt'),/Synthetic journal only/);
+   console.log('REFLECT selected text and JSON verified at width '+width);
+   p.once('dialog',dialog=>dialog.accept());
    await p.locator('#confirm-print').click();
    await p.waitForFunction(()=>window.printSnapshot?.includes('Synthetic journal only'));
    assert.equal(await p.locator('#print-report').textContent(),'');
