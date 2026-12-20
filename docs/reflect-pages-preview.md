@@ -1,0 +1,17 @@
+# REFLECT Phase 2A Pages preview
+
+This PR does not grant access. The existing Pages functions use DB for members, sessions, trials and the journal. The journal foreign keys require members in the same database. The separate Worker stack is outside this test. Neither a Pages deployment nor a passing offline run proves native acceptance.
+
+## Offline verification
+
+Use Node 24 for node --test tests/reflect-phase2a.test.mjs. Run node ops/reflect-browser-integration.mjs with Playwright and Chromium installed. The existing CX browser job imports that journey. It intercepts browser requests in process, uses a fresh SQLite fixture per viewport and seeds synthetic sessions. It does not test login, production D1, an installed app or a real device.
+
+## Guarded staging acceptance
+
+Keep disabled until staging execution is authorized. Never set preview mode or create the permit table on production. Do not change Worker execution flags. Use only an isolated synthetic preview DB, a preview-only session secret and a reviewed immutable deployment. Verify the exact commit, D1 identity, synthetic-only membership, existing session and trial schemas, recovery point, capacity and rollback plan before any writes. Stop on identity mismatch or missing evidence.
+
+1. Review the member-linked journal migration and ops/reflect-preview-permit.sql for the disposable preview DB. The latter creates an empty table. Confirm the preview has no payments or report bindings. The synthetic preview needs its own verified trial configuration for card-free acceptance.
+2. Only in an approved preview set REFLECT_PREVIEW_MODE to synthetic-only. Record the resulting eight-hex deployment URL. Branch aliases are refused. Verify no access before a permit.
+3. A single operator-issued row must match that exact HTTPS origin without a path, singleton 1, integer issued_ms and expires_ms in UTC epoch milliseconds, for at most one hour. Shorten the window where practical. Do not renew automatically. Verify a different deployment, missing session and wrong origin fail.
+4. With synthetic accounts verify trial, setup, saved recovery, write, switch accounts, lock, reopen, end trial, read-only export and deletion. Check no plaintext or recovery code appears in requests, logs or storage. Verify rollback, physical installed app behaviour and privacy review separately.
+5. Revoke the row first. Verify 403 on fresh journal requests to the same deployment and close test tabs. Remove preview mode, retire test sessions and clear synthetic data under the approved plan. Revocation cannot erase an already displayed page or downloaded copy. Revert the whole PR for code rollback. No production schema or entitlement change is required for rollback.

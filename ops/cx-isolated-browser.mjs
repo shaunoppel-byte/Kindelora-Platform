@@ -84,7 +84,7 @@ try {
    assert.match(await p.locator('#kc-plus-identity').innerText(),/PLUS MEMBER/);
   }
  }finally{await member.close();}
- // Exercise the actual journal script against isolated, in-memory browser fixtures.
+// Exercise the actual journal script against isolated, in-memory browser fixtures.
  for(const width of [320,360,390,393,412,430,768,1440]){
   const controlled=width===390;
   const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
@@ -438,3 +438,6 @@ try {
   }finally{await ctx.close();}
  }
 } finally {await browser.close();}
+
+// Exercise the same client against real Pages functions after the mocked failure scenarios.
+await import('./reflect-browser-integration.mjs');

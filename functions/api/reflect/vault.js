@@ -1,5 +1,5 @@
-import {reply,ready,originOK,hash} from '../member/_auth.js';
-import {journalPrincipal,vaultIdentity as identity} from '../../_lib/reflect-access.mjs';
+import {reply,ready,hash} from '../member/_auth.js';
+import {journalOrigin,journalPrincipal,vaultIdentity as identity} from '../../_lib/reflect-access.mjs';
 
 const headers={'cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff'};
 const fail=(status,reason)=>reply({error:reason},status,headers);
@@ -18,7 +18,7 @@ async function snapshot(db,owner){
 }
 
 export async function onRequestGet({request,env}){
- if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+ if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
  if(!ready(env)||typeof env.DB.prepare!=='function')return fail(503,'vault_unavailable');
  let user;try{user=await journalPrincipal(request,env,{existingOwner:true})}catch{return fail(503,'access_unavailable')}
  if(!user)return fail(401,'sign_in');
@@ -35,7 +35,7 @@ export async function onRequestGet({request,env}){
 }
 
 export async function onRequestPut({request,env}){
- if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+ if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
  if(!ready(env)||typeof env.DB.prepare!=='function')return fail(503,'vault_unavailable');
  if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return fail(415,'json_required');
  let user;try{user=await journalPrincipal(request,env)}catch{return fail(503,'access_unavailable')}
@@ -55,7 +55,7 @@ export async function onRequestPut({request,env}){
 }
 
 export async function onRequestDelete({request,env}){
- if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+ if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
  if(!ready(env)||typeof env.DB.prepare!=='function')return fail(503,'vault_unavailable');
  let user;try{user=await journalPrincipal(request,env,{existingOwner:true})}catch{return fail(503,'access_unavailable')}
  if(!user)return fail(401,'sign_in');

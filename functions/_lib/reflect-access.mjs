@@ -20,3 +20,22 @@ export async function journalPrincipal(request,env,{existingOwner=false}={}){
 
 // A concurrency check only. The authenticated principal always supplies owner.
 export const vaultIdentity=(owner,row)=>hash(JSON.stringify([owner,row.wrapped_key,row.salt,row.iv]));
+
+// A preview needs two independent controls: explicit configuration and a
+// short-lived permit in its synthetic DB. Production never needs that table.
+export async function journalOrigin(request,env){
+ const origin=new URL(request.url).origin;
+ if(request.headers.get('origin')!==origin)return false;
+ if(origin==='https://kindelora.pages.dev')return true;
+ if(!/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(origin)||
+    env?.REFLECT_PREVIEW_MODE!=='synthetic-only'||!env.DB||env.PAYFAST_SANDBOX_DB||env.REPORT_INTAKE_DB)return false;
+ try{
+  const permit=await env.DB.prepare(
+   'SELECT origin,issued_ms,expires_ms FROM reflect_preview_permit WHERE singleton=1 AND origin=?'
+  ).bind(origin).first();
+  const now=Date.now();
+  return permit?.origin===origin&&Number.isSafeInteger(permit.expires_ms)&&
+   Number.isSafeInteger(permit.issued_ms)&&permit.issued_ms<=now&&
+   permit.expires_ms>now&&permit.expires_ms-permit.issued_ms<=3600000;
+ }catch{return false;}
+}
