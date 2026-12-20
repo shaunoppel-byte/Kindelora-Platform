@@ -48,10 +48,14 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 
 #review-tools{border:1px solid #d7b87377;padding:1rem;border-radius:16px;margin:1rem 0;background:#12352f}
 #review-position{margin-top:0;color:#efcf8a}
-#review-prompt{display:block;width:100%;min-height:48px;margin:.6rem 0 1rem;padding:.6rem;border-radius:10px;background:#092720;color:#fffaf0}
+#review-prompt,#monthly-prompt{display:block;width:100%;min-height:48px;margin:.6rem 0 1rem;padding:.6rem;border-radius:10px;background:#092720;color:#fffaf0}
 #review-tools [hidden]{display:none!important}
 #voice-status{font-size:.92rem;line-height:1.5}
 @media screen{
  #print-report [data-review="other"]{display:none}
 }
 @media print{#review-tools{display:none!important}}
+
+#custom-dates:not([hidden]){display:grid;gap:.6rem;min-width:0}
+#custom-dates input{min-width:0;max-width:100%}
+#review-tools select{max-width:100%}
