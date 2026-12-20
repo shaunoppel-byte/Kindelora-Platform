@@ -326,8 +326,12 @@ try {
     }finally{
      await lifecycle.send('Page.setWebLifecycleState',{state:'active'});
      await lifecycle.detach();
+     await p.bringToFront();
     }
-    await p.locator('#recovery-input').waitFor();
+    await p.locator('#recovery-input').waitFor().catch(async error=>{
+     console.log('Resume state',await p.evaluate(()=>({visibility:document.visibilityState,online:navigator.onLine,locked:document.querySelector('#journal-panel').hidden,retry:!document.querySelector('#retry-access').hidden})));
+     throw error;
+    });
     assert.ok(await p.locator('#journal-panel').isHidden());
     assert.equal(await p.locator('#entry-text').inputValue(),'');
     assert.equal(await p.locator('#library-search').inputValue(),'');

@@ -125,7 +125,8 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  const unapproved=await audit();
  assert.equal(unapproved.missing_trial_objects,0);
  assert.equal(unapproved.sessions_outside_roster,3);
- const grant=()=>DB.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').bind(host,Date.now(),Date.now()+300000).run();
+ // Model a settled permit: both aggregate checks intentionally exclude the first partial second.
+ const grant=()=>DB.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').bind(host,Date.now()-2000,Date.now()+300000).run();
  const enroll=()=>DB.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').bind(id).run();
  assert.equal((await previewUser(create,'PUT',vault)).status,403);
  await grant();

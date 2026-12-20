@@ -841,6 +841,7 @@
   status.textContent='Journal locked while the app was paused.';
  });
  document.addEventListener('resume',reconnect);
+ window.addEventListener('focus',reconnect);
  window.addEventListener('offline',disconnect);
  window.addEventListener('online',reconnect);
  window.addEventListener('pageshow',event=>{
