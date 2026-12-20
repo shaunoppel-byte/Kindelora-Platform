@@ -109,7 +109,9 @@ try {
      }
      if(req.method()==='POST'&&url.pathname==='/api/reflect/entries'){
       records.push(req.postDataJSON());
-      return send({saved:true});
+      if(controlled)return route.abort('failed');
+      const {entryId,revision}=records.at(-1);
+      return send({saved:true,entryId,revision});
      }
     }
     unexpected.push(url.pathname);
@@ -138,6 +140,8 @@ try {
    await p.locator('#entry-form button[type=submit]').click();
    await p.locator('#entries article').waitFor();
    assert.equal(records.length,1);
+   assert.equal(await p.locator('#entry-form').getAttribute('data-revision'),'1');
+   if(controlled)console.log('REFLECT verified a lost response without replaying the save');
    assert.ok(!JSON.stringify([vault,records]).includes(code));
    assert.ok(!JSON.stringify(records).includes('Synthetic journal only'));
    await p.locator('#lock-vault').click();
