@@ -91,6 +91,7 @@ try {
   try{
    const local='http://127.0.0.1:8765';
    let vault=null,records=[],ended=false,interruptRead=false,writes=0;
+   let setupWrites=0;
    const unexpected=[];
    await ctx.route('**/*',async route=>{
     const req=route.request(), url=new URL(req.url());
@@ -113,7 +114,9 @@ try {
       if(target==='entries')return send({entries:records,readOnly:ended});
      }
      if(req.method()==='PUT'&&url.pathname==='/api/reflect/vault'&&!vault){
+      setupWrites++;
       vault={available:true,vaultId:'cd'.repeat(32),...req.postDataJSON()};
+      if(width===412)return route.abort('failed');
       return send({available:true,vaultId:vault.vaultId});
      }
      if(req.method()==='DELETE'&&url.pathname==='/api/reflect/vault'&&req.headers()['x-reflect-delete-confirmation']==='ab'.repeat(32)){
@@ -169,9 +172,29 @@ try {
    assert.equal(code.length,48);
    assert.equal(vault,null);
    assert.ok(await p.locator('#confirm-vault').isDisabled());
+   const recoveryDownload=p.waitForEvent('download');
+   await p.locator('#download-recovery').click();
+   const recoveryFile=await recoveryDownload;
+   const recoveryStream=await recoveryFile.createReadStream();
+   let savedCopy='';
+   for await(const chunk of recoveryStream)savedCopy+=chunk.toString();
+   await recoveryFile.delete();
+   assert.ok(savedCopy.includes(code));
+   await p.locator('#backup-copy').fill(code.slice(1));
+   await p.locator('#check-backup').click();
+   assert.match(await p.locator('#backup-result').textContent(),/does not match/);
+   await p.locator('#backup-copy').fill(savedCopy);
+   await p.locator('#check-backup').click();
+   assert.match(await p.locator('#backup-result').textContent(),/copy matches/);
+   assert.equal(await p.locator('#backup-copy').inputValue(),'');
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.equal(setupWrites,0);
    await p.locator('#backup-ack').check();
    await p.locator('#confirm-vault').click();
    await p.locator('#entries p').waitFor();
+   assert.equal(setupWrites,1);
+   assert.equal(await p.locator('#backup-result').textContent(),'');
+   console.log('REFLECT saved recovery file verified at width '+width);
    await p.locator('#entry-text').fill('Synthetic journal only');
    await p.locator('#entry-form button[type=submit]').click();
    if(width===360){
@@ -267,7 +290,7 @@ try {
    assert.equal(await p.locator('#entry-text').inputValue(),'');
    assert.equal(await p.locator('#library-search').inputValue(),'');
    assert.equal(await p.locator('#recovery-code').textContent(),'');
-   await p.locator('#recovery-input').fill(code);
+   await p.locator('#recovery-input').fill(savedCopy);
    await p.locator('#unlock-vault').click();
    await p.locator('#entries article p').waitFor();
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
