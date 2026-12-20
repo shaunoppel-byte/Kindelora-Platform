@@ -25,14 +25,19 @@ export async function onRequestPost({request,env}){
  let b;try{b=JSON.parse(raw)}catch{return fail(400,'invalid_json')}
  if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).sort().join(',')!=='ciphertext,entryId,iv,revision'||!id(b.entryId)||!Number.isSafeInteger(b.revision)||b.revision<1||b.revision>2147483647||!hex(b.iv)||b.iv.length!==24||!hex(b.ciphertext)||b.ciphertext.length<34||b.ciphertext.length>60034)return fail(400,'invalid_entry');
  try{
-  const existing=await env.DB.prepare('SELECT revision FROM reflect_entries WHERE member_id=? AND entry_id=?').bind(user.id,b.entryId).first();
-  if(existing&&b.revision<=existing.revision)return fail(409,'revision_conflict');
-  const r=await env.DB.prepare(`INSERT INTO reflect_entries(member_id,entry_id,revision,iv,ciphertext,updated_at)
-   SELECT ?,?,?,?,?,CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM reflect_vaults WHERE member_id=?)
-   ON CONFLICT(member_id,entry_id) DO UPDATE SET revision=excluded.revision,iv=excluded.iv,ciphertext=excluded.ciphertext,updated_at=CURRENT_TIMESTAMP
-   WHERE excluded.revision>reflect_entries.revision`).bind(user.id,b.entryId,b.revision,b.iv,b.ciphertext,user.id).run();
-  if(r?.success!==true)return fail(503,'journal_unavailable');
-  if(r.meta?.changes===0)return fail(409,'revision_conflict');
+  // A create must never replace a row. An update must never insert one.
+  const statement=b.revision===1
+   ?env.DB.prepare(`INSERT INTO reflect_entries(member_id,entry_id,revision,iv,ciphertext,updated_at)
+      SELECT ?,?,1,?,?,CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM reflect_vaults WHERE member_id=?)
+      ON CONFLICT(member_id,entry_id) DO NOTHING`)
+     .bind(user.id,b.entryId,b.iv,b.ciphertext,user.id)
+   :env.DB.prepare(`UPDATE reflect_entries SET revision=?,iv=?,ciphertext=?,updated_at=CURRENT_TIMESTAMP
+      WHERE member_id=? AND entry_id=? AND revision=?
+      AND EXISTS (SELECT 1 FROM reflect_vaults WHERE member_id=?)`)
+     .bind(b.revision,b.iv,b.ciphertext,user.id,b.entryId,b.revision-1,user.id);
+  const r=await statement.run();
+  if(r?.success!==true||![0,1].includes(r.meta?.changes))return fail(503,'journal_unavailable');
+  if(r.meta.changes===0)return fail(409,'revision_conflict');
   return reply({saved:true,entryId:b.entryId,revision:b.revision},200,headers);
  }catch{return fail(503,'journal_unavailable')}
 }
