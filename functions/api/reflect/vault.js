@@ -36,8 +36,10 @@ export async function onRequestPut({request,env}){
  try{
   const r=await env.DB.prepare(`INSERT INTO reflect_vaults(member_id,wrapped_key,salt,iv,kdf_iterations,updated_at)
    VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)
-   ON CONFLICT(member_id) DO UPDATE SET wrapped_key=excluded.wrapped_key,salt=excluded.salt,iv=excluded.iv,kdf_iterations=excluded.kdf_iterations,updated_at=CURRENT_TIMESTAMP`).bind(user.id,b.wrappedKey,b.salt,b.iv,b.kdfIterations).run();
-  return r?.success?reply({available:true},200,headers):fail(503,'vault_unavailable');
+   ON CONFLICT(member_id) DO NOTHING`).bind(user.id,b.wrappedKey,b.salt,b.iv,b.kdfIterations).run();
+  if(!r?.success)return fail(503,'vault_unavailable');
+  if(r.meta?.changes===0)return fail(409,'vault_exists');
+  return r.meta?.changes===1?reply({available:true},200,headers):fail(503,'vault_unavailable');
  }catch{return fail(503,'vault_unavailable')}
 }
 
