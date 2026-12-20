@@ -1,5 +1,5 @@
-import {reply,originOK} from '../member/_auth.js';
-import {journalPrincipal,vaultIdentity} from '../../_lib/reflect-access.mjs';
+import {reply} from '../member/_auth.js';
+import {journalOrigin,journalPrincipal,vaultIdentity} from '../../_lib/reflect-access.mjs';
 
 const headers={'cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff'};
 const fail=(status,reason)=>reply({error:reason},status,headers);
@@ -16,7 +16,7 @@ async function checkVault(request,db,owner){
  return {args:[owner,row.wrapped_key,row.salt,row.iv]};
 }
 export async function onRequestGet({request,env}){
- if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+ if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
  let user;try{user=await journalPrincipal(request,env,{existingOwner:true})}catch{return fail(503,'access_unavailable')}
  if(!user)return fail(401,'sign_in');
  try{
@@ -35,7 +35,7 @@ export async function onRequestGet({request,env}){
  }catch{return fail(503,'journal_unavailable')}
 }
 export async function onRequestPost({request,env}){
- if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+ if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
  if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return fail(415,'json_required');
  let user;try{user=await journalPrincipal(request,env)}catch{return fail(503,'access_unavailable')}
  if(!user)return fail(401,'sign_in');
@@ -64,7 +64,7 @@ export async function onRequestPost({request,env}){
 }
 
  export async function onRequestDelete({request,env}){
-  if(!originOK(request)||new URL(request.url).origin!=='https://kindelora.pages.dev')return fail(403,'invalid_origin');
+  if(!await journalOrigin(request,env))return fail(403,'invalid_origin');
   if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return fail(415,'json_required');
   let user;try{user=await journalPrincipal(request,env,{existingOwner:true})}catch{return fail(503,'access_unavailable')}
   if(!user)return fail(401,'sign_in');

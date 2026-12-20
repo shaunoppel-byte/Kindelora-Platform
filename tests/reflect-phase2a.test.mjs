@@ -1160,3 +1160,43 @@ test('exact entry budget includes metadata, UTF-8, JSON escaping and authenticat
  assert.equal(by('save-entry').disabled,true);
  assert.equal(by('entry-text').value.length,20001);
 });
+
+test('preview requires a pinned deployment, synthetic DB permit and an ordinary session on each route',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor('reflect-member-a');
+ const host='https://1234abcd.kindelora.pages.dev';
+ const call=(method,handler,url=host,from=url,session=cookie)=>handler({env,request:new Request(url+'/api/reflect/'+(handler===privateRead?'read':'vault'),{method,headers:{origin:from,cookie:session,'x-reflect-read':'vault'}})});
+ const endpoints=[['GET',vaultGet],['PUT',vaultPut],['DELETE',vaultDelete],['GET',entriesGet],['POST',entriesPost],['DELETE',entriesDelete],['POST',privateRead]];
+ const denied=async()=>{for(const args of endpoints)assert.equal((await call(...args)).status,403)};
+ await denied();
+ env.REFLECT_PREVIEW_MODE='synthetic-only';
+ await denied();
+ delete env.PAYFAST_SANDBOX_DB;
+ await denied();
+ sql.exec(readFileSync(new URL('../ops/reflect-preview-permit.sql',import.meta.url),'utf8'));
+ const now=Date.now();
+ const permit=(url,start=now,end=now+600000)=>sql.prepare('INSERT OR REPLACE INTO reflect_preview_permit VALUES(1,?,?,?)').run(url,start,end);
+ await denied();
+ permit(host,now-60000,now-1);await denied();
+ permit(host,now+60000);await denied();
+ permit('https://aaaaaaaa.kindelora.pages.dev');await denied();
+ permit(host);
+ env.REPORT_INTAKE_DB={};await denied();delete env.REPORT_INTAKE_DB;
+ env.PAYFAST_SANDBOX_DB={};await denied();delete env.PAYFAST_SANDBOX_DB;
+ delete env.REFLECT_PREVIEW_MODE;await denied();
+ for(const bad of ['https://main.kindelora.pages.dev','https://1234abcd.kindelora.pages.dev.invalid','http://1234abcd.kindelora.pages.dev','https://1234abcd.kindelora.pages.dev:8080']){
+  env.REFLECT_PREVIEW_MODE='synthetic-only';permit(bad);
+  assert.equal((await call('POST',privateRead,bad)).status,403);
+ }
+ env.REFLECT_PREVIEW_MODE='synthetic-only';permit(host);
+ assert.equal((await call('POST',privateRead,host,origin)).status,403);
+ assert.equal((await call('POST',privateRead,origin,host)).status,403);
+ assert.equal((await call('POST',privateRead,host,host,'')).status,401);
+ assert.equal((await call('POST',privateRead)).status,200);
+ const request=new Request(host+'/api/reflect/vault',{method:'PUT',headers:{origin:host,cookie,'content-type':'application/json'},body:JSON.stringify({wrappedKey:'ab'.repeat(48),salt:'cd'.repeat(32),iv:'ef'.repeat(12),kdfIterations:250000})});
+ assert.equal((await vaultPut({request,env})).status,200);
+ sql.exec('DELETE FROM reflect_preview_permit');
+ await denied();
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,1);
+ assert.equal((await call('POST',privateRead,origin)).status,200);
+});
