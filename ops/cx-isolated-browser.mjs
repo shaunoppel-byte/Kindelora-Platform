@@ -1,4 +1,5 @@
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -84,10 +85,30 @@ try {
    assert.match(await p.locator('#kc-plus-identity').innerText(),/PLUS MEMBER/);
   }
  }finally{await member.close();}
+// Chromium's headless shell keeps its single page visible. Use a real
+// background tab under the CI virtual display for the suspension scenario.
+async function displayBrowser(){
+ let display;
+ const env={...process.env};
+ try{
+  if(process.platform==='linux'&&!env.DISPLAY){
+   display=spawn('Xvfb',['-displayfd','1','-screen','0','1440x1024x24','-nolisten','tcp'],{stdio:['ignore','pipe','inherit']});
+   const number=await Promise.race([
+    once(display.stdout,'data').then(([chunk])=>chunk.toString().trim()),
+    once(display,'exit').then(()=>{throw Error('Virtual display unavailable')})
+   ]);
+   assert.match(number,/^\d+$/);
+   env.DISPLAY=':'+number;
+  }
+  const app=await chromium.launch({headless:false,env,executablePath:env.BROWSER_BIN||undefined});
+  return {app,async close(){try{await app.close()}finally{display?.kill()}}};
+ }catch(error){display?.kill();throw error;}
+}
 // Exercise the actual journal script against isolated, in-memory browser fixtures.
  for(const width of [320,360,390,393,412,430,768,1440]){
   const controlled=width===390;
-  const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
+  const headed=controlled?await displayBrowser():null;
+  const ctx=await (headed?.app||browser).newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
   try{
    const local='http://127.0.0.1:8765';
    let vault=null,records=[],ended=false,interruptRead=false,writes=0;
@@ -330,6 +351,9 @@ try {
     const beforePause=writes;
     await p.locator('#entry-text').fill('Unsaved paused fixture');
     await p.locator('#library-search').fill('Private filter');
+    const foreground=await ctx.newPage();
+    await foreground.bringToFront();
+    await p.waitForFunction(()=>document.hidden,null,{polling:100,timeout:5000});
     try{
      await lifecycle.send('Page.setWebLifecycleState',{state:'frozen'});
     }finally{
@@ -337,6 +361,7 @@ try {
      await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:true});
      await lifecycle.detach();
      await p.bringToFront();
+     await foreground.close();
     }
     const signals=await p.evaluate(()=>window.lifecycleEvidence);
     console.log('Chromium lifecycle events',JSON.stringify(signals));
@@ -475,7 +500,7 @@ try {
    console.log('REFLECT expired owner read and download passed at width '+width);
    assert.deepEqual(unexpected,[]);
    console.log('REFLECT synthetic create, save, lock and reopen passed at width '+width);
-  }finally{await ctx.close();}
+  }finally{try{await ctx.close()}finally{await headed?.close()}}
  }
 } finally {await browser.close();}
 
