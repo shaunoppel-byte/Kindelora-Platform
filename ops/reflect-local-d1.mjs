@@ -1,0 +1,107 @@
+// Synthetic, disposable workerd D1. No remote bindings, network requests or deployment.
+import {getPlatformProxy} from 'wrangler';
+import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import {hash,random} from '../functions/api/member/_auth.js';
+import {onRequestPut as create,onRequestDelete as removeVault} from '../functions/api/reflect/vault.js';
+import {onRequestPost as save,onRequestDelete as removeEntry} from '../functions/api/reflect/entries.js';
+import {onRequestPost as read} from '../functions/api/reflect/read.js';
+import {startComplimentaryTrial,endComplimentaryTrial} from '../functions/_lib/plus-complimentary-trial.mjs';
+
+const root=await mkdtemp(join(tmpdir(),'reflect-local-'));
+const configPath=join(root,'wrangler.json');
+let proxy;
+try{
+ await writeFile(configPath,JSON.stringify({
+  name:'reflect-isolated-local-test',compatibility_date:'2026-01-01',
+  d1_databases:[{binding:'DB',database_name:'reflect-local-test',database_id:'00000000-0000-4000-8000-000000000002',remote:false}]
+ }));
+ proxy=await getPlatformProxy({configPath,persist:false,remoteBindings:false});
+ const DB=proxy.env.DB;
+ const env={DB,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:random(),PAYFAST_SANDBOX_DB:{},
+  KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',
+  KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
+ const base=`CREATE TABLE members(id TEXT PRIMARY KEY,email_normalized TEXT,email_verified_at TEXT,disabled_at TEXT);
+ CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT);
+ CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
+ CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
+ CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
+ CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
+ CREATE TABLE plus_trial_reservations(member_id TEXT,brand TEXT);`;
+ async function apply(ddl){
+  const statements=JSON.parse(execFileSync('python3',['-c',`import json,sqlite3,sys
+buf=""; out=[]
+for line in sys.stdin:
+ buf+=line
+ if sqlite3.complete_statement(buf):
+  out.append(buf);buf=""
+assert not buf.strip()
+print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
+  for(const sql of statements)assert.equal((await DB.prepare(sql).run()).success,true);
+ }
+ await apply(base);
+ await apply(await readFile(new URL('./complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
+ const migration=await readFile(new URL('../migrations/20261219_reflect_phase2a.sql',import.meta.url),'utf8');
+ await apply(migration);
+ const origin='https://kindelora.pages.dev';
+ async function session(id){
+  const token=random();
+  await DB.prepare('INSERT INTO members VALUES(?,?,?,NULL)').bind(id,id+'@example.invalid',new Date().toISOString()).run();
+  await DB.prepare('INSERT INTO member_sessions VALUES(?,?,?)').bind(await hash(token+env.MEMBER_AUTH_PEPPER),id,new Date(Date.now()+600000).toISOString()).run();
+  assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
+  return async (handler,method,payload,target)=>{
+   const headers={origin,cookie:'kindelora_session='+token,'content-type':'application/json'};
+   if(target)headers['x-reflect-read']=target;
+   const path=handler===read?'read':handler===create||handler===removeVault?'vault':'entries';
+   const request=new Request(origin+'/api/reflect/'+path,{method,headers,body:JSON.stringify(payload)});
+   const result=await handler({env,request});
+   assert.match(result.headers.get('cache-control'),/no-store/);
+   return {status:result.status,data:await result.json()};
+  };
+ }
+ const a=await session('local-member-one'),b=await session('local-member-two');
+ const vault={wrappedKey:'ab'.repeat(48),salt:random(),iv:random().slice(0,24),kdfIterations:250000};
+ const item={entryId:'reflect-'+random().slice(0,32),revision:1,iv:random().slice(0,24),ciphertext:'ef'.repeat(40)};
+ const list=who=>who(read,'POST',undefined,'entries');
+ const race=async(action,values)=>{
+  const results=await Promise.all(values.map(action));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  return values[results.findIndex(r=>r.status===200)];
+ };
+ const winner=await race(body=>a(create,'PUT',body),[vault,{...vault,wrappedKey:'cd'.repeat(48)}]);
+ assert.equal((await a(read,'POST',undefined,'vault')).data.wrappedKey,winner.wrappedKey);
+ assert.equal((await b(create,'PUT',vault)).status,200);
+ assert.equal((await a(save,'POST',item)).status,200);
+ assert.equal((await list(b)).data.entries.length,0);
+ assert.equal((await b(save,'POST',item)).status,200);
+ const edit=await race(body=>a(save,'POST',body),['11','22'].map(x=>({...item,revision:2,iv:random().slice(0,24),ciphertext:x.repeat(40)})));
+ await apply(migration);
+ const stored=(await list(a)).data.entries;
+ assert.equal(stored.length,1);
+ assert.equal(stored[0].ciphertext,edit.ciphertext);
+ assert.equal((await list(b)).data.entries[0].revision,1);
+ assert.equal((await a(save,'POST',{...item,revision:4})).status,409);
+ assert.equal((await b(removeEntry,'DELETE',{entryId:item.entryId})).status,200);
+ assert.equal((await b(save,'POST',edit)).status,409);
+ assert.equal((await endComplimentaryTrial({env,user:{id:'local-member-one'}})).state,'ended');
+ assert.equal((await list(a)).data.readOnly,true);
+ assert.equal((await a(save,'POST',{...item,revision:3})).status,401);
+ await DB.prepare("CREATE TRIGGER stop_test_delete BEFORE DELETE ON reflect_vaults BEGIN SELECT RAISE(ABORT,'rollback test'); END;").run();
+ assert.equal((await a(removeVault,'DELETE')).status,503);
+ assert.equal((await list(a)).data.entries.length,1);
+ await DB.prepare('DROP TRIGGER stop_test_delete').run();
+ assert.equal((await a(removeVault,'DELETE')).status,200);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM reflect_entries').first()).n,0);
+ assert.equal((await b(read,'POST',undefined,'vault')).data.available,true);
+ await DB.prepare('DELETE FROM member_sessions').run();
+ assert.equal((await list(b)).status,401);
+ for(const table of ['plus_orders','plus_subscriptions','plus_trial_reservations']){
+  assert.equal((await DB.prepare('SELECT count(*) n FROM '+table).first()).n,0);
+ }
+ console.log('PASS REFLECT local D1: migration replay, isolated owners, concurrent setup and edits, expiry, rollback, deletion and revocation');
+}finally{
+ try{await proxy?.dispose();}finally{await rm(root,{recursive:true,force:true});}
+}
