@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-review">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-monthly">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -76,18 +76,27 @@
 </form>
 <aside>
 <h2>Private library</h2>
-<div class="actions"><button type="button" id="review-week">Review the last 7 days</button></div>
-<p class="privacy-note">Choose entries below to read or listen to privately.</p>
+<div class="actions"><button type="button" id="review-week">Review the last 7 days</button><button type="button" id="review-month">Review this month</button></div>
+<p class="privacy-note">Quick reviews include all entries for that period. Use the filters below to choose your own selection.</p>
 <div class="editor filters">
 <label for="library-search">Find a title or phrase</label>
 <input id="library-search" type="search" autocomplete="off" spellcheck="false" maxlength="120">
+<label for="library-kind">Reflection type</label>
+<select id="library-kind"><option value="all">All types</option><option value="free">Free reflection</option><option value="gratitude">Gratitude</option><option value="small-victory">Small victory</option><option value="memory">Meaningful memory</option><option value="future">Future self</option><option value="weekly">Weekly reflection</option><option value="monthly">Monthly reflection</option></select>
 <label for="library-period">Reflection dates</label>
 <select id="library-period">
 <option value="all">All dates</option>
 <option value="week">Last 7 days</option>
 <option value="month">This month to date</option>
 <option value="previous">Last calendar month</option>
+<option value="custom">Choose dates</option>
 </select>
+<div id="custom-dates" hidden>
+<label for="library-from">From</label>
+<input type="date" id="library-from" autocomplete="off">
+<label for="library-to">Through</label>
+<input type="date" id="library-to" autocomplete="off">
+</div>
 <div class="actions"><button type="button" id="clear-filters">Clear filters</button></div>
 </div>
 <p id="library-count" role="status"></p>
@@ -121,17 +130,24 @@
 <button id="stop-reading" type="button" hidden>Stop reading</button>
 </div>
 <p id="voice-status" role="status"></p>
-<label for="review-prompt">A question to take with you</label>
+<label id="weekly-label" for="review-prompt">A question to take with you</label>
 <select id="review-prompt">
 <option>What stayed with me this week?</option>
 <option>What helped me through a difficult moment?</option>
 <option>Which small win do I want to remember?</option>
 <option>What would I like to make time for next week?</option>
 </select>
+<label id="monthly-label" for="monthly-prompt" hidden>A question for your monthly reflection</label>
+<select id="monthly-prompt" hidden>
+<option>What changed for me this month?</option>
+<option>Which moments of kindness do I want to remember?</option>
+<option>What did I learn about what I need?</option>
+<option>What would I like to carry into next month?</option>
+</select>
 <div class="actions"><button id="write-review" type="button">Start a weekly reflection</button></div>
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-review" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-monthly" defer></script>
 </body>
 </html>
