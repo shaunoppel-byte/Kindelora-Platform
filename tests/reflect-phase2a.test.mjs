@@ -14,6 +14,15 @@ function fixture(){
  sql.exec(`PRAGMA foreign_keys=ON; CREATE TABLE members(id TEXT PRIMARY KEY,email_normalized TEXT UNIQUE,email_verified_at TEXT,disabled_at TEXT); CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT); CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT); CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT); CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT); CREATE TABLE plus_trial_reservations(member_id TEXT,brand TEXT);`);
  sql.exec(migration);
  const db={prepare(q){return {bind(...args){return wrap(q,args)},...wrap(q,[])}}};
+ db.batch=async statements=>{
+  sql.exec('BEGIN');
+  try{
+   const results=[];
+   for(const stmt of statements)results.push(await stmt.run());
+   sql.exec('COMMIT');
+   return results;
+  }catch(error){sql.exec('ROLLBACK');throw error;}
+ };
  function wrap(q,args){
   const call=(fn)=>{const s=sql.prepare(q);return /\?\d/.test(q)?s[fn](Object.fromEntries(args.map((v,i)=>['?'+(i+1),v]))):s[fn](...args)};
   return {async first(){return call('get')||null},async run(){const r=call('run');return {success:true,meta:{changes:r.changes}}},async all(){return {success:true,results:call('all')}}};
@@ -263,4 +272,90 @@ test('active card-free trial can open the vault without a paid subscription or o
  assert.equal((await read()).status,200);
  sql.prepare('UPDATE plus_complimentary_trials SET ended_ms=?').run(now+1);
  assert.equal((await read()).status,401);
+});
+
+async function ownerFixture(t){
+ const {envFor,sql}=fixture();t.after(()=>sql.close());
+ const a=await envFor('reflect-member-a'),b=await envFor('reflect-member-b');
+ const vault={wrappedKey:'ab'.repeat(48),salt:'cd'.repeat(32),iv:'ef'.repeat(12),kdfIterations:250000};
+ const item={entryId:'reflect-'+'9'.repeat(32),revision:1,iv:'12'.repeat(12),ciphertext:'34'.repeat(40)};
+ function call(handler,session,method='GET',body,extra={}){
+  const request=new Request(origin+'/api/reflect/'+([vaultGet,vaultDelete,vaultPut].includes(handler)?'vault':'entries'),{
+   method,headers:{origin,cookie:session.cookie,'content-type':'application/json',...extra},
+   body:body===undefined?undefined:JSON.stringify(body)
+  });
+  return handler({request,env:session.env});
+ }
+ for(const user of [a,b]){
+  assert.equal((await call(vaultPut,user,'PUT',vault)).status,200);
+  assert.equal((await call(entriesPost,user,'POST',{...item,ciphertext:user===a?item.ciphertext:'56'.repeat(40)})).status,200);
+ }
+ sql.exec("UPDATE plus_subscriptions SET status='cancelled',current_period_end='2020-01-01T00:00:00.000Z'");
+ return {a,b,sql,call,vault,item};
+}
+
+test('former members retain only their own vault, entry reads and deletion',async t=>{
+ const {a,b,call,item,vault,sql}=await ownerFixture(t);
+ const data=await (await call(vaultGet,a)).json();
+ assert.equal(data.readOnly,true);
+ const page=await (await call(entriesGet,a)).json();
+ assert.equal(page.readOnly,true);
+ assert.equal(page.entries.length,1);
+ assert.equal(page.entries[0].ciphertext,item.ciphertext);
+ assert.equal((await call(vaultPut,a,'PUT',vault)).status,401);
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,401);
+ assert.equal((await call(entriesPost,a,'POST',{...item,entryId:'reflect-'+'8'.repeat(32)})).status,401);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId})).status,200);
+ assert.equal((await call(vaultDelete,a,'DELETE')).status,200);
+ assert.equal((await call(vaultGet,a)).status,401);
+ assert.equal((await call(vaultPut,a,'PUT',vault)).status,401);
+ assert.equal((await (await call(entriesGet,b)).json()).entries[0].ciphertext,'56'.repeat(40));
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,1);
+});
+
+test('duplicate cookies, invalid origins and revoked sessions cannot use owner access',async t=>{
+ const {a,b,call,sql}=await ownerFixture(t);
+ assert.equal((await call(entriesGet,a,'GET',undefined,{cookie:a.cookie+'; '+b.cookie})).status,401);
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,{origin:'https://example.invalid'})).status,403);
+ sql.exec('DELETE FROM member_sessions');
+ for(const [handler,method] of [[vaultGet,'GET'],[entriesGet,'GET'],[vaultDelete,'DELETE'],[entriesDelete,'DELETE']]){
+  assert.equal((await call(handler,a,method)).status,401);
+ }
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,2);
+});
+
+test('vault deletion rolls back entry removal on a database failure',async t=>{
+ const {a,sql,call}=await ownerFixture(t);
+ sql.exec("CREATE TRIGGER reject_delete BEFORE DELETE ON reflect_vaults BEGIN SELECT RAISE(ABORT,'synthetic'); END;");
+ assert.equal((await call(vaultDelete,a,'DELETE')).status,503);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,2);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,2);
+});
+
+test('a stale editor cannot write an orphan entry after vault deletion',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET status='active',current_period_end='2099-01-01T00:00:00.000Z'");
+ assert.equal((await call(vaultDelete,a,'DELETE')).status,200);
+ assert.equal((await call(entriesPost,a,'POST',item)).status,409);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,1);
+});
+
+test('cancelled memberships retain writing through the paid period',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET current_period_end='2099-01-01T00:00:00.000Z'");
+ assert.equal((await (await call(vaultGet,a)).json()).readOnly,false);
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,200);
+});
+
+test('expired card-free owner can unlock but cannot extend writing access',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec('DELETE FROM plus_subscriptions; DELETE FROM plus_customers;');
+ sql.exec(readFileSync(new URL('../ops/complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
+ const start=Date.now()-604801000;
+ sql.prepare('INSERT INTO plus_complimentary_trials(member_id,accepted_ms,expires_ms,terms_version) VALUES(?,?,?,?)')
+   .run('reflect-member-a',start,start+604800000,'kin-card-free-trial-v1');
+ Object.assign(a.env,{KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true'});
+ assert.equal((await (await call(vaultGet,a)).json()).readOnly,true);
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:2})).status,401);
+ assert.equal((await (await call(entriesGet,a)).json()).entries.length,1);
 });
