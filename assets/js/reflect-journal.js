@@ -30,7 +30,65 @@
  let previewSelection=null,previewItems=[];
  const printButton=by('print-journal'),selectButton=by('select-visible');
  const localDay=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ const prompts={
+  free:['What’s on my mind that I haven’t said out loud?','If today had a headline, what would it be?','What do I wish someone had asked me today?'],
+  gratitude:['Who made today a little easier, and how?','What small comfort did I almost miss today?','What’s something ordinary I’d miss if it were gone?'],
+  'small-victory':['What did I manage today that took more effort than anyone saw?','When did I give myself another chance?','What feels a little easier than it did a month ago?'],
+  memory:['What sound or smell takes me straight back to that moment?','What did someone say that I want to remember?','If I could keep one detail of today, what would it be?'],
+  future:['What would I like my future self to know about today?','What small step could make tomorrow kinder?','What do I hope I’ll still be making time for a year from now?'],
+  weekly:['Which moment from this week keeps coming back to me?','What took energy this week, and what gave some back?','What would I like to do differently next week?'],
+  monthly:['Where did I surprise myself this month?','What did I make space for, and what had to wait?','Which part of this month do I want to carry forward?']
+ };
+ let promptIndex=-1;
+ function hidePrompt(){
+  promptIndex=-1;
+  by('prompt-card').hidden=true;
+  by('writing-prompt').textContent='';
+  by('suggest-prompt').textContent='Give me a starting point';
+ }
+ by('entry-kind').addEventListener('change',hidePrompt);
+ by('hide-prompt').addEventListener('click',hidePrompt);
+ by('suggest-prompt').addEventListener('click',()=>{
+  if(locked||readOnly)return;
+  const options=prompts[by('entry-kind').value];
+  promptIndex=(promptIndex+1)%options.length;
+  by('writing-prompt').textContent=options[promptIndex];
+  by('prompt-card').hidden=false;
+  by('suggest-prompt').textContent='Another question';
+ });
+ by('use-prompt').addEventListener('click',()=>{
+  if(locked||readOnly||saving||promptIndex<0)return;
+  const title=by('entry-title'),question=by('writing-prompt').textContent;
+  if(title.value&&title.value!==question&&!window.confirm('Replace your current title with this question?'))return;
+  title.value=question;changes++;draftState();hidePrompt();by('entry-text').focus();
+ });
+ function focusMode(on){
+  shell.dataset.focus=on?'on':'off';
+  by('writing-focus').setAttribute?.('aria-pressed',String(on));
+  by('writing-focus').textContent=on?'Exit focus mode':'Focus mode';
+ }
+ by('writing-focus').addEventListener('click',()=>{
+  if(!locked&&!readOnly)focusMode(shell.dataset.focus!=='on');
+ });
+ function serialiseDraft(title,text){
+  return JSON.stringify({title,date:by('entry-date').value||localDay(new Date()),kind:by('entry-kind').value,text});
+ }
+ // The API allows 60,034 hex digits including the 16-byte authentication tag.
+ const maxBytes=60034/2-16;
+ function checkSize(){
+  const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();
+  const bytes=text.length>20000?maxBytes+1:enc.encode(serialiseDraft(title,text)).length;
+  const used=Math.max(text.length/20000,bytes/maxBytes);
+  const percent=Math.min(100,Math.floor(used*100));
+  by('writing-count').textContent=text?percent+'% of entry space used':'';
+  by('writing-meter').value=percent;
+  by('writing-limit').textContent=used>1?'This reflection is too long to save. Shorten it or split it into two entries. Your draft is still here.':
+   used>=.9?'Almost full. Some characters take more space than others.':'';
+  by('save-entry').disabled=used>1;
+  return used<=1;
+ }
  function draftState(){
+  checkSize();
   by('editor-mode').textContent=form.dataset.entryId?'Editing saved reflection':'New reflection';
   by('draft-status').textContent=changes!==clean
    ?'Unsaved changes. Save before switching apps or locking your journal.'
@@ -43,7 +101,7 @@
   return changes===clean||window.confirm('Discard the unsaved changes in this draft?');
  }
  function resetEditor(){
-  form.reset();
+  form.reset();hidePrompt();
   delete form.dataset.entryId;
   delete form.dataset.revision;
   clean=changes;
@@ -127,6 +185,7 @@
  }
  function setOwnerMode(value){
   readOnly=value===true;
+  if(readOnly||locked){focusMode(false);hidePrompt();}
   form.hidden=!key||readOnly;
   by('owner-notice').hidden=!readOnly;
  }
@@ -237,7 +296,7 @@
    const open=document.createElement('button');open.type='button';open.textContent='Edit';
    open.addEventListener('click',()=>{
     if(!canSwitch())return;
-    by('entry-date').value=item.date;by('entry-kind').value=item.kind;
+    hidePrompt();by('entry-date').value=item.date;by('entry-kind').value=item.kind;
     by('entry-title').value=item.title;by('entry-text').value=item.text;
     form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);
     clean=changes;draftState();by('entry-text').focus();
@@ -440,6 +499,7 @@
    status.textContent='This entry could not be reopened. Your draft is still here. Check entries again before saving.';
    return;
   }
+  if(!checkSize())return;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   saving=true;
   const submittedAt=changes;
@@ -473,7 +533,7 @@
    const stamp=submittedAt;
    if(changes!==stamp){status.textContent="Your draft changed. Save again to keep your latest changes.";return;}
    const entryId=form.dataset.entryId||'reflect-'+randomHex(16),revision=(Number(form.dataset.revision||0)+1);
-   const plaintext=JSON.stringify({title,date:by('entry-date').value||localDay(new Date()),kind:by('entry-kind').value,text});
+   const plaintext=serialiseDraft(title,text);
    const iv=crypto.getRandomValues(new Uint8Array(12)),aad=enc.encode('reflect-entry:'+entryId+':'+revision);
    const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},key,enc.encode(plaintext)));
    if(!current(version))return;
@@ -671,6 +731,7 @@
  by('lock-preview').addEventListener('click',()=>lock());
  window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&previewSelection)closeReport();
+  else if(event.key==='Escape'&&shell.dataset.focus==='on')focusMode(false);
  });
  async function prepareReport(output,range=null){
   const exporting=output==='download',printing=output==='print';

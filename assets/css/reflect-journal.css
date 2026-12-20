@@ -82,3 +82,17 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #backup-help,#unlock-help,#backup-result{font-size:.95rem;line-height:1.5;color:#e5eee7}
 #backup-copy,#recovery-input{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:38rem;min-height:48px;padding:.8rem;margin:.65rem 0;border:1px solid #dab97c;border-radius:12px;background:#092720;color:#fff}
 #backup-result:empty{display:none}
+
+.editor-heading,.draft-size{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.editor-heading button,.writing-guide>button{min-height:44px;border:1px solid #e4c27c88;border-radius:24px;color:#fff1ce;background:#092720;padding:.5rem 1rem;cursor:pointer}
+.writing-guide{padding:.75rem;border-radius:16px;background:#092720}
+#writing-prompt{font:1.22rem/1.5 Georgia,serif;color:#fff1ce;margin:.8rem 0}
+.draft-size{color:#e4dbc5;font-size:.9rem}
+#writing-meter{max-width:100%;flex:1 1 8rem}
+#writing-limit{color:#ffdda6;line-height:1.5}
+#writing-limit:empty{display:none}
+#journal-shell[data-focus="on"]{max-width:840px}
+#journal-shell[data-focus="on"] :is(.hero,aside,#export-journal,#download-help){display:none}
+#journal-shell[data-focus="on"] .grid{grid-template-columns:minmax(0,1fr)}
+#journal-shell[data-focus="on"] textarea{min-height:50svh;font:1.15rem/1.7 Georgia,serif}
+#writing-focus[aria-pressed="true"]{background:#f3d59b;color:#092720}

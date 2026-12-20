@@ -1085,3 +1085,78 @@ test('a different saved envelope never opens as a confirmed setup',async t=>{
  assert.equal(by('journal-panel').hidden,true);
  assert.equal(by('retry-access').hidden,false);
 });
+
+test('large multilingual drafts warn before saving and remain intact without a write',async t=>{
+ const {by,calls}=await libraryFixture(t);
+ const text='界'.repeat(11000);
+ by('entry-text').value=text;
+ const before=calls.length;
+ await by('entry-form').fire('input');
+ assert.match(by('writing-limit').textContent,/too long/i);
+ assert.equal(by('save-entry').disabled,true);
+ await by('entry-form').fire('submit');
+ assert.equal(by('entry-text').value,text);
+ assert.equal(calls.length,before);
+ by('entry-text').value='界'.repeat(9000);
+ await by('entry-form').fire('input');
+ assert.equal(by('save-entry').disabled,false);
+ await by('entry-form').fire('submit');
+ assert.equal(by('entry-form').dataset.revision,'1');
+});
+
+test('all seven prompt groups are local, optional and never overwrite draft text',async t=>{
+ const {by,window,calls}=await libraryFixture(t);
+ const before=calls.length,questions=new Set();
+ by('entry-text').value='My own words';
+ by('entry-title').value='My own title';
+ for(const kind of ['free','gratitude','small-victory','memory','future','weekly','monthly']){
+  by('entry-kind').value=kind;
+  await by('entry-kind').fire('change');
+  assert.equal(by('prompt-card').hidden,true);
+  for(let i=0;i<3;i++){
+   await by('suggest-prompt').fire();
+   const question=by('writing-prompt').textContent;
+   assert.ok(question.length<=120&&question.endsWith('?'));
+   questions.add(question);
+  }
+ }
+ assert.equal(questions.size,21);
+ window.confirm=()=>false;
+ await by('use-prompt').fire();
+ assert.equal(by('entry-title').value,'My own title');
+ window.confirm=()=>true;
+ const chosen=by('writing-prompt').textContent;
+ await by('use-prompt').fire();
+ assert.equal(by('entry-title').value,chosen);
+ assert.equal(by('entry-text').value,'My own words');
+ assert.equal(calls.length,before);
+ await by('writing-focus').fire();
+ assert.equal(by('journal-shell').dataset.focus,'on');
+ await by('suggest-prompt').fire();
+ await by('lock-vault').fire();
+ assert.equal(by('journal-shell').dataset.focus,'off');
+ assert.equal(by('writing-prompt').textContent,'');
+ assert.equal(by('writing-count').textContent,'');
+ assert.equal(by('entry-text').value,'');
+});
+
+test('exact entry budget includes metadata, UTF-8, JSON escaping and authentication tag',async t=>{
+ const {by,sql}=await libraryFixture(t);
+ const title='🌿 "Hello"',date='2026-12-20',kind='free';
+ by('entry-title').value=title;by('entry-date').value=date;
+ const overhead=Buffer.byteLength(JSON.stringify({title,date,kind,text:''}));
+ const space=30001-overhead;
+ const exact='界'.repeat(Math.floor(space/3))+'x'.repeat(space%3);
+ by('entry-text').value=exact+'x';
+ await by('entry-form').fire('input');
+ assert.equal(by('save-entry').disabled,true);
+ by('entry-text').value=exact;
+ await by('entry-form').fire('input');
+ assert.equal(by('save-entry').disabled,false);
+ await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('SELECT length(ciphertext) n FROM reflect_entries').get().n,60034);
+ by('entry-text').value='a'.repeat(20001);
+ await by('entry-form').fire('input');
+ assert.equal(by('save-entry').disabled,true);
+ assert.equal(by('entry-text').value.length,20001);
+});
