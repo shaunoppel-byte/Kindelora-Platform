@@ -47,7 +47,7 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  const migration=await readFile(new URL('../migrations/20261219_reflect_phase2a.sql',import.meta.url),'utf8');
  await apply(migration);
  const origin='https://kindelora.pages.dev';
- async function session(id){
+ async function session(id,site=origin,bindings=env){
   const token=random();
   await DB.prepare('INSERT INTO members VALUES(?,?,?,NULL)').bind(id,id+'@example.invalid',new Date().toISOString()).run();
   await DB.prepare('INSERT INTO member_sessions VALUES(?,?,?)').bind(await hash(token+env.MEMBER_AUTH_PEPPER),id,new Date(Date.now()+600000).toISOString()).run();
@@ -55,11 +55,11 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
   let vaultId;
   return async (handler,method,payload,target,extra={})=>{
    const scoped=handler===save||handler===removeEntry||target==='entries';
-   const headers={...(scoped?{'x-reflect-vault':vaultId}:{}),...extra,origin,cookie:'kindelora_session='+token,'content-type':'application/json'};
+   const headers={...(scoped?{'x-reflect-vault':vaultId}:{}),...extra,origin:site,cookie:'kindelora_session='+token,'content-type':'application/json'};
    if(target)headers['x-reflect-read']=target;
    const path=handler===read?'read':handler===create||handler===removeVault?'vault':'entries';
-   const request=new Request(origin+'/api/reflect/'+path,{method,headers,body:JSON.stringify(payload)});
-   const result=await handler({env,request});
+   const request=new Request(site+'/api/reflect/'+path,{method,headers,body:JSON.stringify(payload)});
+   const result=await handler({env:bindings,request});
    assert.match(result.headers.get('cache-control'),/no-store/);
    const data=await result.json();
    if(handler===create&&result.status===200)vaultId=data.vaultId;
@@ -114,6 +114,42 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal((await a(removeVault,'DELETE',undefined,undefined,approval)).status,200);
  assert.equal((await DB.prepare('SELECT count(*) n FROM reflect_entries').first()).n,0);
  assert.equal((await b(read,'POST',undefined,'vault')).data.available,true);
+ // Exercise preview permission and revocation using real local D1 foreign keys.
+ const host='https://1234abcd.kindelora.pages.dev';
+ const isolated={...env,REFLECT_PREVIEW_MODE:'synthetic-only'};
+ delete isolated.PAYFAST_SANDBOX_DB;
+ const id='local-preview-one',previewUser=await session(id,host,isolated);
+ const permitDDL=await readFile(new URL('./reflect-preview-permit.sql',import.meta.url),'utf8');
+ await apply(permitDDL);
+ const grant=()=>DB.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').bind(host,Date.now(),Date.now()+300000).run();
+ const enroll=()=>DB.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').bind(id).run();
+ assert.equal((await previewUser(create,'PUT',vault)).status,403);
+ await grant();
+ assert.equal((await previewUser(create,'PUT',vault)).status,401);
+ await enroll();
+ await apply(permitDDL);
+ assert.equal((await previewUser(create,'PUT',vault)).status,200);
+ assert.equal((await previewUser(save,'POST',item)).status,200);
+ const readiness=await readFile(new URL('./reflect-preview-check.sql',import.meta.url),'utf8');
+ assert.equal((await DB.prepare(readiness).first()).enrolled,1);
+ const before=(await previewUser(read,'POST',undefined,'vault',{'x-reflect-delete-preview':'1'})).data;
+ await DB.prepare('DELETE FROM reflect_preview_permit').run();
+ assert.equal((await DB.prepare('SELECT count(*) n FROM reflect_preview_accounts').first()).n,0);
+ assert.equal((await list(previewUser)).status,403);
+ assert.equal((await DB.prepare(readiness).first()).enrolled,0);
+ await grant();
+ assert.equal((await list(previewUser)).status,401);
+ assert.equal((await previewUser(save,'POST',{...item,revision:2})).status,401);
+ assert.equal((await previewUser(removeEntry,'DELETE',original)).status,401);
+ assert.equal((await previewUser(removeVault,'DELETE',undefined,undefined,{'x-reflect-delete-confirmation':before.confirmation})).status,401);
+ await enroll();
+ assert.equal((await list(previewUser)).data.entries[0].revision,1);
+ await DB.prepare('DELETE FROM members WHERE id=?').bind(id).run();
+ for(const table of ['reflect_preview_accounts','reflect_vaults','reflect_entries']){
+  assert.equal((await DB.prepare('SELECT count(*) n FROM '+table+' WHERE member_id=?').bind(id).first()).n,0);
+ }
+ assert.equal((await b(read,'POST',undefined,'vault')).data.available,true);
+ console.log('PASS REFLECT local D1 preview withdrawal, renewal isolation and account cleanup');
  await DB.prepare('DELETE FROM member_sessions').run();
  assert.equal((await list(b)).status,401);
  for(const table of ['plus_orders','plus_subscriptions','plus_trial_reservations']){

@@ -1192,6 +1192,8 @@ test('preview requires a pinned deployment, synthetic DB permit and an ordinary 
  assert.equal((await call('POST',privateRead,host,origin)).status,403);
  assert.equal((await call('POST',privateRead,origin,host)).status,403);
  assert.equal((await call('POST',privateRead,host,host,'')).status,401);
+ assert.equal((await call('POST',privateRead)).status,401);
+ enrollPreview(sql,'reflect-member-a');
  assert.equal((await call('POST',privateRead)).status,200);
  const request=new Request(host+'/api/reflect/vault',{method:'PUT',headers:{origin:host,cookie,'content-type':'application/json'},body:JSON.stringify({wrappedKey:'ab'.repeat(48),salt:'cd'.repeat(32),iv:'ef'.repeat(12),kdfIterations:250000})});
  assert.equal((await vaultPut({request,env})).status,200);
@@ -1199,4 +1201,65 @@ test('preview requires a pinned deployment, synthetic DB permit and an ordinary 
  await denied();
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,1);
  assert.equal((await call('POST',privateRead,origin)).status,200);
+});
+
+function enrollPreview(sql,id){
+ sql.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit WHERE singleton=1').run(id);
+}
+
+test('preview roster is bound to the verified member, synthetic address and exact permit window',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const a=await envFor('reflect-member-a'),b=await envFor('reflect-member-b');
+ const host='https://1234abcd.kindelora.pages.dev';
+ const env={...a.env,REFLECT_PREVIEW_MODE:'synthetic-only'};
+ delete env.PAYFAST_SANDBOX_DB;
+ const ddl=readFileSync(new URL('../ops/reflect-preview-permit.sql',import.meta.url),'utf8');
+ sql.exec(ddl);
+ const now=Date.now();
+ const issue=start=>sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run(host,start,start+600000);
+ issue(now-100);
+ const read=async(cookie,extra={})=>privateRead({env,request:new Request(host+'/api/reflect/read',{method:'POST',headers:{origin:host,cookie,'x-reflect-read':'vault',...extra}})});
+ enrollPreview(sql,'reflect-member-a');
+ sql.exec(ddl);
+ assert.equal((await read(a.cookie)).status,200);
+ assert.equal((await read(b.cookie,{'x-member-id':'reflect-member-a'})).status,401);
+ assert.equal((await read(a.cookie+'; '+b.cookie)).status,401);
+ const address=mail=>sql.prepare("UPDATE members SET email_normalized=? WHERE id='reflect-member-a'").run(mail);
+ for(const mail of ['different@example.invalid','reflect-member-a@example.org','reflect-member-a@example.invalid.example.org']){
+  address(mail);assert.equal((await read(a.cookie)).status,401);
+ }
+ address('reflect-member-a@example.invalid');
+ assert.throws(()=>sql.exec('UPDATE reflect_preview_permit SET expires_ms=expires_ms+1'));
+ sql.exec('DELETE FROM reflect_preview_permit');
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_preview_accounts').get().n,0);
+ issue(now);
+ assert.equal((await read(a.cookie)).status,401);
+ enrollPreview(sql,'reflect-member-a');
+ assert.equal((await read(a.cookie)).status,200);
+ sql.exec("UPDATE members SET disabled_at='disabled' WHERE id='reflect-member-a'");
+ assert.equal((await read(a.cookie)).status,401);
+ sql.exec("DELETE FROM members WHERE id='reflect-member-a'");
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_preview_accounts').get().n,0);
+ sql.exec('DROP TABLE reflect_preview_accounts');
+ assert.equal((await read(b.cookie)).status,401);
+});
+
+test('preview readiness returns aggregate counts only and detects unrelated addresses and orphan entries',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ await envFor('reflect-member-a');
+ await envFor('reflect-member-b');
+ sql.exec(readFileSync(new URL('../ops/reflect-preview-permit.sql',import.meta.url),'utf8'));
+ const check=sql.prepare(readFileSync(new URL('../ops/reflect-preview-check.sql',import.meta.url),'utf8'));
+ const baseline={active_windows:0,enrolled:0,eligible_accounts:0,unexpected_addresses:0,orphan_vaults:0,orphan_entries:0};
+ assert.deepEqual({...check.get()},baseline);
+ const now=Date.now();
+ sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run('https://1234abcd.kindelora.pages.dev',now-2000,now+60000);
+ enrollPreview(sql,'reflect-member-a');
+ const ready={...baseline,active_windows:1,enrolled:1,eligible_accounts:1};
+ assert.deepEqual({...check.get()},ready);
+ sql.exec("UPDATE members SET email_normalized='changed@example.org' WHERE id='reflect-member-a'");
+ sql.exec("INSERT INTO reflect_entries(member_id,entry_id,revision,iv,ciphertext) VALUES('reflect-member-b','fixture',1,'iv','opaque')");
+ assert.deepEqual({...check.get()},{...ready,eligible_accounts:0,unexpected_addresses:1,orphan_entries:1});
+ sql.exec('DELETE FROM reflect_preview_permit');
+ assert.deepEqual({...check.get()},{...baseline,unexpected_addresses:1,orphan_entries:1});
 });
