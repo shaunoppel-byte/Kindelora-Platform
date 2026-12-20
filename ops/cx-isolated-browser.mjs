@@ -84,8 +84,9 @@ try {
   }
  }finally{await member.close();}
  // Exercise the actual journal script against isolated, in-memory browser fixtures.
- for(const width of [360,1440]){
-  const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
+ for(const width of [360,390,1440]){
+  const controlled=width===390;
+  const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
   try{
    const local='http://127.0.0.1:8765';
    let vault=null,records=[],ended=false;
@@ -116,7 +117,15 @@ try {
    });
    const p=await ctx.newPage();
    p.setDefaultTimeout(8000);
+   if(controlled){
+    await p.goto(local+'/offline.html');
+    await p.evaluate(async()=>{
+     await navigator.serviceWorker.register('/sw.js',{scope:'/'});
+     await navigator.serviceWorker.ready;
+    });
+   }
    await p.goto(local+'/wellbeing/reflect-journal.html');
+   if(controlled)assert.ok(await p.evaluate(()=>!!navigator.serviceWorker.controller));
    await p.locator('#create-vault').click();
    const code=await p.locator('#recovery-code').textContent();
    assert.equal(code.length,48);
@@ -138,6 +147,33 @@ try {
    await p.locator('#unlock-vault').click();
    await p.locator('#entries article p').waitFor();
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
+   if(controlled){
+    await p.locator('#entry-text').fill('Unsaved offline fixture');
+    await ctx.setOffline(true);
+    try{
+     await p.locator('#journal-panel').waitFor({state:'hidden'});
+     assert.equal(await p.locator('#entry-text').inputValue(),'');
+     assert.equal(await p.locator('#entries article').count(),0);
+     assert.match(await p.locator('#journal-status').textContent(),/offline/);
+    }finally{await ctx.setOffline(false);}
+    await p.locator('#recovery-input').waitFor();
+    assert.ok(await p.locator('#journal-panel').isHidden());
+    assert.equal(await p.locator('#recovery-input').inputValue(),'');
+    assert.equal(records.length,1);
+    const cached=await p.evaluate(async()=>{
+     const hits=[];
+     for(const name of await caches.keys()){
+      const cache=await caches.open(name);
+      for(const request of await cache.keys()){
+       const path=new URL(request.url).pathname;
+       if(path.includes('reflect-journal')||path.startsWith('/api/reflect/'))hits.push(path);
+      }
+     }
+     return hits;
+    });
+    assert.deepEqual(cached,[]);
+    console.log('REFLECT controlled worker offline lock, cache and reconnect passed');
+   }
    ended=true;
    await p.reload();
    await p.locator('#recovery-input').fill(code);
