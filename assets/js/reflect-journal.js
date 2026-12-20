@@ -62,7 +62,30 @@
  const offline=()=>window.navigator?.onLine===false;
  let disconnected=false;
  const current=version=>version===epoch&&!document.hidden&&!offline();
+ const copy=by('backup-copy'),copyResult=by('backup-result');
+ const fileTitle='KINDELORA REFLECT recovery code';
+ const fileWarning='Keep this private. KINDELORA cannot recover this code.';
+ function parseRecovery(value){
+  let text=value.trim();
+  // Password inputs discard line breaks when pasting a complete file.
+  if(text.startsWith(fileTitle)&&text.endsWith(fileWarning)){
+   text=text.slice(fileTitle.length,-fileWarning.length).trim();
+  }
+  const code=text.replace(/[ \t\r\n-]/g,'').toLowerCase();
+  return /^[a-f0-9]{48}$/.test(code)?code:'';
+ }
+ function checkCopy(){
+  if(!pendingCode||setup.hidden||ack.disabled)return false;
+  const matches=parseRecovery(copy.value)===pendingCode;
+  copy.value='';
+  copyResult.textContent=matches?'Your saved copy matches this code.':'That copy does not match. Save the code shown above and check again.';
+  if(!matches){ack.checked=false;confirm.disabled=true;}
+  return matches;
+ }
+ by('check-backup').addEventListener('click',checkCopy);
+ copy.addEventListener('input',()=>{copyResult.textContent='';});
  function clearSetup(){
+  copy.value='';copyResult.textContent='';
   pendingCode='';
   by('recovery-code').textContent='';
   by('recovery').hidden=true;
@@ -295,7 +318,9 @@
  });
  confirm.addEventListener('click',async()=>{
   if(!pendingCode||!ack.checked||ack.disabled||setup.hidden)return;
+  if(copy.value&&!checkCopy())return;
   const version=++epoch,recovery=pendingCode;
+  let confirmedSetup=false;
   confirm.disabled=ack.disabled=by('cancel-setup').disabled=true;
   try{
    const salt=randomHex(32),iv=randomHex(12);
@@ -303,21 +328,38 @@
    const wrapKey=await derive(recovery,salt);
    const wrapped=await crypto.subtle.wrapKey('raw',vaultKey,wrapKey,{name:'AES-GCM',iv:hexBytes(iv),tagLength:128});
    if(!current(version))return;
-   const result=await fetchJSON('/api/reflect/vault',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({wrappedKey:bytesHex(new Uint8Array(wrapped)),salt,iv,kdfIterations:250000})});
-   if(result.available!==true)throw Error('unknown');
-   const imported=await crypto.subtle.importKey('raw',await crypto.subtle.exportKey('raw',vaultKey),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   const payload={wrappedKey:bytesHex(new Uint8Array(wrapped)),salt,iv,kdfIterations:250000};
+   let receipt;
+   try{
+    receipt=await fetchJSON('/api/reflect/vault',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+   }catch(error){
+    if(!current(version))return;
+    if(error.message==='vault_exists'||error.message==='sign_in')throw error;
+    // A failed response may follow a committed write. Never submit a second PUT.
+   }
+   if(!current(version))return;
+   const result=await readPrivate('vault');
+   if(!current(version))return;
+   if(!result.available||typeof result.vaultId!=='string'||!/^[a-f0-9]{64}$/.test(result.vaultId)||
+      (receipt?.vaultId&&receipt.vaultId!==result.vaultId)||
+      !Object.keys(payload).every(field=>result[field]===payload[field]))throw Error('unconfirmed');
+   confirmedSetup=true;
+   const imported=await crypto.subtle.unwrapKey('raw',hexBytes(result.wrappedKey),wrapKey,
+    {name:'AES-GCM',iv:hexBytes(result.iv),tagLength:128},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
    clearSetup();
-   vaultId=result.vaultId;key=imported;setOwnerMode(false);
+   vaultId=result.vaultId;key=imported;setOwnerMode(result.readOnly);
    setup.hidden=unlock.hidden=true;
    journal.hidden=false;
    locked=false;
    status.textContent='Vault created. Your journal is open.';
    await loadEntries();
   }catch(e){
-   if(current(version))lock(e.message==='vault_exists'
-    ?'A vault already exists. Use the original recovery code.'
-    :'Setup could not be confirmed. Keep your code and reload before trying again.');
+   if(!current(version))return;
+   lock(confirmedSetup?'Vault created. Keep your code. Your entries could not be loaded. Check your connection and unlock again.'
+    :e.message==='vault_exists'?'A vault already exists. Use the original recovery code.'
+    :'Setup could not be confirmed. Keep your saved code and check access before starting again.');
+   if(!confirmedSetup){unlock.hidden=true;retry.hidden=false;}
   }finally{ack.disabled=by('cancel-setup').disabled=false;}
  });
  by('download-recovery').addEventListener('click',()=>{
@@ -326,17 +368,26 @@
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='kindelora-reflect-recovery.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  });
  by('unlock-vault').addEventListener('click',async()=>{
-  const code=input.value.trim().toLowerCase();input.value='';if(!/^[a-f0-9]{48}$/.test(code)){status.textContent='Enter the 48-character recovery code.';return;}
+  const code=parseRecovery(input.value);input.value='';if(!code){status.textContent='Enter the 48-character recovery code.';return;}
   const version=++epoch;
+  let phase='access';
   try{
    const vault=await readPrivate('vault');
    if(!current(version))return;
    if(!vault.available){unlock.hidden=true;setup.hidden=false;status.textContent='No vault was found. You can start setup.';return;}
+   phase='unlock';
    const wrapKey=await derive(code,vault.salt),wrapped=hexBytes(vault.wrappedKey);
    const vaultKey=await crypto.subtle.unwrapKey('raw',wrapped,wrapKey,{name:'AES-GCM',iv:hexBytes(vault.iv),tagLength:128},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
+   phase='entries';
    vaultId=vault.vaultId;key=vaultKey;setOwnerMode(vault.readOnly);locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
-  }catch{if(!current(version))return;lock('The recovery code is invalid or the vault is unavailable.');unlock.hidden=false;}
+  }catch{
+   if(!current(version))return;
+   lock(phase==='entries'?'Your code worked, but your entries could not be loaded. Check your connection and unlock again.'
+    :phase==='unlock'?'This code could not open the journal. Check your saved copy and account.'
+    :'Could not check journal access. Check your connection and sign-in, then try again.');
+   if(phase==='access'){unlock.hidden=true;retry.hidden=false;}
+  }
  });
  by('lock-vault').addEventListener('click',()=>lock());
  const deletion=by('delete-panel'),phrase=by('delete-phrase'),erase=by('confirm-delete');
