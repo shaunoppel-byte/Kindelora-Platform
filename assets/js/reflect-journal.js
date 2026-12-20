@@ -3,7 +3,7 @@
  const by=id=>document.getElementById(id);
  const status=by('journal-status'),setup=by('setup-panel'),unlock=by('unlock-panel'),journal=by('journal-panel');
  const input=by('recovery-input'),entries=by('entries'),form=by('entry-form');
- let key=null,cache=[],locked=true,epoch=0,pendingCode='';
+ let key=null,cache=[],readOnly=false,locked=true,epoch=0,pendingCode='';
  const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
  const current=version=>version===epoch&&!document.hidden;
  function clearSetup(){
@@ -39,6 +39,11 @@
   if(target==='vault'?typeof data.available!=='boolean':!Array.isArray(data.entries))throw Error('invalid_read');
   return data;
  }
+ function setOwnerMode(value){
+  readOnly=value===true;
+  form.hidden=!key||readOnly;
+  by('owner-notice').hidden=!readOnly;
+ }
  function lock(message='Journal locked.'){
   epoch++;
   clearSetup();
@@ -46,7 +51,7 @@
   form.reset();
   delete form.dataset.entryId;
   delete form.dataset.revision;
-  key=null;cache=[];locked=true;entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
+  key=null;cache=[];locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
  async function decryptEntry(record){
   if(!key)return null;
@@ -64,7 +69,9 @@
    rows.push(await decryptEntry(record));
   }
   if(!current(version)||locked)return;
+  if(data.readOnly===true)setOwnerMode(true);
   cache=rows.filter(Boolean);renderEntries();
+  return true;
  }
  function renderEntries(){
   entries.replaceChildren();
@@ -80,20 +87,25 @@
     const version=epoch;
     try{await fetchJSON('/api/reflect/entries',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({entryId:item.entryId})});if(!current(version))return;if(form.dataset.entryId===item.entryId){delete form.dataset.entryId;delete form.dataset.revision;}await loadEntries();if(current(version))status.textContent='Private reflection deleted.';}catch{if(current(version))status.textContent='The reflection could not be deleted.';}
    });
-   article.append(time,h,p,open,remove);entries.append(article);
+   article.append(time,h,p);if(!readOnly)article.append(open);article.append(remove);entries.append(article);
   }
  }
  async function init(){
   const version=epoch;
+  let free=false;
   try{
    const ent=await fetchJSON('/api/member/entitlement');
    if(!current(version))return;
-   if(!ent.authenticated||!ent.plus){status.textContent='REFLECT journaling is available with a verified PLUS membership or active trial.';document.querySelector('.hero').hidden=true;return;}
+   if(!ent.authenticated)throw Error('sign_in');
+   free=ent.plus===false;
    const vault=await readPrivate('vault');
    if(!current(version))return;
-   if(vault.available){setup.hidden=true;unlock.hidden=false;status.textContent='Your vault is private and locked. Enter your recovery code to unlock it.';}
+   if(vault.available){
+    setup.hidden=true;unlock.hidden=false;
+    status.textContent=vault.readOnly?'Enter your recovery code to read, download or delete your existing entries.':'Your vault is private and locked. Enter your recovery code to unlock it.';
+   }
    else{unlock.hidden=true;setup.hidden=false;status.textContent='Create a private vault to begin.';}
-  }catch(e){if(!current(version))return;status.textContent=e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
+  }catch(e){if(!current(version))return;status.textContent=free&&e.message==='sign_in'?'Creating a journal requires active PLUS or a trial. Sign in with the account that owns your existing journal.':e.message==='sign_in'?'Sign in to your verified account to open your journal.':'Journal access is temporarily unavailable.';}
  }
  create.addEventListener('click',()=>{
   if(!crypto.subtle||setup.hidden||pendingCode||document.hidden)return;
@@ -126,7 +138,7 @@
    const imported=await crypto.subtle.importKey('raw',await crypto.subtle.exportKey('raw',vaultKey),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
    clearSetup();
-   key=imported;
+   key=imported;setOwnerMode(false);
    setup.hidden=unlock.hidden=true;
    journal.hidden=false;
    locked=false;
@@ -153,17 +165,23 @@
    const wrapKey=await derive(code,vault.salt),wrapped=hexBytes(vault.wrappedKey);
    const vaultKey=await crypto.subtle.unwrapKey('raw',wrapped,wrapKey,{name:'AES-GCM',iv:hexBytes(vault.iv),tagLength:128},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
-   key=vaultKey;locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
+   key=vaultKey;setOwnerMode(vault.readOnly);locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
   }catch{if(!current(version))return;lock('The recovery code is invalid or the vault is unavailable.');unlock.hidden=false;}
  });
  by('lock-vault').addEventListener('click',()=>lock());
  by('delete-vault').addEventListener('click',async()=>{
   if(!window.confirm('Delete every private REFLECT entry and recovery envelope? This cannot be undone.'))return;
   const version=++epoch;
-  try{await fetchJSON('/api/reflect/vault',{method:'DELETE'});if(!current(version))return;lock();setup.hidden=false;unlock.hidden=true;journal.hidden=true;status.textContent='Vault and private entries deleted.';}catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
+  try{
+   const result=await fetchJSON('/api/reflect/vault',{method:'DELETE'});
+   if(!current(version))return;
+   if(!result.deleted)throw Error('unconfirmed');
+   lock('Vault and private entries deleted. Reload to check access for a new journal.');
+   unlock.hidden=true;
+  }catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
  });
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
+  e.preventDefault();if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
   const version=epoch;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   try{
@@ -176,6 +194,26 @@
    if(!current(version))return;
    form.dataset.entryId=entryId;form.dataset.revision=String(revision);status.textContent='Private reflection saved.';await loadEntries();
   }catch{if(current(version))status.textContent='Save could not be confirmed. Check your journal before trying again.';}
+ });
+ const download=by('export-journal');
+ download.addEventListener('click',async()=>{
+  if(!key||locked||download.disabled)return;
+  if(!window.confirm('Download all saved journal entries as an unencrypted JSON file? Anyone with the file can read it.'))return;
+  const version=epoch;
+  download.disabled=true;
+  try{
+   if(!await loadEntries()||!current(version)||locked)return;
+   if(!cache.length){status.textContent='There are no saved entries to download.';return;}
+   const items=cache.map(({date,title,kind,text})=>({date,title,kind,text}));
+   const file=new Blob([JSON.stringify({version:1,entries:items},null,2)],{type:'application/json'});
+   const url=URL.createObjectURL(file);
+   try{
+    const link=document.createElement('a');
+    link.href=url;link.download='kindelora-reflect.json';link.click();
+    status.textContent='Download requested. Keep your copy private.';
+   }finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
+  }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
+  finally{download.disabled=false;}
  });
  by('print-journal').addEventListener('click',()=>{
   const period=window.prompt('Enter report period: weekly or monthly','weekly');
