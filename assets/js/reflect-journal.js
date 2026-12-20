@@ -834,6 +834,13 @@
   }
  }
  retry.addEventListener('click',()=>{if(!retry.hidden&&locked)init();});
+ // Some installed browsers freeze a page without navigating. Discard private
+ // state synchronously and require fresh server access before resuming.
+ document.addEventListener('freeze',()=>{
+  disconnect();
+  status.textContent='Journal locked while the app was paused.';
+ });
+ document.addEventListener('resume',reconnect);
  window.addEventListener('offline',disconnect);
  window.addEventListener('online',reconnect);
  window.addEventListener('pageshow',event=>{

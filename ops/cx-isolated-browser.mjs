@@ -317,6 +317,28 @@ try {
    await p.locator('#entries article p').waitFor();
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
    if(controlled){
+    const lifecycle=await ctx.newCDPSession(p);
+    const beforePause=writes;
+    await p.locator('#entry-text').fill('Unsaved paused fixture');
+    await p.locator('#library-search').fill('Private filter');
+    try{
+     await lifecycle.send('Page.setWebLifecycleState',{state:'frozen'});
+    }finally{
+     await lifecycle.send('Page.setWebLifecycleState',{state:'active'});
+     await lifecycle.detach();
+    }
+    await p.locator('#recovery-input').waitFor();
+    assert.ok(await p.locator('#journal-panel').isHidden());
+    assert.equal(await p.locator('#entry-text').inputValue(),'');
+    assert.equal(await p.locator('#library-search').inputValue(),'');
+    assert.equal(await p.locator('#entries article').count(),0);
+    assert.equal(await p.locator('#recovery-input').inputValue(),'');
+    assert.equal(writes,beforePause);
+    await p.locator('#recovery-input').fill(savedCopy);
+    await p.locator('#unlock-vault').click();
+    await p.locator('#entries article p').waitFor();
+    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
+    console.log('PASS REFLECT controlled Chromium lifecycle freeze, privacy lock and recovery');
     await p.locator('#entry-text').fill('Unsaved offline fixture');
     await ctx.setOffline(true);
     try{
