@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-owner">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-library">
 </head>
 <body>
 <div class="shell">
@@ -56,12 +56,14 @@
 <p id="owner-notice" hidden>Your journal is still yours. You can read, download or delete your entries. To write or edit, you’ll need active PLUS access.</p>
 <div class="actions">
 <button id="lock-vault" type="button">Lock journal</button>
-<button id="print-journal" type="button">Print / save report</button>
+
 <button id="export-journal" type="button">Download all entries (JSON)</button>
 </div>
 <p>The downloaded file is not encrypted. Save it somewhere private.</p>
 <div class="grid">
 <form id="entry-form" class="editor" autocomplete="off">
+<h2 id="editor-mode">New reflection</h2>
+<p id="draft-status" role="status">Save before leaving. Locking or switching apps clears unsaved words.</p>
 <label for="entry-date">Reflection date</label>
 <input id="entry-date" type="date">
 <label for="entry-kind">Reflection</label>
@@ -70,15 +72,34 @@
 <input id="entry-title" spellcheck="false" maxlength="120">
 <label for="entry-text">Your words</label>
 <textarea id="entry-text" spellcheck="false" maxlength="20000"></textarea>
-<div class="actions"><button class="primary" type="submit">Save privately</button></div>
+<div class="actions"><button class="primary" type="submit">Save privately</button><button id="new-entry" type="button">New entry</button></div>
 </form>
 <aside>
 <h2>Private library</h2>
+<div class="editor filters">
+<label for="library-search">Find a title or phrase</label>
+<input id="library-search" type="search" autocomplete="off" spellcheck="false" maxlength="120">
+<label for="library-period">Reflection dates</label>
+<select id="library-period">
+<option value="all">All dates</option>
+<option value="week">Last 7 days</option>
+<option value="month">This month to date</option>
+<option value="previous">Last calendar month</option>
+</select>
+<div class="actions"><button type="button" id="clear-filters">Clear filters</button></div>
+</div>
+<p id="library-count" role="status"></p>
+<div class="actions">
+<button id="select-visible" type="button">Select all shown</button>
+<button id="print-journal" type="button" disabled>Print selected / Save as PDF</button>
+</div>
+<p class="privacy-note">Changing filters clears your selection. Printed copies and PDFs are unencrypted.</p>
 <div id="entries" class="entries"></div>
 </aside>
 </div>
 </section>
 </div>
-<script src="/assets/js/reflect-journal.js?v=20261220-reconcile" defer></script>
+<section id="print-report" aria-label="Selected reflections"></section>
+<script src="/assets/js/reflect-journal.js?v=20261220-library" defer></script>
 </body>
 </html>

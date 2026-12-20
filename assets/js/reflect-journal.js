@@ -6,7 +6,36 @@
  let key=null,cache=[],readOnly=false,locked=true,epoch=0,pendingCode='';
  const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
  let saving=false,uncertain=null,changes=0;
- form.addEventListener('input',()=>{changes++;});
+ let clean=0,visible=[];
+ const chosen=new Map();
+ const search=by('library-search'),period=by('library-period'),report=by('print-report');
+ const printButton=by('print-journal'),selectButton=by('select-visible');
+ const localDay=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+ function draftState(){
+  by('editor-mode').textContent=form.dataset.entryId?'Editing saved reflection':'New reflection';
+  by('draft-status').textContent=changes!==clean
+   ?'Unsaved changes. Save before switching apps or locking your journal.'
+   :form.dataset.entryId?'Saved. Choose New entry to start a separate reflection.':'Save before leaving. Locking or switching apps clears unsaved words.';
+ }
+ form.addEventListener('input',()=>{changes++;draftState();});
+ function canSwitch(){
+  if(saving||locked||readOnly||by('export-journal').disabled)return false;
+  if(uncertain){status.textContent='Tap Save again to check the earlier attempt first.';return false;}
+  return changes===clean||window.confirm('Discard the unsaved changes in this draft?');
+ }
+ function resetEditor(){
+  form.reset();
+  delete form.dataset.entryId;
+  delete form.dataset.revision;
+  clean=changes;
+  draftState();
+ }
+ by('new-entry').addEventListener('click',()=>{
+  if(!canSwitch())return;
+  resetEditor();
+  by('entry-text').focus();
+  status.textContent='Ready for a new reflection.';
+ });
  const matches=(row,payload)=>row?.entryId===payload.entryId&&row.revision===payload.revision&&
   row.iv===payload.iv&&row.ciphertext===payload.ciphertext;
  const savedMessage=stamp=>changes===stamp?'Private reflection saved.':'Earlier version saved. Save again to keep your newer changes.';
@@ -57,9 +86,9 @@
   saving=false;uncertain=null;
   clearSetup();
   input.value='';
-  form.reset();
-  delete form.dataset.entryId;
-  delete form.dataset.revision;
+  resetEditor();
+  search.value='';period.value='all';visible=[];chosen.clear();updateSelection();
+  report.replaceChildren();by('library-count').textContent='';
   key=null;cache=[];locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
  async function decryptEntry(record){
@@ -82,17 +111,64 @@
   cache=rows.filter(Boolean);renderEntries();
   return true;
  }
+ function updateSelection(){
+  by('library-count').textContent=visible.length+' of '+cache.length+' shown · '+chosen.size+' selected';
+  printButton.disabled=!chosen.size;
+  selectButton.disabled=!visible.length;
+  selectButton.textContent=visible.length&&chosen.size===visible.length?'Clear selection':'Select all shown';
+ }
+ function filterDates(now){
+  const today=localDay(now),year=now.getFullYear(),month=now.getMonth();
+  if(period.value==='week')return [localDay(new Date(year,month,now.getDate()-6)),today];
+  if(period.value==='month')return [localDay(new Date(year,month,1)),today];
+  if(period.value==='previous')return [localDay(new Date(year,month-1,1)),localDay(new Date(year,month,0))];
+  return null;
+ }
+ function applyFilters(){
+  chosen.clear();
+  renderEntries();
+ }
+ search.addEventListener('input',applyFilters);
+ period.addEventListener('change',applyFilters);
+ by('clear-filters').addEventListener('click',()=>{search.value='';period.value='all';applyFilters();});
+ selectButton.addEventListener('click',()=>{
+  if(chosen.size===visible.length)chosen.clear();
+  else for(const item of visible)chosen.set(item.entryId,item.revision);
+  renderEntries();
+ });
  function renderEntries(){
+  const bounds=filterDates(new Date()),query=search.value.trim().toLowerCase();
+  visible=cache.filter(item=>(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
+   (!query||item.title.toLowerCase().includes(query)||item.text.toLowerCase().includes(query)))
+   .sort((a,b)=>b.date.localeCompare(a.date));
+  const revisions=new Map(visible.map(item=>[item.entryId,item.revision]));
+  for(const [id,revision] of chosen)if(revisions.get(id)!==revision)chosen.delete(id);
+  updateSelection();
   entries.replaceChildren();
-  if(!cache.length){const p=document.createElement('p');p.textContent='No private reflections saved yet.';entries.append(p);return;}
-  for(const item of cache){
+  if(!visible.length){const p=document.createElement('p');p.textContent=cache.length?'No matches. Try clearing your filters.':'No private reflections saved yet.';entries.append(p);return;}
+  for(const item of visible){
    const article=document.createElement('article');article.className='entry';
    const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date;
    const h=document.createElement('h3');h.textContent=item.title||'Private reflection';
    const p=document.createElement('p');p.textContent=item.text;
-   const open=document.createElement('button');open.type='button';open.textContent='Edit';open.addEventListener('click',()=>{if(saving||locked||uncertain)return;by('entry-date').value=item.date;by('entry-kind').value=item.kind;by('entry-title').value=item.title;by('entry-text').value=item.text;form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);window.scrollTo({top:0,behavior:'smooth'})});
+   const label=document.createElement('label'),box=document.createElement('input');
+   label.textContent='Include in report';box.type='checkbox';box.checked=chosen.has(item.entryId);
+   box.addEventListener('change',()=>{
+    if(box.checked)chosen.set(item.entryId,item.revision);else chosen.delete(item.entryId);
+    updateSelection();
+   });
+   label.append(box);
+   const open=document.createElement('button');open.type='button';open.textContent='Edit';
+   open.addEventListener('click',()=>{
+    if(!canSwitch())return;
+    by('entry-date').value=item.date;by('entry-kind').value=item.kind;
+    by('entry-title').value=item.title;by('entry-text').value=item.text;
+    form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);
+    clean=changes;draftState();by('entry-text').focus();
+   });
    const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.addEventListener('click',async()=>{
-    if(saving||locked||uncertain||!window.confirm('Delete this private reflection?'))return;
+    if(form.dataset.entryId===item.entryId&&changes!==clean){status.textContent='Save or discard your draft before deleting this entry.';return;}
+    if(saving||locked||uncertain||download.disabled||!window.confirm('Delete this private reflection?'))return;
     const version=epoch;
     saving=true;
     let deleted=false;
@@ -103,7 +179,8 @@
      if(result.deleted!==true||result.entryId!==entryId||result.revision!==revision)throw Error('unconfirmed');
      deleted=true;
      if(form.dataset.entryId===entryId){
-      form.reset();delete form.dataset.entryId;delete form.dataset.revision;
+      if(changes===clean)resetEditor();
+      else{delete form.dataset.entryId;delete form.dataset.revision;draftState();}
      }
      await loadEntries();
      if(current(version))status.textContent='Private reflection deleted.';
@@ -112,7 +189,7 @@
       error.message==='revision_conflict'?'This entry changed or was already deleted. Reopen your journal to check.':'Deletion could not be confirmed. Reopen your journal to check.';
     }finally{if(version===epoch)saving=false;}
    });
-   article.append(time,h,p);if(!readOnly)article.append(open);article.append(remove);entries.append(article);
+   article.append(time,h,p,label);if(!readOnly)article.append(open);article.append(remove);entries.append(article);
   }
  }
  function disconnect(){
@@ -220,7 +297,7 @@
   }catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
  });
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(saving)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
+  e.preventDefault();if(saving||download.disabled)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
   const version=epoch;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   saving=true;
@@ -238,6 +315,7 @@
      uncertain=null;
      form.dataset.entryId=payload.entryId;
      form.dataset.revision=String(payload.revision);
+     clean=stamp;draftState();
      await loadEntries();
      if(current(version))status.textContent=savedMessage(stamp);
      return;
@@ -254,7 +332,7 @@
    const stamp=submittedAt;
    if(changes!==stamp){status.textContent="Your draft changed. Save again to keep your latest changes.";return;}
    const entryId=form.dataset.entryId||'reflect-'+randomHex(16),revision=(Number(form.dataset.revision||0)+1);
-   const plaintext=JSON.stringify({title,date:by('entry-date').value||new Date().toISOString().slice(0,10),kind:by('entry-kind').value,text});
+   const plaintext=JSON.stringify({title,date:by('entry-date').value||localDay(new Date()),kind:by('entry-kind').value,text});
    const iv=crypto.getRandomValues(new Uint8Array(12)),aad=enc.encode('reflect-entry:'+entryId+':'+revision);
    const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},key,enc.encode(plaintext)));
    if(!current(version))return;
@@ -286,6 +364,7 @@
    uncertain=null;
    form.dataset.entryId=entryId;
    form.dataset.revision=String(revision);
+   clean=stamp;draftState();
    await loadEntries();
    if(current(version))status.textContent=savedMessage(stamp);
   }catch{
@@ -298,7 +377,7 @@
  });
  const download=by('export-journal');
  download.addEventListener('click',async()=>{
-  if(!key||locked||download.disabled)return;
+  if(!key||locked||saving||download.disabled)return;
   if(!window.confirm('Download all saved journal entries as an unencrypted JSON file? Anyone with the file can read it.'))return;
   const version=epoch;
   download.disabled=true;
@@ -316,17 +395,32 @@
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
   finally{download.disabled=false;}
  });
- by('print-journal').addEventListener('click',()=>{
-  const period=window.prompt('Enter report period: weekly or monthly','weekly');
-  if(!['weekly','monthly'].includes(period)||!cache.length)return;
-  const now=new Date(),days=period==='weekly'?7:31,cut=now.getTime()-days*86400000;
-  const items=cache.filter(x=>Date.parse(x.date||'1970-01-01')>=cut);
-  const report=new Blob(['<!doctype html><title>KINDELORA REFLECT report</title><main><h1>'+period+' private reflection report</h1>'+items.map(x=>'<section><h2>'+escapeHTML(x.title||'Private reflection')+'</h2><p>'+escapeHTML(x.text)+'</p></section>').join('')+'</main><style>body{font:16px Georgia;margin:40px}p{white-space:pre-wrap}</style>'],{type:'text/html'});
-  const url=URL.createObjectURL(report),win=window.open(url,'_blank');if(win)setTimeout(()=>{win.addEventListener('load',()=>win.print(),{once:true});setTimeout(()=>URL.revokeObjectURL(url),60000)},100);
+ window.addEventListener('afterprint',()=>report.replaceChildren());
+ printButton.addEventListener('click',async()=>{
+  if(locked||saving||!chosen.size||download.disabled)return;
+  if(!window.confirm('Print '+chosen.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
+  const version=epoch,requested=new Map(chosen);
+  saving=true;
+  try{
+   if(!await loadEntries()||!current(version))return;
+   const items=visible.filter(item=>requested.get(item.entryId)===item.revision);
+   if(items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
+    status.textContent='Your selection changed. Review the entries before printing.';
+    return;
+   }
+   const heading=document.createElement('h1');
+   heading.textContent='KINDELORA REFLECT · Private reflections';
+   report.replaceChildren(heading);
+   for(const item of items.reverse()){
+    const title=document.createElement('h2'),words=document.createElement('p');
+    title.textContent=item.date+' · '+(item.title||'Private reflection');
+    words.textContent=item.text;
+    report.append(title,words);
+   }
+   window.print();
+  }catch{if(current(version))status.textContent='The report could not be prepared. Check your connection and try again.';}
+  finally{report.replaceChildren();if(version===epoch)saving=false;}
  });
- function escapeHTML(v){
-  return String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
- }
  function suspend(){
   const beforeSetup=!setup.hidden&&!ack.disabled;
   if(locked&&setup.hidden&&unlock.hidden){disconnect();return;}
