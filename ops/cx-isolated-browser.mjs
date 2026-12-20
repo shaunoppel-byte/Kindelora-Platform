@@ -99,6 +99,10 @@ try {
     const send=data=>route.fulfill({status:200,json:data});
     if(url.pathname==='/api/member/entitlement')return send({authenticated:true,plus:!ended});
     if(req.headers().origin===local){
+     if((url.pathname==='/api/reflect/entries'||req.headers()['x-reflect-read']==='entries')&&
+        req.headers()['x-reflect-vault']!==vault?.vaultId){
+      return route.fulfill({status:409,json:{error:'vault_changed'}});
+     }
      if(req.method()==='POST'&&url.pathname==='/api/reflect/read'){
       const target=req.headers()['x-reflect-read'];
       if(target==='vault'&&req.headers()['x-reflect-delete-preview']==='1'){
@@ -293,6 +297,21 @@ try {
     });
     assert.deepEqual(cached,[]);
     console.log('REFLECT controlled worker offline lock, cache and reconnect passed');
+   }
+   if(!controlled){
+    const previous=vault.vaultId;
+    vault.vaultId='ef'.repeat(32);
+    const before=writes;
+    await p.locator('#entry-text').fill('Unsaved in a stale tab');
+    await p.locator('#entry-form button[type=submit]').click();
+    await p.locator('#retry-access').waitFor();
+    assert.equal(await p.locator('#entry-text').inputValue(),'');
+    assert.equal(await p.locator('#entries article').count(),0);
+    assert.equal(writes,before);
+    vault.vaultId=previous;
+    await p.locator('#retry-access').click();
+    await p.locator('#unlock-panel').waitFor();
+    console.log('REFLECT stale tab locked and access rechecked at width '+width);
    }
    ended=true;
    await p.reload();

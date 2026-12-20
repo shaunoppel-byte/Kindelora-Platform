@@ -69,13 +69,20 @@
   return crypto.subtle.deriveKey({name:'PBKDF2',salt:hexBytes(salt),iterations:250000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['wrapKey','unwrapKey']);
  }
  async function fetchJSON(url,options={}){
+  const version=epoch;
+  const scoped=url==='/api/reflect/entries'||options.headers?.['x-reflect-read']==='entries';
+  const scope=scoped?{'x-reflect-vault':vaultId||''}:{};
   const r=await fetch(url,{...options,mode:'same-origin',credentials:'same-origin',redirect:'error',
-   cache:'no-store',referrer:'',referrerPolicy:'same-origin',headers:{accept:'application/json',...options.headers}});
+   cache:'no-store',referrer:'',referrerPolicy:'same-origin',headers:{accept:'application/json',...options.headers,...scope}});
   if(r.status===401||r.status===403){
-   if(!locked)lock('Access has changed. Sign in again to open your journal.');
+   if(version===epoch&&!locked)lock('Access has changed. Sign in again to open your journal.');
    throw Error('sign_in');
   }
   const data=await r.json();
+  if(scoped&&!r.ok&&version===epoch&&!locked&&['vault_changed','vault_required'].includes(data?.error)){
+   lock('Your journal or signed-in account changed. Reload and unlock the current journal. Unsaved changes were cleared for privacy.');
+   unlock.hidden=true;retry.hidden=false;
+  }
   if(!r.ok)throw Error(data.error||'unavailable');
   if(!data||typeof data!=='object'||Array.isArray(data))throw Error('invalid_response');
   return data;

@@ -1,5 +1,5 @@
 import {reply,ready,originOK,hash} from '../member/_auth.js';
-import {journalPrincipal} from '../../_lib/reflect-access.mjs';
+import {journalPrincipal,vaultIdentity as identity} from '../../_lib/reflect-access.mjs';
 
 const headers={'cache-control':'private, no-store','vary':'Cookie','x-content-type-options':'nosniff'};
 const fail=(status,reason)=>reply({error:reason},status,headers);
@@ -9,7 +9,6 @@ const hex=v=>typeof v==='string'&&/^[a-f0-9]{1,65536}$/.test(v);
 // Keep the independent entry IV so delete/recreate at revision one is detected.
 const inventory=`(SELECT json_group_array(json_array(entry_id,revision,iv)) FROM
  (SELECT entry_id,revision,iv FROM reflect_entries WHERE member_id=? ORDER BY entry_id))`;
-const identity=(owner,row)=>hash(JSON.stringify([owner,row.wrapped_key,row.salt,row.iv]));
 async function snapshot(db,owner){
  const row=await db.prepare(`SELECT wrapped_key,salt,iv,created_at,${inventory} AS versions
   FROM reflect_vaults WHERE member_id=?`).bind(owner,owner).first();
