@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-selected">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-delete">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -49,7 +49,18 @@
 <h2>Unlock your journal</h2>
 <label for="recovery-input">Recovery code</label>
 <input id="recovery-input" type="password" autocomplete="off" spellcheck="false" maxlength="96">
-<div class="actions"><button id="unlock-vault" class="primary" type="button">Unlock private journal</button><button id="delete-vault" type="button">Delete vault and entries</button></div>
+<div class="actions"><button id="unlock-vault" class="primary" type="button">Unlock private journal</button><button id="delete-vault" type="button">Review journal deletion</button></div>
+<div id="delete-panel" hidden>
+<h3>Delete your entire journal?</h3>
+<p id="delete-count" role="status"></p>
+<p>This permanently removes your saved reflections and vault. Your recovery code cannot undo this. Downloads on your devices stay there. To keep a copy, cancel and unlock your journal first.</p>
+<label for="delete-phrase">Type DELETE to confirm</label>
+<input id="delete-phrase" type="text" autocomplete="off" spellcheck="false" maxlength="6">
+<div class="actions">
+<button id="cancel-delete" type="button">Keep my journal</button>
+<button id="confirm-delete" type="button" disabled>Delete permanently</button>
+</div>
+</div>
 </section>
 
 <section id="journal-panel" class="panel" hidden>
@@ -157,6 +168,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-selected" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-delete" defer></script>
 </body>
 </html>

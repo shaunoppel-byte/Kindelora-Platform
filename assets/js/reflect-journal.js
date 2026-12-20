@@ -92,6 +92,7 @@
  }
  function lock(message='Journal locked.'){
   epoch++;
+  clearDeletion();
   saving=false;uncertain=null;
   clearSetup();
   input.value='';
@@ -238,6 +239,7 @@
    const vault=await readPrivate('vault');
    if(!current(version))return;
    if(vault.available){
+    vaultId=vault.vaultId;
     setup.hidden=true;unlock.hidden=false;
     status.textContent=vault.readOnly?'Enter your recovery code to read, download or delete your existing entries.':'Your vault is private and locked. Enter your recovery code to unlock it.';
    }
@@ -275,7 +277,7 @@
    const imported=await crypto.subtle.importKey('raw',await crypto.subtle.exportKey('raw',vaultKey),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
    clearSetup();
-   key=imported;setOwnerMode(false);
+   vaultId=result.vaultId;key=imported;setOwnerMode(false);
    setup.hidden=unlock.hidden=true;
    journal.hidden=false;
    locked=false;
@@ -302,20 +304,52 @@
    const wrapKey=await derive(code,vault.salt),wrapped=hexBytes(vault.wrappedKey);
    const vaultKey=await crypto.subtle.unwrapKey('raw',wrapped,wrapKey,{name:'AES-GCM',iv:hexBytes(vault.iv),tagLength:128},{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
    if(!current(version))return;
-   key=vaultKey;setOwnerMode(vault.readOnly);locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
+   vaultId=vault.vaultId;key=vaultKey;setOwnerMode(vault.readOnly);locked=false;unlock.hidden=true;journal.hidden=false;input.value='';status.textContent='Journal unlocked.';await loadEntries();
   }catch{if(!current(version))return;lock('The recovery code is invalid or the vault is unavailable.');unlock.hidden=false;}
  });
  by('lock-vault').addEventListener('click',()=>lock());
+ const deletion=by('delete-panel'),phrase=by('delete-phrase'),erase=by('confirm-delete');
+ let vaultId=null,review=null;
+ function clearDeletion(){
+  review=null;deletion.hidden=true;phrase.value='';erase.disabled=true;
+  by('delete-count').textContent='';by('delete-vault').disabled=false;
+  by('unlock-vault').disabled=false;by('cancel-delete').disabled=false;
+ }
  by('delete-vault').addEventListener('click',async()=>{
-  if(saving||!window.confirm('Delete every private REFLECT entry and recovery envelope? This cannot be undone.'))return;
+  if(!locked||unlock.hidden||by('delete-vault').disabled)return;
   const version=++epoch;
+  input.value='';by('delete-vault').disabled=true;by('unlock-vault').disabled=true;
   try{
-   const result=await fetchJSON('/api/reflect/vault',{method:'DELETE'});
+   const data=await fetchJSON('/api/reflect/read',{method:'POST',headers:{'x-reflect-read':'vault','x-reflect-delete-preview':'1'}});
    if(!current(version))return;
-   if(!result.deleted)throw Error('unconfirmed');
-   lock('Vault and private entries deleted. Reload to check access for a new journal.');
+   if(!vaultId||data.vaultId!==vaultId||!Number.isSafeInteger(data.count)||data.count<0||
+    typeof data.confirmation!=='string'||!/^[a-f0-9]{64}$/.test(data.confirmation))throw Error('changed');
+   review=data;deletion.hidden=false;
+   by('delete-count').textContent=data.count+(data.count===1?' saved entry':' saved entries')+' and the vault will be deleted.';
+   phrase.focus();
+  }catch{
+   if(current(version)){clearDeletion();status.textContent='Could not verify this journal. Reload and check your account before trying again.';}
+  }
+ });
+ phrase.addEventListener('input',()=>{erase.disabled=!review||phrase.value!=='DELETE';});
+ by('cancel-delete').addEventListener('click',()=>{
+  clearDeletion();status.textContent='Your journal was kept.';input.focus();
+ });
+ erase.addEventListener('click',async()=>{
+  if(!review||erase.disabled||phrase.value!=='DELETE'||!locked||unlock.hidden)return;
+  const version=++epoch,{count,confirmation}=review;
+  review=null;erase.disabled=true;phrase.value='';by('cancel-delete').disabled=true;
+  try{
+   const result=await fetchJSON('/api/reflect/vault',{method:'DELETE',headers:{'x-reflect-delete-confirmation':confirmation}});
+   if(!current(version))return;
+   if(result.deleted!==true||result.count!==count)throw Error('unconfirmed');
+   vaultId=null;lock('Vault and private entries deleted. Reload to check access for a new journal.');
    unlock.hidden=true;
-  }catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
+  }catch(error){
+   if(!current(version))return;
+   clearDeletion();
+   status.textContent=error.message==='vault_changed'?'Your journal changed. Review it again before deleting.':'Deletion could not be confirmed. Reload to check your journal.';
+  }
  });
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(saving||download.disabled)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
