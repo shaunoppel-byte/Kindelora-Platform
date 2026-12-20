@@ -1,4 +1,4 @@
-import {ready,member} from '../api/member/_auth.js';
+import {ready,member,hash} from '../api/member/_auth.js';
 import {verifyMemberPlusAccess} from './plus-trial-member-access.mjs';
 
 // Callers must opt into owner access only for existing data reads and deletion.
@@ -17,3 +17,6 @@ export async function journalPrincipal(request,env,{existingOwner=false}={}){
  const vault=await env.DB.prepare('SELECT member_id FROM reflect_vaults WHERE member_id=?').bind(user.id).first();
  return vault?.member_id===user.id?{id:user.id,readOnly:true}:null;
 }
+
+// A concurrency check only. The authenticated principal always supplies owner.
+export const vaultIdentity=(owner,row)=>hash(JSON.stringify([owner,row.wrapped_key,row.salt,row.iv]));
