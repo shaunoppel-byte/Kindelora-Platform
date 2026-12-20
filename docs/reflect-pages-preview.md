@@ -4,7 +4,7 @@ This PR does not grant access. The existing Pages functions use DB for members, 
 
 ## Offline verification
 
-Use Node 24 for node --test tests/reflect-phase2a.test.mjs. Run node ops/reflect-browser-integration.mjs with Playwright and Chromium installed. The existing CX browser job imports that journey. It intercepts browser requests in process, uses a fresh SQLite fixture per viewport and seeds synthetic sessions. It does not test login, production D1, an installed app or a real device.
+Use Node 24 for node --test tests/reflect-phase2a.test.mjs. Run node ops/reflect-browser-integration.mjs with Playwright and Chromium installed. The existing CX browser job imports that journey. It intercepts browser requests in process, uses a fresh SQLite fixture per viewport and creates disposable synthetic accounts and exercises the actual login and logout handlers. Chromium must accept the server-issued cookie, keep it inaccessible to page scripts and clear it after logout. This does not test hosted login, production D1, an installed app or a real device.
 
 ## Guarded staging acceptance
 
@@ -23,3 +23,21 @@ The permit alone grants no journal access. Before testing, verify that foreign k
 After separate authorization, enroll each approved fixture in reflect_preview_accounts using its exact member ID and all three values from the reviewed permit (origin, issue time and expiry). Never copy production accounts or browser cookies. Run ops/reflect-preview-check.sql only against the verified preview database. Require one active window, the expected account count in both enrolled and eligible_accounts, zero unexpected addresses and zero orphans. The clock check conservatively excludes the first and last second. Stop on query failure or mismatched counts. Compare the actual origin and revision separately. Counts do not certify database identity, login, membership or release readiness.
 
 Remove an individual enrollment to withdraw it or delete the singleton permit to withdraw all. Verify the corresponding counts and fresh request denials. Delete before issuing a replacement window and enroll afresh. No automatic renewal. A request already authorized can finish. The browser locks on the next denied private request. Close all test tabs after withdrawal. Reverting to the previous handler removes the account check, so revoke the permit and disable preview mode before rollback.
+
+## Release verification and evidence
+
+Run both read-only queries on the identified synthetic preview DB before enrollment, during the session and after cleanup. The original reflect-preview-check.sql covers identity, time and orphan checks. The additional ops/reflect-release-check.sql reports counts for missing trial objects, sessions outside the current roster, remaining accounts, login limits, vaults, entries, trials and commercial data. A failed query is an unknown result. Do not store raw database rows in release evidence.
+
+| Check | Evidence required |
+| --- | --- |
+| Empty environment | All residual counts zero. Check missing_trial_objects separately. |
+| Existing trial | Use an enrolled disposable account with a verified trial fixture. Record login, read, write and logout independently of new claims. |
+| New claim | Verify all dependencies and claims configuration plus a genuine approved trial start. Missing trial objects or disabled claims leave this unverified. Do not create simulated payment tables on hosted infrastructure. |
+| Session isolation | A second account cannot open the first account’s entries. On withdrawal, a denied save clears the editor and leaves the prior revision intact. |
+| Installed app | Record device, OS, install mode, reviewed revision and date. Create a synthetic entry, background the installed app, suspend and resume it, then test offline and reconnect. Before unlocking, verify that draft, recovery fields, entries, report and filters are empty. Check that re-opening requires recovery and only the saved revision returns. |
+| Account closure | Close sessions, withdraw access, remove only the test records and compare residual counts with the baseline. Verify other members were unaffected. |
+| Review | Record privacy, retention and recovery findings and the release decision separately. Never attach credentials, journal exports, recovery codes or unredacted logs. |
+
+On 20 December 2026 the read-only hosted preview inventory showed no remaining test members, sessions, login limits, vaults, entries, permits, enrollments, trials, orders or subscriptions. Two new-claim dependencies were absent (plus_complimentary_grants and plus_trial_reservations). This observation predates this revision. Recheck after deployment. The hosted-shape regression uses isolated SQLite to model that distinction. Automated Chromium lifecycle control cannot attest to physical installation.
+
+For rollback revert the client and its HTML asset version together, then revert the accompanying tests and operator checks as a unit. No database migration, service worker replacement, new entitlement or account is needed for this change.

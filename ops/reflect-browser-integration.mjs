@@ -1,3 +1,5 @@
+import {onRequestPost as login} from '../functions/api/member/login.js';
+import {onRequestPost as logout} from '../functions/api/member/logout.js';
 // Run with Node 24 and Playwright. No listener, remote DB or live HTTP.
 import {onRequestGet as entitlement} from '../functions/api/member/entitlement.js';
 import {chromium} from 'playwright';
@@ -5,7 +7,8 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {onRequest as middleware} from '../functions/_middleware.js';
-import {hash,random} from '../functions/api/member/_auth.js';
+import {memberSchema,fixtureMember} from './reflect-session-fixture.mjs';
+import {random} from '../functions/api/member/_auth.js';
 import {startComplimentaryTrial,endComplimentaryTrial} from '../functions/_lib/plus-complimentary-trial.mjs';
 import * as vault from '../functions/api/reflect/vault.js';
 import * as entries from '../functions/api/reflect/entries.js';
@@ -18,6 +21,7 @@ const files=new Map([
  ['/assets/css/reflect-journal.css','text/css']
 ]);
 const routes=new Map([
+ ['POST /api/member/login',login],['POST /api/member/logout',logout],
  ['GET /api/member/entitlement',entitlement],
  ['POST /api/reflect/read',read],['PUT /api/reflect/vault',vault.onRequestPut],
  ['DELETE /api/reflect/vault',vault.onRequestDelete],['POST /api/reflect/entries',entries.onRequestPost],
@@ -26,9 +30,7 @@ const routes=new Map([
 const source=path=>readFileSync(new URL('..'+path,import.meta.url),'utf8');
 function fixture(sql){
  sql.exec('PRAGMA foreign_keys=ON');
- const base=`CREATE TABLE members(id TEXT PRIMARY KEY,email_normalized TEXT,email_verified_at TEXT,disabled_at TEXT);
- CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT);
- CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
+ const base=memberSchema+` CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
  CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
  CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
  CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
@@ -57,11 +59,9 @@ function fixture(sql){
  return env;
 }
 async function account(sql,env,id){
- const token=random();
- sql.prepare('INSERT INTO members VALUES(?,?,?,NULL)').run(id,id+'@example.invalid',new Date().toISOString());
- sql.prepare('INSERT INTO member_sessions VALUES(?,?,?)').run(await hash(token+env.MEMBER_AUTH_PEPPER),id,new Date(Date.now()+600000).toISOString());
+ const credentials=await fixtureMember(env,id);
  assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
- return {name:'kindelora_session',value:token,domain:new URL(origin).hostname,path:'/api',secure:true,httpOnly:true,sameSite:'Strict'};
+ return credentials;
 }
 async function journey(browser,width){
  const sql=new DatabaseSync(':memory:');
@@ -78,6 +78,7 @@ async function journey(browser,width){
    try{
     const req=route.request(),url=new URL(req.url());
     if(url.origin!==origin||url.search&&url.pathname.startsWith('/api/'))throw Error();
+    if(url.pathname==='/fixture'&&req.method()==='GET')return await route.fulfill({contentType:'text/html',body:'<!doctype html><title>Offline fixture</title>'});
     if(files.has(url.pathname)&&req.method()==='GET'){
      return await route.fulfill({contentType:files.get(url.pathname)+'; charset=utf-8',body:source(url.pathname)});
     }
@@ -100,7 +101,26 @@ async function journey(browser,width){
   page.on('pageerror',error=>{failures.push('page '+error.name)});
   const el=name=>page.locator('#'+name);
   const open=()=>page.goto(origin+'/wellbeing/reflect-journal.html');
-  await context.addCookies([owner]);
+  await page.goto(origin+'/fixture');
+  const authenticate=async credentials=>{
+   const status=await page.evaluate(async data=>{
+    const reply=await fetch(data?'/api/member/login':'/api/member/logout',{
+     method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
+     body:JSON.stringify(data||{})
+    });
+    return reply.status;
+   },credentials);
+   assert.equal(status,200);
+   const cookies=(await context.cookies(origin+'/api/reflect/read')).filter(c=>c.name==='kindelora_session');
+   assert.equal(cookies.length,credentials?1:0);
+   if(credentials){
+    const [c]=cookies;
+    assert.ok(c.secure&&c.httpOnly&&c.sameSite==='Strict'&&c.path==='/api'&&c.domain===new URL(origin).hostname);
+    assert.equal(await page.evaluate(()=>document.cookie.includes('kindelora_session')),false);
+   }
+   assert.equal(sql.prepare('SELECT COUNT(*) n FROM member_sessions').get().n,credentials?1:0);
+  };
+  await authenticate(owner);
   await open();
   await el('journal-status').filter({hasText:'temporarily unavailable'}).waitFor();
   assert.equal(statuses.at(-1),503);
@@ -121,6 +141,24 @@ async function journey(browser,width){
   const stored=JSON.stringify(sql.prepare('SELECT * FROM reflect_entries JOIN reflect_vaults USING(member_id)').all());
   assert.ok(!stored.includes(marker)&&!stored.includes(code));
   assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
+  // Simulate lifecycle events. This is not a physical device attestation.
+  await el('entry-text').fill(marker+' pause');
+  await page.evaluate(()=>document.dispatchEvent(new Event('freeze')));
+  await el('journal-status').filter({hasText:'app was paused'}).waitFor();
+  assert.equal(await el('entry-text').inputValue(),'');
+  assert.equal(await el('entries article').count(),0);
+  assert.ok(await el('journal-panel').isHidden());
+  await page.evaluate(()=>document.dispatchEvent(new Event('resume')));
+  await el('recovery-input').waitFor();
+  assert.equal(await el('recovery-input').inputValue(),'');
+  await el('recovery-input').fill(code);
+  await el('unlock-vault').click();
+  await el('entries article').filter({hasText:marker}).waitFor();
+  assert.ok(await page.evaluate(async()=>{
+   const empty=storage=>storage.length===0;
+   return empty(localStorage)&&empty(sessionStorage)&&(await indexedDB.databases()).length===0&&
+    (await caches.keys()).length===0;
+  }));
   // An already open editor must clear private data at the next denied save.
   // Alternate individual withdrawal and withdrawal of the whole deployment.
   const revokeWindow=width===320||width===390||width===412||width===768;
@@ -140,11 +178,13 @@ async function journey(browser,width){
    enroll('offline-member-two');
   }
   enroll(id);
-  await context.addCookies([other]);
+  await authenticate(null);
+  await authenticate(other);
   await page.reload();
   await el('create-vault').waitFor();
   assert.ok(!await page.content().then(html=>html.includes(marker)));
-  await context.addCookies([owner]);
+  await authenticate(null);
+  await authenticate(owner);
   assert.equal((await endComplimentaryTrial({env,user:{id}})).state,'ended');
   assert.notEqual((await startComplimentaryTrial({env,user:{id}})).state,'active');
   await page.reload();
@@ -170,12 +210,17 @@ async function journey(browser,width){
   for(const table of ['reflect_entries','reflect_vaults','plus_orders','plus_subscriptions','plus_trial_reservations']){
    assert.equal(sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
   }
-  await context.clearCookies();
+  await authenticate(null);
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#journal-status').textContent.includes('Sign in'));
   assert.equal(statuses.at(-1),401);
   assert.deepEqual(statuses.filter(status=>status!==200),[503,revokeWindow?403:401,401]);
   assert.deepEqual(failures,[]);
+  const audit=()=>sql.prepare(source('/ops/reflect-release-check.sql')).get();
+  assert.equal(audit().sessions_total,0);
+  sql.exec('DELETE FROM reflect_preview_permit; DELETE FROM members');
+  assert.ok(Object.values(audit()).every(value=>value===0));
+  console.log('PASS REFLECT login/logout, simulated freeze/resume and privacy cleanup at',width);
   console.log('PASS offline REFLECT browser, revocation and Pages handlers at',width);
  }finally{await context.close();sql.close();}
 }

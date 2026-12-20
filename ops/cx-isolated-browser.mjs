@@ -441,3 +441,4 @@ try {
 
 // Exercise the same client against real Pages functions after the mocked failure scenarios.
 await import('./reflect-browser-integration.mjs');
+await import('./reflect-lifecycle.mjs');

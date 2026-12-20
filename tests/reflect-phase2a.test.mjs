@@ -1263,3 +1263,80 @@ test('preview readiness returns aggregate counts only and detects unrelated addr
  sql.exec('DELETE FROM reflect_preview_permit');
  assert.deepEqual({...check.get()},{...baseline,unexpected_addresses:1,orphan_entries:1});
 });
+
+test('freezing clears an open draft and waits for fresh membership before resuming',async t=>{
+ const {by,document,write,sql,calls}=await libraryFixture(t);
+ await write('Saved','Synthetic','2026-12-19');
+ by('entry-text').value='Unsaved';
+ by('library-search').value='Private';
+ const count=calls.length;
+ document.hidden=true;
+ await document.fire('freeze');
+ assert.equal(by('entry-text').value,'');
+ assert.equal(by('library-search').value,'');
+ assert.equal(by('entries').children.length,0);
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('unlock-panel').hidden,true);
+ await document.fire('resume');
+ assert.equal(calls.length,count);
+ sql.exec('DELETE FROM member_sessions');
+ document.hidden=false;
+ await document.fire('visibilitychange');
+ await t.waitFor(()=>assert.match(by('journal-status').textContent,/Sign in/));
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
+});
+
+test('a paused setup discards both recovery copies and requires explicit fresh setup',async t=>{
+ const {by,document,sql}=await screen(t);
+ await by('create-vault').fire();
+ by('backup-copy').value=by('recovery-code').textContent;
+ await document.fire('freeze');
+ assert.equal(by('recovery-code').textContent,'');
+ assert.equal(by('backup-copy').value,'');
+ assert.equal(by('confirm-vault').disabled,true);
+ await document.fire('resume');
+ await t.waitFor(()=>assert.equal(by('setup-panel').hidden,false));
+ assert.equal(by('recovery-code').textContent,'');
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,0);
+});
+
+import {memberSchema,fixtureMember,memberSession} from '../ops/reflect-session-fixture.mjs';
+import {startComplimentaryTrial} from '../functions/_lib/plus-complimentary-trial.mjs';
+
+test('hosted-shape preview verifies login, existing trial and logout independently of new claims',async t=>{
+ const {sql,db}=fixture();t.after(()=>sql.close());
+ sql.exec('DROP TABLE member_sessions; DROP TABLE members; DROP TABLE plus_trial_reservations; DROP TABLE plus_complimentary_grants;');
+ sql.exec(memberSchema);
+ sql.exec('CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT)');
+ const run=path=>sql.exec(readFileSync(new URL('../ops/'+path,import.meta.url),'utf8'));
+ run('reflect-preview-permit.sql');run('complimentary-plus-trial-schema.sql');
+ const audit=sql.prepare(readFileSync(new URL('../ops/reflect-release-check.sql',import.meta.url),'utf8'));
+ const host='https://1234abcd.kindelora.pages.dev',now=Date.now(),id='offline-preview-owner';
+ const env={DB:db,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:crypto.randomUUID(),
+  REFLECT_PREVIEW_MODE:'synthetic-only',KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',
+  KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'false'};
+ const account=await fixtureMember(env,id);
+ const session=await memberSession(env,host,account);
+ const read=async()=>privateRead({env,request:new Request(host+'/api/reflect/read',{method:'POST',
+  headers:{origin:host,cookie:session.cookie,'x-reflect-read':'vault'}})});
+ assert.equal(audit.get().missing_trial_objects,2);
+ assert.equal(audit.get().sessions_outside_roster,1);
+ assert.equal((await read()).status,403);
+ sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run(host,now-2000,now+90000);
+ enrollPreview(sql,id);
+ assert.equal(audit.get().sessions_outside_roster,0);
+ assert.equal((await read()).status,401);
+ assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'unavailable');
+ assert.equal(audit.get().trials_total,0);
+ sql.prepare("INSERT INTO plus_complimentary_trials VALUES(?,?,?,'kin-card-free-trial-v1',NULL)").run(id,now,now+604800000);
+ assert.equal((await read()).status,200);
+ await session.close();
+ assert.equal((await read()).status,401);
+ assert.equal(audit.get().sessions_total,0);
+ sql.exec('DELETE FROM reflect_preview_permit; DELETE FROM members');
+ const {missing_trial_objects,...residue}=audit.get();
+ assert.equal(missing_trial_objects,2);
+ assert.ok(Object.values(residue).every(n=>n===0));
+});

@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
-import {hash,random} from '../functions/api/member/_auth.js';
+import {memberSchema,fixtureMember,memberSession} from './reflect-session-fixture.mjs';
+import {random} from '../functions/api/member/_auth.js';
 import {onRequestPut as create,onRequestDelete as removeVault} from '../functions/api/reflect/vault.js';
 import {onRequestPost as save,onRequestDelete as removeEntry} from '../functions/api/reflect/entries.js';
 import {onRequestPost as read} from '../functions/api/reflect/read.js';
@@ -24,9 +25,7 @@ try{
  const env={DB,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:random(),PAYFAST_SANDBOX_DB:{},
   KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',
   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
- const base=`CREATE TABLE members(id TEXT PRIMARY KEY,email_normalized TEXT,email_verified_at TEXT,disabled_at TEXT);
- CREATE TABLE member_sessions(token_hash TEXT PRIMARY KEY,member_id TEXT,expires_at TEXT);
- CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
+ const base=memberSchema+` CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
  CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
  CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
  CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
@@ -48,14 +47,13 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  await apply(migration);
  const origin='https://kindelora.pages.dev';
  async function session(id,site=origin,bindings=env){
-  const token=random();
-  await DB.prepare('INSERT INTO members VALUES(?,?,?,NULL)').bind(id,id+'@example.invalid',new Date().toISOString()).run();
-  await DB.prepare('INSERT INTO member_sessions VALUES(?,?,?)').bind(await hash(token+env.MEMBER_AUTH_PEPPER),id,new Date(Date.now()+600000).toISOString()).run();
+  const account=await fixtureMember(bindings,id);
+  const issued=await memberSession(bindings,site,account);
   assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
   let vaultId;
-  return async (handler,method,payload,target,extra={})=>{
+  const call=async (handler,method,payload,target,extra={})=>{
    const scoped=handler===save||handler===removeEntry||target==='entries';
-   const headers={...(scoped?{'x-reflect-vault':vaultId}:{}),...extra,origin:site,cookie:'kindelora_session='+token,'content-type':'application/json'};
+   const headers={...(scoped?{'x-reflect-vault':vaultId}:{}),...extra,origin:site,cookie:issued.cookie,'content-type':'application/json'};
    if(target)headers['x-reflect-read']=target;
    const path=handler===read?'read':handler===create||handler===removeVault?'vault':'entries';
    const request=new Request(site+'/api/reflect/'+path,{method,headers,body:JSON.stringify(payload)});
@@ -65,6 +63,8 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
    if(handler===create&&result.status===200)vaultId=data.vaultId;
    return {status:result.status,data};
   };
+  call.logout=issued.close;
+  return call;
  }
  const a=await session('local-member-one'),b=await session('local-member-two');
  const vault={wrappedKey:'ab'.repeat(48),salt:random(),iv:random().slice(0,24),kdfIterations:250000};
@@ -121,7 +121,12 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  const id='local-preview-one',previewUser=await session(id,host,isolated);
  const permitDDL=await readFile(new URL('./reflect-preview-permit.sql',import.meta.url),'utf8');
  await apply(permitDDL);
- const grant=()=>DB.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').bind(host,Date.now(),Date.now()+300000).run();
+ const audit=async()=>DB.prepare(await readFile(new URL('./reflect-release-check.sql',import.meta.url),'utf8')).first();
+ const unapproved=await audit();
+ assert.equal(unapproved.missing_trial_objects,0);
+ assert.equal(unapproved.sessions_outside_roster,3);
+ // Model a settled permit: both aggregate checks intentionally exclude the first partial second.
+ const grant=()=>DB.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').bind(host,Date.now()-2000,Date.now()+300000).run();
  const enroll=()=>DB.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').bind(id).run();
  assert.equal((await previewUser(create,'PUT',vault)).status,403);
  await grant();
@@ -132,6 +137,7 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal((await previewUser(save,'POST',item)).status,200);
  const readiness=await readFile(new URL('./reflect-preview-check.sql',import.meta.url),'utf8');
  assert.equal((await DB.prepare(readiness).first()).enrolled,1);
+ assert.equal((await audit()).sessions_outside_roster,2);
  const before=(await previewUser(read,'POST',undefined,'vault',{'x-reflect-delete-preview':'1'})).data;
  await DB.prepare('DELETE FROM reflect_preview_permit').run();
  assert.equal((await DB.prepare('SELECT count(*) n FROM reflect_preview_accounts').first()).n,0);
@@ -150,7 +156,18 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  }
  assert.equal((await b(read,'POST',undefined,'vault')).data.available,true);
  console.log('PASS REFLECT local D1 preview withdrawal, renewal isolation and account cleanup');
- await DB.prepare('DELETE FROM member_sessions').run();
+ await b.logout();
+ assert.equal((await list(b)).status,401);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM member_sessions').first()).n,1);
+ await a.logout();
+ assert.equal((await DB.prepare('SELECT count(*) n FROM member_sessions').first()).n,0);
+ const cleanup=await audit();
+ assert.equal(cleanup.sessions_outside_roster,0);
+ assert.equal(cleanup.login_limits,0);
+ await DB.prepare('DELETE FROM reflect_preview_permit').run();
+ await DB.prepare('DELETE FROM members').run();
+ assert.ok(Object.values(await audit()).every(value=>value===0));
+ console.log('PASS REFLECT local D1 member login, isolated logout, session cleanup');
  assert.equal((await list(b)).status,401);
  for(const table of ['plus_orders','plus_subscriptions','plus_trial_reservations']){
   assert.equal((await DB.prepare('SELECT count(*) n FROM '+table).first()).n,0);
