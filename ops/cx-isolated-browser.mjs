@@ -198,10 +198,13 @@ try {
      assert.equal(await p.locator('#entry-text').inputValue(),'UNSAVEDPRIVATEWORDS');
      console.log('REFLECT '+format+' PDF verified '+pages.length+' pages, all 120 lines, selected entry only');
     }
-    // Restore the original single-record fixture for the remaining owner checks.
+    // Both saved entries contain the broad query, only one has the full phrase.
+    await p.locator('#library-search').fill('SyNtHeTiC');
+    assert.equal(await p.locator('#entries article').count(),2);
+    assert.ok(await p.locator('#print-journal').isDisabled());
     records=records.slice(0,1);
    }
-   await p.locator('#library-search').fill('SyNtHeTiC');
+   await p.locator('#library-search').fill('SyNtHeTiC journal only');
    assert.equal(await p.locator('#entries article').count(),1);
    await p.locator('#lock-vault').click();
    assert.equal(await p.locator('#entry-text').inputValue(),'');
