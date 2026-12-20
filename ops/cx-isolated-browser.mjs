@@ -1,5 +1,4 @@
-import {execFileSync,spawn} from 'node:child_process';
-import {once} from 'node:events';
+import {execFileSync} from 'node:child_process';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -85,30 +84,10 @@ try {
    assert.match(await p.locator('#kc-plus-identity').innerText(),/PLUS MEMBER/);
   }
  }finally{await member.close();}
-// Chromium's headless shell keeps its single page visible. Use a real
-// background tab under the CI virtual display for the suspension scenario.
-async function displayBrowser(){
- let display;
- const env={...process.env};
- try{
-  if(process.platform==='linux'&&!env.DISPLAY){
-   display=spawn('Xvfb',['-displayfd','1','-screen','0','1440x1024x24','-nolisten','tcp'],{stdio:['ignore','pipe','inherit']});
-   const number=await Promise.race([
-    once(display.stdout,'data').then(([chunk])=>chunk.toString().trim()),
-    once(display,'exit').then(()=>{throw Error('Virtual display unavailable')})
-   ]);
-   assert.match(number,/^\d+$/);
-   env.DISPLAY=':'+number;
-  }
-  const app=await chromium.launch({headless:false,env,executablePath:env.BROWSER_BIN||undefined});
-  return {app,async close(){try{await app.close()}finally{display?.kill()}}};
- }catch(error){display?.kill();throw error;}
-}
 // Exercise the actual journal script against isolated, in-memory browser fixtures.
  for(const width of [320,360,390,393,412,430,768,1440]){
   const controlled=width===390;
-  const headed=controlled?await displayBrowser():null;
-  const ctx=await (headed?.app||browser).newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
+  const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:controlled?'allow':'block'});
   try{
    const local='http://127.0.0.1:8765';
    let vault=null,records=[],ended=false,interruptRead=false,writes=0;
@@ -338,50 +317,6 @@ async function displayBrowser(){
    await p.locator('#entries article p').waitFor();
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
    if(controlled){
-    const lifecycle=await ctx.newCDPSession(p);
-    // Playwright normally emulates a foreground tab even while Chromium
-    // backgrounds it. Allow native visibility transitions for this check.
-    await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:false});
-    await p.evaluate(()=>{
-     window.lifecycleEvidence=[];
-     for(const event of ['freeze','resume','visibilitychange']){
-      document.addEventListener(event,()=>window.lifecycleEvidence.push([event,document.visibilityState]));
-     }
-    });
-    const beforePause=writes;
-    await p.locator('#entry-text').fill('Unsaved paused fixture');
-    await p.locator('#library-search').fill('Private filter');
-    const foreground=await ctx.newPage();
-    await foreground.bringToFront();
-    await p.waitForFunction(()=>document.hidden,null,{polling:100,timeout:5000});
-    try{
-     await lifecycle.send('Page.setWebLifecycleState',{state:'frozen'});
-    }finally{
-     await lifecycle.send('Page.setWebLifecycleState',{state:'active'});
-     await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:true});
-     await lifecycle.detach();
-     await p.bringToFront();
-     await foreground.close();
-    }
-    const signals=await p.evaluate(()=>window.lifecycleEvidence);
-    console.log('Chromium lifecycle events',JSON.stringify(signals));
-    assert.ok(signals.some(([event])=>event==='freeze'));
-    assert.ok(signals.some(([event])=>event==='resume'));
-    await p.locator('#recovery-input').waitFor().catch(async error=>{
-     console.log('Resume state',await p.evaluate(()=>({visibility:document.visibilityState,online:navigator.onLine,locked:document.querySelector('#journal-panel').hidden,retry:!document.querySelector('#retry-access').hidden})));
-     throw error;
-    });
-    assert.ok(await p.locator('#journal-panel').isHidden());
-    assert.equal(await p.locator('#entry-text').inputValue(),'');
-    assert.equal(await p.locator('#library-search').inputValue(),'');
-    assert.equal(await p.locator('#entries article').count(),0);
-    assert.equal(await p.locator('#recovery-input').inputValue(),'');
-    assert.equal(writes,beforePause);
-    await p.locator('#recovery-input').fill(savedCopy);
-    await p.locator('#unlock-vault').click();
-    await p.locator('#entries article p').waitFor();
-    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
-    console.log('PASS REFLECT controlled Chromium lifecycle freeze, privacy lock and recovery');
     await p.locator('#entry-text').fill('Unsaved offline fixture');
     await ctx.setOffline(true);
     try{
@@ -500,9 +435,10 @@ async function displayBrowser(){
    console.log('REFLECT expired owner read and download passed at width '+width);
    assert.deepEqual(unexpected,[]);
    console.log('REFLECT synthetic create, save, lock and reopen passed at width '+width);
-  }finally{try{await ctx.close()}finally{await headed?.close()}}
+  }finally{await ctx.close();}
  }
 } finally {await browser.close();}
 
 // Exercise the same client against real Pages functions after the mocked failure scenarios.
 await import('./reflect-browser-integration.mjs');
+await import('./reflect-lifecycle.mjs');
