@@ -132,6 +132,10 @@ async function journey(browser,width){
   await el('unlock-vault').click();
   await el('entries article').filter({hasText:marker}).waitFor();
   assert.ok(await el('entry-form').isHidden());
+  page.once('dialog',async dialog=>{
+   if(dialog.type()==='confirm'&&dialog.message().includes('unencrypted JSON file'))await dialog.accept();
+   else {failed=true;await dialog.dismiss();}
+  });
   const download=page.waitForEvent('download');
   await el('export-journal').click();
   const file=await download;
