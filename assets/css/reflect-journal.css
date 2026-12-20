@@ -59,3 +59,11 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #custom-dates:not([hidden]){display:grid;gap:.6rem;min-width:0}
 #custom-dates input{min-width:0;max-width:100%}
 #review-tools select{max-width:100%}
+
+.selected-files{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;padding:1rem 0;border-bottom:1px solid #d7b87355}
+.selected-files label{color:#efdfba}
+.selected-files select,.selected-files button{min-height:48px;min-width:0;max-width:100%;padding:.65rem 1rem;border:1px solid #d7b87388;background:#092720;color:#fffaf0;border-radius:12px}
+.selected-files button{border-radius:999px;cursor:pointer}
+#selected-status{flex-basis:100%;margin:0;color:#efdfba}
+#selected-status:empty{display:none}
+@media(max-width:600px){.selected-files>*{width:100%}}

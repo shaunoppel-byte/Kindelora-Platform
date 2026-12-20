@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-monthly">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-selected">
 </head>
 <body>
 <div class="shell" id="journal-shell">
@@ -59,7 +59,7 @@
 
 <button id="export-journal" type="button">Download all entries (JSON)</button>
 </div>
-<p>The downloaded file is not encrypted. Save it somewhere private.</p>
+<p>This downloads every saved entry, even when filters are active. To download fewer entries, select them in your library and open the preview. Files are unencrypted.</p>
 <div class="grid">
 <form id="entry-form" class="editor" autocomplete="off">
 <h2 id="editor-mode">New reflection</h2>
@@ -113,11 +113,20 @@
 <section id="report-preview" hidden aria-label="Private report preview">
 <div class="report-tools">
 <p class="kicker">PRIVATE REPORT PREVIEW</p>
-<p>Check your selection below. Printed copies and PDFs are unencrypted. Save them somewhere private.</p>
+<p>Printing and downloading include all selected entries. These copies are unencrypted. Keep them somewhere private.</p>
 <div class="actions">
 <button id="back-library" type="button">Back to library</button>
 <button id="confirm-print" type="button" class="primary">Print / Save as PDF</button>
 <button id="lock-preview" type="button">Lock journal</button>
+</div>
+<div class="selected-files">
+<label for="selected-format">Download selected entries</label>
+<select id="selected-format">
+<option value="txt">Plain text (.txt)</option>
+<option value="json">Journal data (.json)</option>
+</select>
+<button type="button" id="download-selected">Download selection</button>
+<p role="status" id="selected-status"></p>
 </div>
 </div>
 <section id="review-tools" aria-label="Guided review">
@@ -148,6 +157,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261220-monthly" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-selected" defer></script>
 </body>
 </html>

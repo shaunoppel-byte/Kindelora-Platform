@@ -17,7 +17,7 @@
   from.value='';through.value='';by('custom-dates').hidden=true;
  }
  const preview=by('report-preview'),shell=by('journal-shell');
- let previewSelection=null;
+ let previewSelection=null,previewItems=[];
  const printButton=by('print-journal'),selectButton=by('select-visible');
  const localDay=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
  function draftState(){
@@ -397,27 +397,38 @@
   }
  });
  const download=by('export-journal');
+ const selectedFormat=by('selected-format'),selectedStatus=by('selected-status');
+ function downloadEntries(rows,format,selected){
+  const items=rows.map(({date,title,kind,text})=>({date,title,kind,text}));
+  const content=format==='txt'
+   ?'KINDELORA REFLECT · Private reflections\n\n'+items.map(item=>
+     [item.date+' · '+types[item.kind],item.title||'Private reflection','',item.text].join('\n')
+    ).join('\n\n———\n\n')+'\n'
+   :JSON.stringify({version:1,entries:items},null,2);
+  const file=new Blob([content],{type:format==='txt'?'text/plain;charset=utf-8':'application/json'});
+  const url=URL.createObjectURL(file);
+  try{
+   const link=document.createElement('a');
+   link.href=url;
+   link.download=selected?'kindelora-reflect-selection.'+format:'kindelora-reflect.json';
+   link.click();
+  }finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
+ }
  download.addEventListener('click',async()=>{
-  if(!key||locked||saving||download.disabled)return;
-  if(!window.confirm('Download all saved journal entries as an unencrypted JSON file? Anyone with the file can read it.'))return;
+  if(!key||locked||saving||download.disabled||previewSelection)return;
+  if(!window.confirm('Download every saved entry, including entries outside your filters, as an unencrypted JSON file? Anyone with the file can read it.'))return;
   const version=epoch;
   download.disabled=true;
   try{
    if(!await loadEntries()||!current(version)||locked)return;
    if(!cache.length){status.textContent='There are no saved entries to download.';return;}
-   const items=cache.map(({date,title,kind,text})=>({date,title,kind,text}));
-   const file=new Blob([JSON.stringify({version:1,entries:items},null,2)],{type:'application/json'});
-   const url=URL.createObjectURL(file);
-   try{
-    const link=document.createElement('a');
-    link.href=url;link.download='kindelora-reflect.json';link.click();
-    status.textContent='Download requested. Keep your copy private.';
-   }finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
+   downloadEntries(cache,'json',false);
+   status.textContent='Download requested. Keep your copy private.';
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
   finally{download.disabled=false;}
  });
  for(const range of ['week','month']){
-  by('review-'+range).addEventListener('click',()=>prepareReport(false,range));
+  by('review-'+range).addEventListener('click',()=>prepareReport('preview',range));
  }
  let pages=[],index=0,speechRun=0,speaking=false;
  const listen=by('read-entry'),stop=by('stop-reading'),voiceStatus=by('voice-status');
@@ -511,7 +522,8 @@
  function closeReport(focus=true){
   stopReading();pages=[];index=0;
   by('review-position').textContent='';by('review-prompt').selectedIndex=0;by('monthly-prompt').selectedIndex=0;monthly=false;
-  previewSelection=null;
+  previewSelection=null;previewItems=[];
+  selectedStatus.textContent='';selectedFormat.value='txt';
   report.replaceChildren();
   preview.hidden=true;
   shell.hidden=false;
@@ -523,15 +535,24 @@
  window.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&previewSelection)closeReport();
  });
- async function prepareReport(print,range=null){
-  if(locked||saving||(!range&&!chosen.size)||download.disabled||print!==!!previewSelection)return;
+ async function prepareReport(output,range=null){
+  const exporting=output==='download',printing=output==='print';
+  const recheck=printing||exporting;
+  if(locked||saving||(!range&&!chosen.size)||download.disabled||recheck!==!!previewSelection)return;
   const version=epoch,requested=previewSelection||new Map(chosen);
   if(range){resetFilters(range);applyFilters();requested.clear();}
-  if(print)stopReading();
-  if(print&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
+  if(recheck)stopReading();
+  const format=selectedFormat.value;
+  if(exporting){
+   if(!['txt','json'].includes(format))return;
+   selectedStatus.textContent='';
+   const count=requested.size+(requested.size===1?' selected entry':' selected entries');
+   if(!window.confirm('Download '+count+' as an unencrypted '+format.toUpperCase()+' file? Anyone with the file can read it.'))return;
+  }
+  if(printing&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
   saving=true;
   try{
-   if(!await loadEntries()||!current(version)||(print&&previewSelection!==requested))return;
+   if(!await loadEntries()||!current(version)||(recheck&&previewSelection!==requested))return;
    if(range){
     if(period.value!==range||search.value||kindFilter.value!=='all'||chosen.size){
      status.textContent='Your filters changed. Choose entries to review.';return;
@@ -544,12 +565,21 @@
     renderEntries();
    }
    const items=visible.filter(item=>requested.get(item.entryId)===item.revision);
-   if(items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
+   const changed=recheck&&items.some((item,i)=>{
+    const prior=previewItems[i];
+    return !prior||['entryId','revision','date','title','kind','text'].some(field=>prior[field]!==item[field]);
+   });
+   if(changed||items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
     closeReport();
-    status.textContent='Your selection changed. Review the entries before printing.';
+    status.textContent='Your selection changed. Review the entries before printing or downloading.';
     return;
    }
-   if(print){
+   if(exporting){
+    downloadEntries(previewItems.slice().reverse(),format,true);
+    selectedStatus.textContent='Download requested. Keep your copy private.';
+    return;
+   }
+   if(printing){
     window.print();
     return;
    }
@@ -568,6 +598,7 @@
    const breakdown=document.createElement('p');
    breakdown.textContent=days+(days===1?' day':' days')+' · '+[...counts].map(([kind,n])=>types[kind]+' ('+n+')').join(' · ');
    report.replaceChildren(heading,summary,breakdown);
+   previewItems=items.slice();
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');
@@ -587,12 +618,13 @@
   }finally{
    if(version===epoch){
     saving=false;
-    if(print&&previewSelection===requested)closeReport();
+    if(printing&&previewSelection===requested)closeReport();
    }
   }
  }
- printButton.addEventListener('click',()=>prepareReport(false));
- by('confirm-print').addEventListener('click',()=>prepareReport(true));
+ printButton.addEventListener('click',()=>prepareReport('preview'));
+ by('confirm-print').addEventListener('click',()=>prepareReport('print'));
+ by('download-selected').addEventListener('click',()=>prepareReport('download'));
  function suspend(){
   const beforeSetup=!setup.hidden&&!ack.disabled;
   if(locked&&setup.hidden&&unlock.hidden){disconnect();return;}
