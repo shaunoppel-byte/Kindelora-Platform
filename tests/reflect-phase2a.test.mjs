@@ -55,3 +55,212 @@ test('REFLECT API rejects invalid origin, unauthenticated access and plaintext-b
  r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin}}),env});assert.equal(r.status,401);
  r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify({entryId:'reflect-'+'1'.repeat(32),revision:1,iv:'01'.repeat(12),ciphertext:'02'.repeat(34),title:'plain text'})}),env});assert.equal(r.status,400);
 });
+
+test('a second setup cannot replace the original recovery envelope',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ const body={wrappedKey:'ab'.repeat(48),salt:'cd'.repeat(32),iv:'ef'.repeat(12),kdfIterations:250000};
+ const put=payload=>vaultPut({env,request:new Request(origin+'/api/reflect/vault',{
+  method:'PUT',headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify(payload)
+ })});
+ assert.equal((await put(body)).status,200);
+ assert.equal((await put({...body,wrappedKey:'ba'.repeat(48)})).status,409);
+ assert.equal(sql.prepare('SELECT wrapped_key FROM reflect_vaults').get().wrapped_key,body.wrappedKey);
+});
+
+import {onRequestPost as privateRead} from '../functions/api/reflect/read.js';
+import {onRequest as middleware} from '../functions/_middleware.js';
+
+test('bodyless reads pass middleware and preserve origin, session and membership checks',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ const read=(headers,body)=> {
+  const request=new Request(origin+'/api/reflect/read',{method:'POST',headers,body});
+  return middleware({request,env,next:()=>privateRead({request,env})});
+ };
+ for(const target of ['vault','entries']){
+  const h={'x-reflect-read':target};
+  const get=target==='vault'?vaultGet:entriesGet;
+  assert.equal((await get({env,request:new Request(origin+'/api/reflect/'+target,{headers:{cookie}})})).status,403);
+  for(const extra of [{},{origin:'null'},{origin:'https://example.invalid'}]){
+   assert.equal((await read({...h,cookie,...extra})).status,403);
+  }
+  assert.equal((await read({...h,origin})).status,401);
+  const result=await read({...h,origin,cookie});
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await result.json(),target==='vault'?{available:false}:{entries:[]});
+  assert.equal((await read({...h,origin,cookie},'{}')).status,400);
+ }
+ assert.equal((await read({origin,cookie,'x-reflect-read':'delete'})).status,400);
+ sql.exec('DELETE FROM plus_subscriptions');
+ assert.equal((await read({origin,cookie,'x-reflect-read':'vault'})).status,401);
+});
+
+import {runInNewContext} from 'node:vm';
+import {onRequestGet as entitlement} from '../functions/api/member/entitlement.js';
+
+// Exercise the shipped script with synthetic DOM events and real handler responses.
+// Model browser requests without an Origin header on GET. No network or D1 account.
+async function screen(t){
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ const html=readFileSync(new URL('../wellbeing/reflect-journal.html',import.meta.url),'utf8');
+ const script=readFileSync(new URL('../assets/js/reflect-journal.js',import.meta.url),'utf8');
+ const element=()=>({
+  listeners:{},dataset:{},children:[],value:'',textContent:'',
+  addEventListener(name,fn){this.listeners[name]=fn;},
+  fire(name='click'){return this.listeners[name]({preventDefault(){}});},
+  replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);}
+ });
+ const nodes=new Map();
+ for(const [tag,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)){
+  nodes.set(id,{...element(),hidden:/\bhidden\b/.test(tag),disabled:/\bdisabled\b/.test(tag)});
+ }
+ const by=id=>nodes.get(id);
+ by('entry-form').reset=()=>{
+  for(const name of ['entry-date','entry-text','entry-title'])by(name).value='';
+  by('entry-kind').value='free';
+ };
+ by('entry-form').reset();
+ const document={...element(),hidden:false,getElementById:by,createElement:element,querySelector:element};
+ const window=element(),calls=[],control={};
+ async function fetch(path,opts){
+  const method=opts.method||'GET';
+  const headers=new Headers(opts.headers);
+  headers.set('cookie',cookie);
+  if(method!=='GET')headers.set('origin',origin);
+  const request=new Request(origin+path,{...opts,headers});
+  calls.push({path,method,opts});
+  const handler=({'GET /api/member/entitlement':entitlement,'POST /api/reflect/read':privateRead,
+   'PUT /api/reflect/vault':vaultPut,'POST /api/reflect/entries':entriesPost})[method+' '+path];
+  if(!handler)throw Error('Unexpected request');
+  const response=await middleware({env,request,next:()=>handler({env,request})});
+  if(control.hold===headers.get('x-reflect-read'))await control.wait;
+  return response;
+ }
+ runInNewContext(script,{document,window,fetch,crypto,TextEncoder,TextDecoder,Uint8Array,URL,Blob,setTimeout});
+ await t.waitFor(()=>assert.equal(by('setup-panel').hidden,false));
+ return {by,sql,calls,document,window,control};
+}
+
+test('journal script creates only after backup, saves privately, locks and reopens',async t=>{
+ const {by,sql,calls}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ assert.match(code,/^[a-f0-9]{48}$/);
+ await by('confirm-vault').fire();
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,0);
+ by('backup-ack').checked=true;
+ await by('backup-ack').fire('change');
+ await by('confirm-vault').fire();
+ assert.equal(by('journal-panel').hidden,false);
+ assert.equal(by('recovery-code').textContent,'');
+ by('entry-text').value='A private synthetic entry';
+ by('entry-title').value='Synthetic title';
+ await by('entry-form').fire('submit');
+ assert.equal(by('journal-status').textContent,'Private reflection saved.');
+ await by('lock-vault').fire();
+ assert.equal(by('entry-text').value,'');
+ assert.equal(by('entry-title').value,'');
+ assert.equal(by('entry-form').dataset.entryId,undefined);
+ assert.equal(by('entries').children.length,0);
+ by('recovery-input').value=code;
+ await by('unlock-vault').fire();
+ assert.equal(by('entries').children[0].children[2].textContent,'A private synthetic entry');
+ assert.ok(!JSON.stringify(calls).includes(code));
+ assert.ok(!JSON.stringify(calls).includes('A private synthetic entry'));
+ for(const {path,opts} of calls.filter(c=>c.path.startsWith('/api/reflect/'))){
+  assert.equal(opts.mode,'same-origin');
+  assert.equal(opts.cache,'no-store');
+  assert.equal(opts.redirect,'error');
+  if(path==='/api/reflect/read')assert.equal(opts.method,'POST');
+ }
+});
+
+test('cancelling setup and hiding the page remove recovery material',async t=>{
+ const {by,document,sql}=await screen(t);
+ await by('create-vault').fire();
+ await by('cancel-setup').fire();
+ assert.equal(by('recovery-code').textContent,'');
+ await by('create-vault').fire();
+ by('recovery-input').value='temporary';
+ document.hidden=true;
+ await document.fire('visibilitychange');
+ assert.equal(by('recovery-code').textContent,'');
+ assert.equal(by('recovery-input').value,'');
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,0);
+});
+
+test('locking during a delayed unlock cannot reopen a hidden journal',async t=>{
+ const {by,control,window}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ await by('lock-vault').fire();
+ by('recovery-input').value=code;
+ control.hold='vault';
+ let resume;
+ control.wait=new Promise(resolve=>{resume=resolve;});
+ const pending=by('unlock-vault').fire();
+ await window.fire('pagehide');
+ resume();
+ await pending;
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('recovery-input').value,'');
+ assert.equal(by('entries').children.length,0);
+});
+
+test('wrong code keeps the journal locked and session expiry clears a draft',async t=>{
+ const {by,sql}=await screen(t);
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ await by('lock-vault').fire();
+ by('recovery-input').value=(code[0]==='0'?'1':'0')+code.slice(1);
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('recovery-input').value,'');
+ by('recovery-input').value=code.toUpperCase();
+ await by('unlock-vault').fire();
+ assert.equal(by('journal-panel').hidden,false);
+ sql.exec('DELETE FROM member_sessions');
+ by('entry-text').value='Unsaved private draft';
+ await by('entry-form').fire('submit');
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('entry-text').value,'');
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries').get().n,0);
+});
+
+test('two competing setup attempts keep exactly one complete envelope',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ const keys=['aa','bb'].map(pair=>({wrappedKey:pair.repeat(48),salt:pair.repeat(32),iv:pair.repeat(12),kdfIterations:250000}));
+ const responses=await Promise.all(keys.map(body=>vaultPut({env,request:new Request(origin+'/api/reflect/vault',{
+  method:'PUT',headers:{origin,cookie,'content-type':'application/json'},body:JSON.stringify(body)
+ })})));
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+ const winner=keys[responses.findIndex(r=>r.status===200)];
+ const row=sql.prepare('SELECT wrapped_key,salt,iv FROM reflect_vaults').get();
+ assert.deepEqual({...row},{wrapped_key:winner.wrappedKey,salt:winner.salt,iv:winner.iv});
+});
+
+test('active card-free trial can open the vault without a paid subscription or order',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ sql.exec('DELETE FROM plus_subscriptions; DELETE FROM plus_customers;');
+ sql.exec(readFileSync(new URL('../ops/complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
+ const now=Date.now()-1000;
+ sql.prepare('INSERT INTO plus_complimentary_trials(member_id,accepted_ms,expires_ms,terms_version) VALUES(?,?,?,?)')
+   .run('reflect-member',now,now+604800000,'kin-card-free-trial-v1');
+ Object.assign(env,{KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',
+   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'false'});
+ const read=()=>privateRead({env,request:new Request(origin+'/api/reflect/read',{
+  method:'POST',headers:{origin,cookie,'x-reflect-read':'vault'}
+ })});
+ assert.equal((await read()).status,200);
+ sql.prepare('UPDATE plus_complimentary_trials SET ended_ms=?').run(now+1);
+ assert.equal((await read()).status,401);
+});

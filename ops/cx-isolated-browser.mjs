@@ -26,7 +26,14 @@ try {
    assert.ok(await page.locator('nav[aria-label="Main navigation"]').isVisible());
    assert.ok(await page.locator('main a[href="/plus-account.html#register"]').isVisible(),path+' direct free signup');
    assert.ok(await page.locator('footer a[href="/legal-company.html"]').isVisible(),path+' legal link');
-   assert.ok(await page.locator('footer a[href="/payment-information.html"]').isVisible(),path+' payment link');
+   const paymentNav=page.locator('footer nav[aria-label="Legal and customer information"] a[href="/payment-information.html"]');
+   assert.ok(await paymentNav.isVisible(),path+' legal payment link');
+   assert.equal((await paymentNav.innerText()).trim(),'Payments, cancellations and refunds');
+   if(path==='/'){
+    const guidance=page.locator('footer p a[href="/payment-information.html"]');
+    assert.ok(await guidance.isVisible(),'homepage payment guidance');
+    assert.equal((await guidance.innerText()).trim(),'Learn more about payments.');
+   }
    assert.ok(await page.locator('footer a[href="/experience-centre-preview.html#analytics-preferences"]').isVisible(),path+' privacy preferences');
    assert.ok(await page.locator('footer').innerText().then(text=>text.includes('Registration No. 2026/907492/07')));
 
@@ -76,4 +83,63 @@ try {
    assert.match(await p.locator('#kc-plus-identity').innerText(),/PLUS MEMBER/);
   }
  }finally{await member.close();}
+ // Exercise the actual journal script against isolated, in-memory browser fixtures.
+ for(const width of [360,1440]){
+  const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
+  try{
+   const local='http://127.0.0.1:8765';
+   let vault=null,records=[];
+   const unexpected=[];
+   await ctx.route('**/*',async route=>{
+    const req=route.request(), url=new URL(req.url());
+    if(url.origin!==local)return route.abort();
+    if(!url.pathname.startsWith('/api/'))return route.continue();
+    const send=data=>route.fulfill({status:200,json:data});
+    if(url.pathname==='/api/member/entitlement')return send({authenticated:true,plus:true});
+    if(req.headers().origin===local){
+     if(req.method()==='POST'&&url.pathname==='/api/reflect/read'){
+      const target=req.headers()['x-reflect-read'];
+      if(target==='vault')return send(vault||{available:false});
+      if(target==='entries')return send({entries:records});
+     }
+     if(req.method()==='PUT'&&url.pathname==='/api/reflect/vault'&&!vault){
+      vault={available:true,...req.postDataJSON()};
+      return send({available:true});
+     }
+     if(req.method()==='POST'&&url.pathname==='/api/reflect/entries'){
+      records.push(req.postDataJSON());
+      return send({saved:true});
+     }
+    }
+    unexpected.push(url.pathname);
+    return route.fulfill({status:403,json:{}});
+   });
+   const p=await ctx.newPage();
+   p.setDefaultTimeout(8000);
+   await p.goto(local+'/wellbeing/reflect-journal.html');
+   await p.locator('#create-vault').click();
+   const code=await p.locator('#recovery-code').textContent();
+   assert.equal(code.length,48);
+   assert.equal(vault,null);
+   assert.ok(await p.locator('#confirm-vault').isDisabled());
+   await p.locator('#backup-ack').check();
+   await p.locator('#confirm-vault').click();
+   await p.locator('#entries p').waitFor();
+   await p.locator('#entry-text').fill('Synthetic journal only');
+   await p.locator('#entry-form button[type=submit]').click();
+   await p.locator('#entries article').waitFor();
+   assert.equal(records.length,1);
+   assert.ok(!JSON.stringify([vault,records]).includes(code));
+   assert.ok(!JSON.stringify(records).includes('Synthetic journal only'));
+   await p.locator('#lock-vault').click();
+   assert.equal(await p.locator('#entry-text').inputValue(),'');
+   assert.equal(await p.locator('#recovery-code').textContent(),'');
+   await p.locator('#recovery-input').fill(code);
+   await p.locator('#unlock-vault').click();
+   await p.locator('#entries article p').waitFor();
+   assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
+   assert.deepEqual(unexpected,[]);
+   console.log('REFLECT synthetic create, save, lock and reopen passed at width '+width);
+  }finally{await ctx.close();}
+ }
 } finally {await browser.close();}

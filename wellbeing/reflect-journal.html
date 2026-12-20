@@ -29,12 +29,18 @@
 <h2>Create your private vault</h2>
 <p>Set up an encrypted journal on this account. Save the recovery code somewhere private. It is not recoverable by KINDELORA.</p>
 <div class="actions">
-<button id="create-vault" class="primary" type="button">Create my private vault</button>
+<button id="create-vault" class="primary" type="button">Generate my recovery code</button>
 </div>
 <div id="recovery" class="recovery" hidden>
 <p><strong>Save this recovery code now.</strong></p>
+<p>Your code is not active until you confirm setup. Keep this page open until then.</p>
 <code id="recovery-code"></code>
 <div class="actions"><button id="download-recovery" type="button">Download recovery code</button></div>
+<label><input id="backup-ack" type="checkbox" autocomplete="off"> I have saved my recovery code somewhere private.</label>
+<div class="actions">
+<button id="confirm-vault" type="button" class="primary" disabled>Create my private vault</button>
+<button id="cancel-setup" type="button">Cancel setup</button>
+</div>
 </div>
 </section>
 
@@ -47,15 +53,15 @@
 
 <section id="journal-panel" class="panel" hidden>
 <div class="grid">
-<form id="entry-form" class="editor">
+<form id="entry-form" class="editor" autocomplete="off">
 <label for="entry-date">Reflection date</label>
 <input id="entry-date" type="date">
 <label for="entry-kind">Reflection</label>
 <select id="entry-kind"><option value="free">Free reflection</option><option value="gratitude">Gratitude</option><option value="small-victory">Small victory</option><option value="memory">Meaningful memory</option><option value="future">Future self</option><option value="weekly">Weekly reflection</option><option value="monthly">Monthly reflection</option></select>
 <label for="entry-title">Title</label>
-<input id="entry-title" maxlength="120">
+<input id="entry-title" spellcheck="false" maxlength="120">
 <label for="entry-text">Your words</label>
-<textarea id="entry-text" maxlength="20000"></textarea>
+<textarea id="entry-text" spellcheck="false" maxlength="20000"></textarea>
 <div class="actions"><button class="primary" type="submit">Save privately</button><button id="lock-vault" type="button">Lock journal</button><button id="print-journal" type="button">Print / save report</button></div>
 </form>
 <aside>
@@ -65,6 +71,6 @@
 </div>
 </section>
 </div>
-<script src="/assets/js/reflect-journal.js?v=20261219-phase2a" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-recovery" defer></script>
 </body>
 </html>
