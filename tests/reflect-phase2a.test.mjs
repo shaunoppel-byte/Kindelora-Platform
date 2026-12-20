@@ -504,9 +504,10 @@ async function libraryFixture(t){
  await by('create-vault').fire();
  by('backup-ack').checked=true;
  await by('confirm-vault').fire();
- async function write(title,text,date){
+ async function write(title,text,date,kind="free"){
   await by('new-entry').fire();
   by('entry-title').value=title;
+  by("entry-kind").value=kind;
   by('entry-text').value=text;
   by('entry-date').value=date;
   await by('entry-form').fire('input');
@@ -555,7 +556,7 @@ test('calendar ranges include both boundary dates and exclude tomorrow',async t=
  for(const [period,start,end] of [['week',relative(-6),relative(0)],['previous',dates[4],dates[5]],['month',day(new Date(now.getFullYear(),now.getMonth(),1)),relative(0)]]){
   by('library-period').value=period;
   await by('library-period').fire('change');
-  const actual=by('entries').children.map(article=>article.children[0].textContent);
+  const actual=by('entries').children.map(article=>article.children[0].dateTime);
   assert.deepEqual(actual,[...new Set(dates)].filter(d=>d>=start&&d<=end).sort().reverse());
  }
 });
@@ -670,4 +671,62 @@ test('listening requires consent and a local voice, stops on navigation and igno
  assert.equal(calls.length,count);
  assert.equal(by('voice-status').textContent,'');
  assert.equal(by('print-report').children.length,0);
+});
+
+test('custom dates and reflection types narrow selected reports without sending search terms',async t=>{
+ const {by,write,calls}=await libraryFixture(t);
+ await write('Leap','One','2024-02-29','gratitude');
+ await write('Leap','Two','2024-02-29','memory');
+ await write('Leap','Three','2024-03-01','gratitude');
+ const before=calls.length;
+ by('library-period').value='custom';
+ await by('library-period').fire('change');
+ assert.equal(by('select-visible').disabled,true);
+ by('library-from').value='2024-02-29';
+ by('library-to').value='2024-02-28';
+ await by('library-to').fire('input');
+ assert.match(by('library-count').textContent,/end date/);
+ by('library-to').value='2024-02-29';
+ await by('library-to').fire('input');
+ assert.equal(by('entries').children.length,2);
+ await by('select-visible').fire();
+ by('library-kind').value='gratitude';
+ await by('library-kind').fire('change');
+ assert.equal(by('print-journal').disabled,true);
+ assert.equal(by('entries').children.length,1);
+ assert.match(by('entries').children[0].children[0].textContent,/Gratitude/);
+ assert.equal(calls.length,before);
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ const report=by('print-report').children.map(n=>n.textContent).join(' ');
+ assert.match(report,/1 day · Gratitude \(1\)/);
+ assert.doesNotMatch(report,/Two|Three|Meaningful memory/);
+ await by('lock-preview').fire();
+ assert.equal(by('library-kind').value,'all');
+ assert.equal(by('library-from').value,'');
+ assert.equal(by('library-to').value,'');
+});
+
+test('monthly review refreshes an empty tab before selecting and never overwrites originals',async t=>{
+ const {by,write,sql}=await libraryFixture(t);
+ await write('Today','First','','memory');
+ await write('Today','Second','','gratitude');
+ sql.exec('CREATE TEMP TABLE held AS SELECT * FROM reflect_entries; DELETE FROM reflect_entries');
+ await by('review-month').fire();
+ assert.equal(by('entries').children.length,1);
+ assert.match(by('journal-status').textContent,/No entries/);
+ sql.exec('INSERT INTO reflect_entries SELECT * FROM held');
+ await by('review-month').fire();
+ const report=by('print-report').children.map(n=>n.textContent).join(' ');
+ assert.match(report,/2 reflections/);
+ assert.match(report,/1 day ·/);
+ assert.match(report,/Meaningful memory \(1\)/);
+ assert.match(report,/Gratitude \(1\)/);
+ assert.equal(by('monthly-prompt').hidden,false);
+ by('monthly-prompt').value='What changed for me this month?';
+ await by('write-review').fire();
+ assert.equal(by('entry-kind').value,'monthly');
+ assert.equal(by('entry-title').value,'What changed for me this month?');
+ assert.equal(by('entry-form').dataset.entryId,undefined);
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
 });
