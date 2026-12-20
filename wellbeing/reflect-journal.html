@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261219-phase2a">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-owner">
 </head>
 <body>
 <div class="shell">
@@ -52,6 +52,13 @@
 </section>
 
 <section id="journal-panel" class="panel" hidden>
+<p id="owner-notice" hidden>Your journal is still yours. You can read, download or delete your entries. To write or edit, you’ll need active PLUS access.</p>
+<div class="actions">
+<button id="lock-vault" type="button">Lock journal</button>
+<button id="print-journal" type="button">Print / save report</button>
+<button id="export-journal" type="button">Download all entries (JSON)</button>
+</div>
+<p>The downloaded file is not encrypted. Save it somewhere private.</p>
 <div class="grid">
 <form id="entry-form" class="editor" autocomplete="off">
 <label for="entry-date">Reflection date</label>
@@ -62,7 +69,7 @@
 <input id="entry-title" spellcheck="false" maxlength="120">
 <label for="entry-text">Your words</label>
 <textarea id="entry-text" spellcheck="false" maxlength="20000"></textarea>
-<div class="actions"><button class="primary" type="submit">Save privately</button><button id="lock-vault" type="button">Lock journal</button><button id="print-journal" type="button">Print / save report</button></div>
+<div class="actions"><button class="primary" type="submit">Save privately</button></div>
 </form>
 <aside>
 <h2>Private library</h2>
@@ -71,6 +78,6 @@
 </div>
 </section>
 </div>
-<script src="/assets/js/reflect-journal.js?v=20261220-recovery" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261220-owner" defer></script>
 </body>
 </html>
