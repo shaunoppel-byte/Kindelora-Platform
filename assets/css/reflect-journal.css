@@ -67,3 +67,8 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #selected-status{flex-basis:100%;margin:0;color:#efdfba}
 #selected-status:empty{display:none}
 @media(max-width:600px){.selected-files>*{width:100%}}
+
+#delete-panel{margin-top:1.5rem;padding:1rem;border:1px solid #f2b4a1;border-radius:16px;line-height:1.55}
+#delete-panel[hidden]{display:none}
+#delete-phrase{display:block;width:100%;max-width:20rem;margin:.6rem 0 1rem;padding:.8rem;border-radius:10px;border:1px solid #edc599;color:#fff;background:#092720}
+#confirm-delete{border-color:#f2b4a1;color:#ffd8ca}
