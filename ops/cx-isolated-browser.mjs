@@ -88,19 +88,19 @@ try {
   const ctx=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
   try{
    const local='http://127.0.0.1:8765';
-   let vault=null,records=[];
+   let vault=null,records=[],ended=false;
    const unexpected=[];
    await ctx.route('**/*',async route=>{
     const req=route.request(), url=new URL(req.url());
     if(url.origin!==local)return route.abort();
     if(!url.pathname.startsWith('/api/'))return route.continue();
     const send=data=>route.fulfill({status:200,json:data});
-    if(url.pathname==='/api/member/entitlement')return send({authenticated:true,plus:true});
+    if(url.pathname==='/api/member/entitlement')return send({authenticated:true,plus:!ended});
     if(req.headers().origin===local){
      if(req.method()==='POST'&&url.pathname==='/api/reflect/read'){
       const target=req.headers()['x-reflect-read'];
-      if(target==='vault')return send(vault||{available:false});
-      if(target==='entries')return send({entries:records});
+      if(target==='vault')return send(vault?{...vault,readOnly:ended}:{available:false});
+      if(target==='entries')return send({entries:records,readOnly:ended});
      }
      if(req.method()==='PUT'&&url.pathname==='/api/reflect/vault'&&!vault){
       vault={available:true,...req.postDataJSON()};
@@ -138,6 +138,28 @@ try {
    await p.locator('#unlock-vault').click();
    await p.locator('#entries article p').waitFor();
    assert.equal(await p.locator('#entries article p').textContent(),'Synthetic journal only');
+   ended=true;
+   await p.reload();
+   await p.locator('#recovery-input').fill(code);
+   await p.locator('#unlock-vault').click();
+   await p.locator('#entries article p').waitFor();
+   assert.ok(await p.locator('#owner-notice').isVisible());
+   assert.ok(await p.locator('#entry-form').isHidden());
+   assert.equal(await p.getByRole('button',{name:'Edit',exact:true}).count(),0);
+   assert.ok(await p.locator('#lock-vault').isVisible());
+   p.once('dialog',dialog=>dialog.accept());
+   const downloaded=p.waitForEvent('download');
+   await p.locator('#export-journal').click();
+   const file=await downloaded;
+   const stream=await file.createReadStream();
+   let json='';
+   for await(const chunk of stream)json+=chunk.toString();
+   const payload=JSON.parse(json);
+   assert.equal(payload.entries.length,1);
+   assert.equal(payload.entries[0].text,'Synthetic journal only');
+   assert.ok(!json.includes(code));
+   await file.delete();
+   console.log('REFLECT expired owner read and download passed at width '+width);
    assert.deepEqual(unexpected,[]);
    console.log('REFLECT synthetic create, save, lock and reopen passed at width '+width);
   }finally{await ctx.close();}
