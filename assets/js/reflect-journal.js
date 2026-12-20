@@ -9,6 +9,8 @@
  let clean=0,visible=[];
  const chosen=new Map();
  const search=by('library-search'),period=by('library-period'),report=by('print-report');
+ const preview=by('report-preview'),shell=by('journal-shell');
+ let previewSelection=null;
  const printButton=by('print-journal'),selectButton=by('select-visible');
  const localDay=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
  function draftState(){
@@ -88,7 +90,7 @@
   input.value='';
   resetEditor();
   search.value='';period.value='all';visible=[];chosen.clear();updateSelection();
-  report.replaceChildren();by('library-count').textContent='';
+  closeReport(false);by('library-count').textContent='';
   key=null;cache=[];locked=true;setOwnerMode(false);entries.replaceChildren();journal.hidden=true;unlock.hidden=false;setup.hidden=true;status.textContent=message;
  }
  async function decryptEntry(record){
@@ -395,32 +397,66 @@
   }catch{if(current(version))status.textContent='Download could not be confirmed. Please try again.';}
   finally{download.disabled=false;}
  });
- window.addEventListener('afterprint',()=>report.replaceChildren());
- printButton.addEventListener('click',async()=>{
-  if(locked||saving||!chosen.size||download.disabled)return;
-  if(!window.confirm('Print '+chosen.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
-  const version=epoch,requested=new Map(chosen);
+ function closeReport(focus=true){
+  previewSelection=null;
+  report.replaceChildren();
+  preview.hidden=true;
+  shell.hidden=false;
+  if(focus&&!locked)printButton.focus();
+ }
+ window.addEventListener('afterprint',()=>{if(previewSelection)closeReport();});
+ by('back-library').addEventListener('click',()=>closeReport());
+ by('lock-preview').addEventListener('click',()=>lock());
+ window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&previewSelection)closeReport();
+ });
+ async function prepareReport(print){
+  if(locked||saving||!chosen.size||download.disabled||print!==!!previewSelection)return;
+  const version=epoch,requested=previewSelection||new Map(chosen);
+  if(print&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
   saving=true;
   try{
-   if(!await loadEntries()||!current(version))return;
+   if(!await loadEntries()||!current(version)||(print&&previewSelection!==requested))return;
    const items=visible.filter(item=>requested.get(item.entryId)===item.revision);
    if(items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
+    closeReport();
     status.textContent='Your selection changed. Review the entries before printing.';
+    return;
+   }
+   if(print){
+    window.print();
     return;
    }
    const heading=document.createElement('h1');
    heading.textContent='KINDELORA REFLECT · Private reflections';
-   report.replaceChildren(heading);
+   const summary=document.createElement('p');
+   summary.textContent=items.length+(items.length===1?' reflection':' reflections')+' · '+
+    (items.at(-1).date===items[0].date?items[0].date:items.at(-1).date+' – '+items[0].date);
+   report.replaceChildren(heading,summary);
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');
     words.textContent=item.text;
     report.append(title,words);
    }
-   window.print();
-  }catch{if(current(version))status.textContent='The report could not be prepared. Check your connection and try again.';}
-  finally{report.replaceChildren();if(version===epoch)saving=false;}
- });
+   previewSelection=requested;
+   shell.hidden=true;
+   preview.hidden=false;
+   by('back-library').focus();
+  }catch{
+   if(current(version)){
+    closeReport();
+    status.textContent='The report could not be prepared. Check your connection and try again.';
+   }
+  }finally{
+   if(version===epoch){
+    saving=false;
+    if(print&&previewSelection===requested)closeReport();
+   }
+  }
+ }
+ printButton.addEventListener('click',()=>prepareReport(false));
+ by('confirm-print').addEventListener('click',()=>prepareReport(true));
  function suspend(){
   const beforeSetup=!setup.hidden&&!ack.disabled;
   if(locked&&setup.hidden&&unlock.hidden){disconnect();return;}

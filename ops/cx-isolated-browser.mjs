@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -172,7 +173,38 @@ try {
    await p.locator('#library-search').fill('not in this entry');
    assert.ok(await p.locator('#print-journal').isDisabled());
    assert.equal(await p.locator('#entries article').count(),0);
-   await p.locator('#library-search').fill('SyNtHeTiC');
+   if(width===1440){
+    await p.locator('#clear-filters').click();
+    const lines=Array.from({length:120},(_,i)=>'SyntheticLine'+String(i).padStart(3,'0'));
+    await p.locator('#entry-title').fill('Selected story');
+    await p.locator('#entry-text').fill(lines.join('\n'));
+    await p.locator('#entry-form button[type=submit]').click();
+    const story=p.locator('#entries article').filter({hasText:'Selected story'});
+    await story.locator('input[type=checkbox]').check();
+    await p.locator('#entry-text').fill('UNSAVEDPRIVATEWORDS');
+    for(const format of ['A4','Letter']){
+     await p.locator('#print-journal').click();
+     await p.locator('#report-preview').waitFor();
+     const pdf=await p.pdf({format,printBackground:true});
+     const text=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'});
+     const pages=text.trim().split('\f');
+     assert.ok(pages.length>1&&pages.every(page=>page.trim().length>0));
+     assert.deepEqual(text.match(/SyntheticLine[0-9]+/g),lines);
+     assert.match(text,/Selected story/);
+     assert.doesNotMatch(text,/Synthetic journal only|UNSAVEDPRIVATEWORDS|Back to library|Lock journal/);
+     assert.ok(!text.includes(code));
+     if(await p.locator('#report-preview').isVisible())await p.locator('#back-library').click();
+     assert.equal(await p.locator('#print-report').textContent(),'');
+     assert.equal(await p.locator('#entry-text').inputValue(),'UNSAVEDPRIVATEWORDS');
+     console.log('REFLECT '+format+' PDF verified '+pages.length+' pages, all 120 lines, selected entry only');
+    }
+    // Both saved entries contain the broad query, only one has the full phrase.
+    await p.locator('#library-search').fill('SyNtHeTiC');
+    assert.equal(await p.locator('#entries article').count(),2);
+    assert.ok(await p.locator('#print-journal').isDisabled());
+    records=records.slice(0,1);
+   }
+   await p.locator('#library-search').fill('SyNtHeTiC journal only');
    assert.equal(await p.locator('#entries article').count(),1);
    await p.locator('#lock-vault').click();
    assert.equal(await p.locator('#entry-text').inputValue(),'');
@@ -224,6 +256,9 @@ try {
     window.print=()=>{window.printSnapshot=document.querySelector('#print-report').textContent;};
    });
    await p.locator('#print-journal').click();
+   await p.locator('#report-preview').waitFor();
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await p.locator('#confirm-print').click();
    await p.waitForFunction(()=>window.printSnapshot?.includes('Synthetic journal only'));
    assert.equal(await p.locator('#print-report').textContent(),'');
    assert.ok(!(await p.evaluate(()=>window.printSnapshot)).includes(code));
