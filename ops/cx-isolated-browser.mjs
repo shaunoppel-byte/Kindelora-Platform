@@ -101,13 +101,20 @@ try {
     if(req.headers().origin===local){
      if(req.method()==='POST'&&url.pathname==='/api/reflect/read'){
       const target=req.headers()['x-reflect-read'];
+      if(target==='vault'&&req.headers()['x-reflect-delete-preview']==='1'){
+       return send({vaultId:vault.vaultId,count:records.length,confirmation:'ab'.repeat(32)});
+      }
       if(target==='vault')return send(vault?{...vault,readOnly:ended}:{available:false});
       if(target==='entries'&&interruptRead){interruptRead=false;return route.abort('failed');}
       if(target==='entries')return send({entries:records,readOnly:ended});
      }
      if(req.method()==='PUT'&&url.pathname==='/api/reflect/vault'&&!vault){
-      vault={available:true,...req.postDataJSON()};
-      return send({available:true});
+      vault={available:true,vaultId:'cd'.repeat(32),...req.postDataJSON()};
+      return send({available:true,vaultId:vault.vaultId});
+     }
+     if(req.method()==='DELETE'&&url.pathname==='/api/reflect/vault'&&req.headers()['x-reflect-delete-confirmation']==='ab'.repeat(32)){
+      const count=records.length;records=[];vault=null;
+      return send({deleted:true,count});
      }
      if(req.method()==='DELETE'&&url.pathname==='/api/reflect/entries'){
       const {entryId,revision}=req.postDataJSON();
@@ -332,6 +339,21 @@ try {
    await p.getByRole('button',{name:'Delete',exact:true}).click();
    await p.locator('#journal-status').filter({hasText:'Private reflection deleted.'}).waitFor();
    assert.equal(records.length,0);
+   await p.locator('#lock-vault').click();
+   await p.locator('#delete-vault').click();
+   await p.locator('#delete-panel').waitFor();
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await p.locator('#delete-phrase').fill('DELET');
+   assert.ok(await p.locator('#confirm-delete').isDisabled());
+   await p.locator('#cancel-delete').click();
+   assert.ok(vault);
+   assert.equal(await p.locator('#delete-phrase').inputValue(),'');
+   await p.locator('#delete-vault').click();
+   await p.locator('#delete-phrase').fill('DELETE');
+   await p.locator('#confirm-delete').click();
+   await p.locator('#journal-status').filter({hasText:'Vault and private entries deleted'}).waitFor();
+   assert.equal(vault,null);
+   console.log('REFLECT whole journal cancellation and confirmation passed at width '+width);
    console.log('REFLECT revision-checked owner deletion passed at width '+width);
    console.log('REFLECT expired owner read and download passed at width '+width);
    assert.deepEqual(unexpected,[]);
