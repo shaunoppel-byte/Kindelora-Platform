@@ -117,7 +117,7 @@ async function screen(t){
  const html=readFileSync(new URL('../wellbeing/reflect-journal.html',import.meta.url),'utf8');
  const script=readFileSync(new URL('../assets/js/reflect-journal.js',import.meta.url),'utf8');
  const element=()=>({
-  listeners:{},dataset:{},children:[],value:'',textContent:'',
+  focus(){},listeners:{},dataset:{},children:[],value:'',textContent:'',
   addEventListener(name,fn){this.listeners[name]=fn;},
   fire(name='click'){return this.listeners[name]({preventDefault(){}});},
   replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);}
@@ -495,4 +495,88 @@ test('lost write acknowledgement and unavailable readback never duplicate a save
  await form.fire('submit');
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
  assert.equal(form.dataset.revision,'2');
+});
+
+async function libraryFixture(t){
+ const view=await screen(t);
+ const {by,window}=view;
+ window.confirm=()=>true;
+ await by('create-vault').fire();
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ async function write(title,text,date){
+  await by('new-entry').fire();
+  by('entry-title').value=title;
+  by('entry-text').value=text;
+  by('entry-date').value=date;
+  await by('entry-form').fire('input');
+  await by('entry-form').fire('submit');
+  assert.equal(by('entry-form').dataset.revision,'1');
+ }
+ return {...view,write};
+}
+
+test('new reflection keeps earlier entries, protects drafts and clears private search on lock',async t=>{
+ const {by,window,write,sql,calls}=await libraryFixture(t);
+ await write('Spring','Garden','2026-09-01');
+ await write('Autumn','Sunset','2026-03-01');
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,2);
+ assert.equal(by('entries').children[0].children[1].textContent,'Spring');
+ by('entry-text').value='Draft';
+ await by('entry-form').fire('input');
+ window.confirm=()=>false;
+ await by('new-entry').fire();
+ await by('entries').children[0].children[4].fire();
+ assert.equal(by('entry-text').value,'Draft');
+ window.confirm=()=>true;
+ await by('entries').children[0].children[4].fire();
+ assert.equal(by('entry-text').value,'Garden');
+ const count=calls.length;
+ await by('select-visible').fire();
+ by('library-search').value='suNSet';
+ await by('library-search').fire('input');
+ assert.equal(by('entries').children.length,1);
+ assert.equal(by('print-journal').disabled,true);
+ assert.equal(calls.length,count);
+ await by('lock-vault').fire();
+ assert.equal(by('library-search').value,'');
+ assert.equal(by('library-count').textContent,'');
+ assert.equal(by('entries').children.length,0);
+});
+
+test('calendar ranges include both boundary dates and exclude tomorrow',async t=>{
+ const {by,write}=await libraryFixture(t);
+ const now=new Date();
+ const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ const relative=n=>day(new Date(now.getFullYear(),now.getMonth(),now.getDate()+n));
+ const dates=[-7,-6,0,1].map(relative);
+ dates.push(day(new Date(now.getFullYear(),now.getMonth()-1,1)),day(new Date(now.getFullYear(),now.getMonth(),0)));
+ for(const date of new Set(dates))await write(date,'Test',date);
+ for(const [period,start,end] of [['week',relative(-6),relative(0)],['previous',dates[4],dates[5]],['month',day(new Date(now.getFullYear(),now.getMonth(),1)),relative(0)]]){
+  by('library-period').value=period;
+  await by('library-period').fire('change');
+  const actual=by('entries').children.map(article=>article.children[0].textContent);
+  assert.deepEqual(actual,[...new Set(dates)].filter(d=>d>=start&&d<=end).sort().reverse());
+ }
+});
+
+test('report includes only selected saved text, clears afterwards and rejects remote deletion',async t=>{
+ const {by,window,write,sql}=await libraryFixture(t);
+ await write('First','Excluded','2026-02-02');
+ await write('Second','<b>Literal</b>','2026-03-02');
+ const box=by('entries').children[0].children[3].children[0];
+ box.checked=true;
+ await box.fire('change');
+ const outputs=[];
+ window.print=()=>outputs.push(by('print-report').children.map(node=>node.textContent).join(' '));
+ await by('print-journal').fire();
+ assert.equal(outputs.length,1);
+ assert.match(outputs[0],/<b>Literal<\/b>/);
+ assert.doesNotMatch(outputs[0],/Excluded/);
+ assert.equal(by('print-report').children.length,0);
+ sql.exec('DELETE FROM reflect_entries');
+ await by('print-journal').fire();
+ assert.equal(outputs.length,1);
+ assert.match(by('journal-status').textContent,/selection changed/);
+ assert.equal(by('print-journal').disabled,true);
 });
