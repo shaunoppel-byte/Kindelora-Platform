@@ -25,7 +25,7 @@ function fixture(){
  };
  function wrap(q,args){
   const call=(fn)=>{const s=sql.prepare(q);return /\?\d/.test(q)?s[fn](Object.fromEntries(args.map((v,i)=>['?'+(i+1),v]))):s[fn](...args)};
-  return {async first(){return call('get')||null},async run(){const r=call('run');return {success:true,meta:{changes:r.changes}}},async all(){return {success:true,results:call('all')}}};
+  return {async first(){return call('get')||null},async run(){if(/^SELECT /i.test(q))return {success:true,results:call('all')};const r=call('run');return {success:true,meta:{changes:r.changes}}},async all(){return {success:true,results:call('all')}}};
  }
  async function envFor(memberId='reflect-member'){
   const pepper='fixture-only-reflect-pepper-0123456789';
@@ -45,14 +45,15 @@ test('vault migration and ciphertext-only API isolate members',async()=>{
  const request=(cookie,method='GET',body,extra={})=>new Request(origin+'/api/reflect/vault',{method,headers:{origin,cookie,'content-type':'application/json',...extra},body:body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body)});
  const vault={wrappedKey:'ab'.repeat(36),salt:'cd'.repeat(32),iv:'ef'.repeat(12),kdfIterations:250000};
  let r=await vaultPut({request:request(a.cookie,'PUT',vault),env:a.env});assert.equal(r.status,200);
+ const vaultId=(await r.json()).vaultId;
  r=await vaultGet({request:request(a.cookie),env:a.env});assert.equal(r.status,200);assert.equal((await r.json()).available,true);
  r=await vaultGet({request:request(b.cookie),env:b.env});assert.equal(r.status,200);assert.equal((await r.json()).available,false);
  const entry={entryId:'reflect-'+ '1'.repeat(32),revision:1,iv:'01'.repeat(12),ciphertext:'02'.repeat(34)};
- r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,200);
+ r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'x-reflect-vault':vaultId,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,200);
  r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:b.cookie}}),env:b.env});assert.equal((await r.json()).entries.length,0);
- r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:a.cookie}}),env:a.env});assert.equal((await r.json()).entries.length,1);
- r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,409);
- r=await entriesDelete({request:new Request(origin+'/api/reflect/entries',{method:'DELETE',headers:{origin,cookie:a.cookie,'content-type':'application/json'},body:JSON.stringify({entryId:entry.entryId,revision:1})}),env:a.env});assert.equal(r.status,200);
+ r=await entriesGet({request:new Request(origin+'/api/reflect/entries',{headers:{origin,cookie:a.cookie,'x-reflect-vault':vaultId}}),env:a.env});assert.equal((await r.json()).entries.length,1);
+ r=await entriesPost({request:new Request(origin+'/api/reflect/entries',{method:'POST',headers:{origin,cookie:a.cookie,'x-reflect-vault':vaultId,'content-type':'application/json'},body:JSON.stringify(entry)}),env:a.env});assert.equal(r.status,409);
+ r=await entriesDelete({request:new Request(origin+'/api/reflect/entries',{method:'DELETE',headers:{origin,cookie:a.cookie,'x-reflect-vault':vaultId,'content-type':'application/json'},body:JSON.stringify({entryId:entry.entryId,revision:1})}),env:a.env});assert.equal(r.status,200);
  const preview=await (await vaultGet({request:request(a.cookie,'GET',undefined,{'x-reflect-delete-preview':'1'}),env:a.env})).json();
  r=await vaultDelete({request:request(a.cookie,'DELETE',undefined,{'x-reflect-delete-confirmation':preview.confirmation}),env:a.env});assert.equal(r.status,200);
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_vaults').get().n,0);
@@ -287,13 +288,15 @@ async function ownerFixture(t){
  const item={entryId:'reflect-'+'9'.repeat(32),revision:1,iv:'12'.repeat(12),ciphertext:'34'.repeat(40)};
  function call(handler,session,method='GET',body,extra={}){
   const request=new Request(origin+'/api/reflect/'+([vaultGet,vaultDelete,vaultPut].includes(handler)?'vault':'entries'),{
-   method,headers:{origin,cookie:session.cookie,'content-type':'application/json',...extra},
+   method,headers:{origin,cookie:session.cookie,'content-type':'application/json',...(session.vaultId?{'x-reflect-vault':session.vaultId}:{}),...extra},
    body:body===undefined?undefined:JSON.stringify(body)
   });
   return handler({request,env:session.env});
  }
  for(const user of [a,b]){
-  assert.equal((await call(vaultPut,user,'PUT',vault)).status,200);
+  const created=await call(vaultPut,user,'PUT',vault);
+  assert.equal(created.status,200);
+  user.vaultId=(await created.json()).vaultId;
   assert.equal((await call(entriesPost,user,'POST',{...item,ciphertext:user===a?item.ciphertext:'56'.repeat(40)})).status,200);
  }
  sql.exec("UPDATE plus_subscriptions SET status='cancelled',current_period_end='2020-01-01T00:00:00.000Z'");
@@ -850,4 +853,70 @@ test('journal deletion shows count, clears cancelled intent and requires a fresh
   assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,stale?1:0);
  }
  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,0);
+});
+
+test('a tab holding the previous vault cannot insert into a replacement journal',async t=>{
+ const {a,sql,call,item,vault}=await ownerFixture(t);
+ const prior=(await (await call(vaultGet,a)).json()).vaultId;
+ sql.exec("UPDATE plus_subscriptions SET status='active',current_period_end='2099-01-01T00:00:00.000Z'");
+ assert.equal((await call(vaultDelete,a,'DELETE',undefined,await deletionHeaders(call,a))).status,200);
+ const replaced=await call(vaultPut,a,'PUT',{...vault,salt:'aa'.repeat(32)});
+ const next=(await replaced.json()).vaultId;
+ assert.notEqual(prior,next);
+ const stale={'x-reflect-vault':prior};
+ assert.equal((await call(entriesPost,a,'POST',item,stale)).status,409);
+ assert.equal(sql.prepare("SELECT count(*) n FROM reflect_entries WHERE member_id='reflect-member-a'").get().n,0);
+ assert.equal((await call(entriesPost,a,'POST',item,{'x-reflect-vault':next})).status,200);
+ assert.equal((await call(entriesPost,a,'POST',{...item,revision:2},stale)).status,409);
+ assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId,revision:1},stale)).status,409);
+ assert.equal((await call(entriesGet,a,'GET',undefined,stale)).status,409);
+});
+
+test('missing or swapped vault identifiers cannot access existing entry data',async t=>{
+ const {a,b,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET status='active',current_period_end='2099-01-01T00:00:00.000Z'");
+ for(const [id,status] of [['',428],['malformed',428],[b.vaultId,409]]){
+  const h={'x-reflect-vault':id};
+  assert.equal((await call(entriesGet,a,'GET',undefined,h)).status,status);
+  assert.equal((await call(entriesPost,a,'POST',{...item,revision:2},h)).status,status);
+  assert.equal((await call(entriesDelete,a,'DELETE',{entryId:item.entryId,revision:1},h)).status,status);
+ }
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries WHERE revision=1').get().n,2);
+});
+
+test('database conditions prevent a vault swap between validation and insert, edit or delete',async t=>{
+ const {a,sql,call,item}=await ownerFixture(t);
+ sql.exec("UPDATE plus_subscriptions SET status='active',current_period_end='2099-01-01T00:00:00.000Z'");
+ const db=a.env.DB,prepare=db.prepare.bind(db);
+ let swaps=0;
+ db.prepare=q=>{
+  if(/^(INSERT INTO|UPDATE|DELETE FROM) reflect_entries/.test(q)){
+   swaps++;
+   sql.prepare("UPDATE reflect_vaults SET salt=? WHERE member_id='reflect-member-a'").run('ab'.repeat(32));
+  }
+  return prepare(q);
+ };
+ for(const [fn,method,body] of [[entriesPost,'POST',{...item,entryId:'reflect-'+'8'.repeat(32)}],
+  [entriesPost,'POST',{...item,revision:2}],[entriesDelete,'DELETE',{entryId:item.entryId,revision:1}]]){
+  sql.prepare("UPDATE reflect_vaults SET salt=? WHERE member_id='reflect-member-a'").run('cd'.repeat(32));
+  assert.equal((await call(fn,a,method,body)).status,409);
+ }
+ assert.equal(swaps,3);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM reflect_entries WHERE revision=1').get().n,2);
+});
+
+test('a replaced vault locks a stale preview and cancels export without a retry write',async t=>{
+ const {by,write,sql,calls}=await libraryFixture(t);
+ await write('Saved','Words','2026-01-01');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ sql.prepare('UPDATE reflect_vaults SET salt=?').run('ff'.repeat(32));
+ by('selected-format').value='json';
+ await by('download-selected').fire();
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('report-preview').hidden,true);
+ assert.equal(by('print-report').children.length,0);
+ assert.equal(by('retry-access').hidden,false);
+ assert.match(by('journal-status').textContent,/account changed/);
+ assert.equal(calls.filter(c=>c.path==='/api/reflect/entries').length,1);
 });
