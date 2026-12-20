@@ -161,6 +161,16 @@ try {
    assert.ok(!JSON.stringify([vault,records]).includes(code));
    assert.ok(!JSON.stringify(records).includes('Synthetic journal only'));
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Journal overflow '+width);
+   await p.locator('#review-week').click();
+   await p.locator('#report-preview').waitFor();
+   assert.match(await p.locator('#review-position').textContent(),/1 of 1/);
+   assert.ok(await p.locator('#later-entry').isDisabled());
+   await p.locator('#review-prompt').selectOption({index:2});
+   await p.locator('#write-review').click();
+   assert.equal(await p.locator('#entry-kind').inputValue(),'weekly');
+   assert.match(await p.locator('#entry-title').inputValue(),/small win/);
+   assert.equal(records.length,1);
+   p.once('dialog',dialog=>dialog.accept());
    await p.locator('#new-entry').click();
    assert.equal(await p.locator('#entry-text').inputValue(),'');
    assert.equal(await p.locator('#entry-form').getAttribute('data-entry-id'),null);
@@ -191,7 +201,7 @@ try {
      assert.ok(pages.length>1&&pages.every(page=>page.trim().length>0));
      assert.deepEqual(text.match(/SyntheticLine[0-9]+/g),lines);
      assert.match(text,/Selected story/);
-     assert.doesNotMatch(text,/Synthetic journal only|UNSAVEDPRIVATEWORDS|Back to library|Lock journal/);
+     assert.doesNotMatch(text,/Synthetic journal only|UNSAVEDPRIVATEWORDS|Back to library|Lock journal|Listen to this entry|weekly reflection/);
      assert.ok(!text.includes(code));
      if(await p.locator('#report-preview').isVisible())await p.locator('#back-library').click();
      assert.equal(await p.locator('#print-report').textContent(),'');
@@ -258,6 +268,8 @@ try {
    await p.locator('#print-journal').click();
    await p.locator('#report-preview').waitFor();
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   assert.ok(await p.locator('#write-review').isHidden());
+   console.log('REFLECT weekly review and owner limits passed at width '+width);
    await p.locator('#confirm-print').click();
    await p.waitForFunction(()=>window.printSnapshot?.includes('Synthetic journal only'));
    assert.equal(await p.locator('#print-report').textContent(),'');
