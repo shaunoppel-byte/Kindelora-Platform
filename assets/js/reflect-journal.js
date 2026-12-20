@@ -5,6 +5,7 @@
  const input=by('recovery-input'),entries=by('entries'),form=by('entry-form');
  let key=null,cache=[],readOnly=false,locked=true,epoch=0,pendingCode='';
  const confirm=by('confirm-vault'),ack=by('backup-ack'),create=by('create-vault');
+ let saving=false;
  const retry=by('retry-access');
  const offline=()=>window.navigator?.onLine===false;
  let disconnected=false;
@@ -49,6 +50,7 @@
  }
  function lock(message='Journal locked.'){
   epoch++;
+  saving=false;
   clearSetup();
   input.value='';
   form.reset();
@@ -84,9 +86,9 @@
    const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date;
    const h=document.createElement('h3');h.textContent=item.title||'Private reflection';
    const p=document.createElement('p');p.textContent=item.text;
-   const open=document.createElement('button');open.type='button';open.textContent='Edit';open.addEventListener('click',()=>{by('entry-date').value=item.date;by('entry-kind').value=item.kind;by('entry-title').value=item.title;by('entry-text').value=item.text;form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);window.scrollTo({top:0,behavior:'smooth'})});
+   const open=document.createElement('button');open.type='button';open.textContent='Edit';open.addEventListener('click',()=>{if(saving||locked)return;by('entry-date').value=item.date;by('entry-kind').value=item.kind;by('entry-title').value=item.title;by('entry-text').value=item.text;form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);window.scrollTo({top:0,behavior:'smooth'})});
    const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.addEventListener('click',async()=>{
-    if(!window.confirm('Delete this private reflection?'))return;
+    if(saving||locked||!window.confirm('Delete this private reflection?'))return;
     const version=epoch;
     try{await fetchJSON('/api/reflect/entries',{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({entryId:item.entryId})});if(!current(version))return;if(form.dataset.entryId===item.entryId){delete form.dataset.entryId;delete form.dataset.revision;}await loadEntries();if(current(version))status.textContent='Private reflection deleted.';}catch{if(current(version))status.textContent='The reflection could not be deleted.';}
    });
@@ -198,19 +200,53 @@
   }catch{if(current(version))status.textContent='The vault could not be deleted. Nothing was assumed deleted.';}
  });
  form.addEventListener('submit',async e=>{
-  e.preventDefault();if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
+  e.preventDefault();if(saving)return;if(readOnly){status.textContent='Writing requires active PLUS access.';return;}if(!key||locked){status.textContent='Unlock the journal before saving.';return;}
   const version=epoch;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
+  saving=true;
+  status.textContent='Saving privately…';
+  let confirmed=false;
   try{
    const entryId=form.dataset.entryId||'reflect-'+randomHex(16),revision=(Number(form.dataset.revision||0)+1);
    const plaintext=JSON.stringify({title,date:by('entry-date').value||new Date().toISOString().slice(0,10),kind:by('entry-kind').value,text});
    const iv=crypto.getRandomValues(new Uint8Array(12)),aad=enc.encode('reflect-entry:'+entryId+':'+revision);
    const ciphertext=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad,tagLength:128},key,enc.encode(plaintext)));
    if(!current(version))return;
-   await fetchJSON('/api/reflect/entries',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({entryId,revision,iv:bytesHex(iv),ciphertext:bytesHex(ciphertext)})});
+   const payload={entryId,revision,iv:bytesHex(iv),ciphertext:bytesHex(ciphertext)};
+   if(payload.ciphertext.length>60034){
+    status.textContent='This entry is too long to save. Shorten it or divide it into two entries.';
+    return;
+   }
+   try{
+    const result=await fetchJSON('/api/reflect/entries',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    confirmed=result.saved===true&&result.entryId===entryId&&result.revision===revision;
+   }catch(error){
+    if(!current(version))return;
+    if(error.message==='revision_conflict'){
+     status.textContent='This entry changed or was deleted elsewhere. Your changes have not been saved. Keep a copy before reopening the library.';
+     return;
+    }
+   }
    if(!current(version))return;
-   form.dataset.entryId=entryId;form.dataset.revision=String(revision);status.textContent='Private reflection saved.';await loadEntries();
-  }catch{if(current(version))status.textContent='Save could not be confirmed. Check your journal before trying again.';}
+   if(!confirmed){
+    // Read back the exact encrypted revision. Never repeat an uncertain write.
+    const check=await readPrivate('entries');
+    if(!current(version))return;
+    confirmed=check.entries.some(row=>row.entryId===entryId&&row.revision===revision&&
+     row.iv===payload.iv&&row.ciphertext===payload.ciphertext);
+    if(!confirmed)throw Error('unconfirmed');
+   }
+   form.dataset.entryId=entryId;
+   form.dataset.revision=String(revision);
+   await loadEntries();
+   if(current(version))status.textContent='Private reflection saved.';
+  }catch{
+   if(current(version))status.textContent=confirmed
+    ?'Saved. The library could not refresh. Reopen your journal to see the entry.'
+    :'Save could not be confirmed. Check your journal before trying again.';
+  }finally{
+   if(version===epoch)saving=false;
+  }
  });
  const download=by('export-journal');
  download.addEventListener('click',async()=>{
