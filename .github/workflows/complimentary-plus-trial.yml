@@ -8,6 +8,8 @@ on:
       - 'assets/js/reflect-journal.js'
       - 'assets/css/reflect-journal.css'
       - 'ops/cx-isolated-browser.mjs'
+      - 'ops/reflect-local-d1.mjs'
+      - 'migrations/20261219_reflect_phase2a.sql'
       - 'tests/reflect-phase2a.test.mjs'
       - 'tests/reflect-worker.test.mjs'
       - 'ops/complimentary-plus-trial*'
@@ -34,6 +36,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/cardfree-native" --no-audit --no-fund wrangler@4.171.0
           ln -s "$RUNNER_TEMP/cardfree-native/node_modules" ops/node_modules
           node ops/complimentary-plus-trial-native-d1.mjs
+          node ops/reflect-local-d1.mjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
