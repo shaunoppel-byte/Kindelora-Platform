@@ -29,6 +29,7 @@
 <section id="setup-panel" class="panel" hidden>
 <h2>Create your private vault</h2>
 <p>Set up an encrypted journal on this account. Save the recovery code somewhere private. It is not recoverable by KINDELORA.</p>
+<p class="privacy-note"><a href="/privacy.html#reflect-privacy">How your journal is stored and deleted</a></p>
 <div class="actions">
 <button id="create-vault" class="primary" type="button">Generate my recovery code</button>
 </div>
@@ -61,7 +62,7 @@
 <div id="delete-panel" hidden>
 <h3>Delete your entire journal?</h3>
 <p id="delete-count" role="status"></p>
-<p>This permanently removes your saved reflections and vault. Your recovery code cannot undo this. Downloads on your devices stay there. To keep a copy, cancel and unlock your journal first.</p>
+<p>This removes your saved reflections and vault from the live database. Encrypted records may remain temporarily in recovery history. Your recovery code cannot undo this. Downloads on your devices stay there. To keep a copy, cancel and unlock your journal first.</p>
 <label for="delete-phrase">Type DELETE to confirm</label>
 <input id="delete-phrase" type="text" autocomplete="off" spellcheck="false" autocorrect="off" maxlength="6">
 <div class="actions">

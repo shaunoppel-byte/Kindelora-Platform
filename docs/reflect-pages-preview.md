@@ -117,3 +117,15 @@ On 21 December 2026 the isolated hosted rehearsal of #1491 confirmed two trial s
 Record revision, date, phone model, OS and browser versions, install mode and one pass, fail or untested result per row. Exclude device identifiers, screenshots of private screens, account details, entry text and codes. Record browser storage, database deletion, backup retention, recovery limitations and outstanding findings separately. Clearing the page cannot guarantee removal of OS snapshots, keyboard history or user downloads. A zero live row count does not establish backup expiry.
 
 Keep activation pending until physical results, privacy findings and the founder decision are recorded. Roll back this change by reverting the journal HTML and JavaScript together with their tests. Revoke any test window before rollback.
+
+### Vault inventory and retention review, 21 December 2026
+
+Check the actual Pages member DB binding for each environment independently. The trial audit does not verify the journal schema. Run `node ops/reflect-vault-inventory.mjs --query` and submit the printed read-only statement to the verified binding. Require a successful response. Pipe only the ordered results array to `node ops/reflect-vault-inventory.mjs`. Never substitute an empty array for an error.
+
+- Exit 0 (exact) verifies both table definitions and the explicit index against the reviewed migration. It does not verify permissions, foreign-key enforcement, capacity or account eligibility.
+- Exit 2 (absent) blocks release. Confirm the destination and obtain separate approval for any production migration.
+- Exit 1 (stop) requires investigation of missing, changed or extra objects. Do not repair drift by deleting data.
+
+At merge 72dc7c75 the isolated preview matched all three objects. The production member binding had none. A recovery bookmark was available. Before any schema change recheck the exact deployment, binding separation, release authority, capacity and recovery point. Production schema creation can make these routes operational for entitled members. Treat it as a release decision. Reverting disclosure copy will not reverse a database change.
+
+The live deletion handler checks ownership and the confirmed vault snapshot and removes entries and vault together. Member deletion uses cascading foreign keys. A trial ending leaves saved entries intact. Exported files remain under the member's control. Review Cloudflare D1 Time Travel for the current plan at https://developers.cloudflare.com/d1/reference/time-travel/ and record the applicable recovery window separately from any manual exports. Before restoring service from a backup, reconcile deletions made after the restore point. Document restore responsibilities, log and export retention, physical-device results and founder sign-off before activation. No retention or compliance approval is inferred from this inventory.
