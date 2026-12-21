@@ -133,7 +133,7 @@ const fixtureFetch=async(url,options)=>{
  if(url==='/api/member/entitlement')return new Response(null,{status:401});
  throw Error('Unexpected request');
 };
-runInNewContext(reader,{document:doc,window:win,navigator:nav,location:{search:'',origin:'https://kindelora.pages.dev'},URLSearchParams,URL,fetch:fixtureFetch,crypto:globalThis.crypto,TextEncoder});
+runInNewContext(reader,{document:doc,window:win,navigator:nav,location:{search:'?edition=mm-2026-12-07',origin:'https://kindelora.pages.dev'},URLSearchParams,URL,fetch:fixtureFetch,crypto:globalThis.crypto,TextEncoder});
 const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 await settle();
 const media=elements['narration-audio'],playerNode=elements['monday-player'],statusNode=elements.status,privateText=elements['message-text'],retryNode=elements['monday-retry'];
@@ -148,3 +148,27 @@ authenticated=false;doc.hidden=false;doc.emit('visibilitychange');await settle()
 media.emit('loadedmetadata');assert.equal(statusNode.textContent,'Sign-in required.');
 assert.ok(reqLog.some(([u,m])=>u===endpoint+'?format=audio'&&m==='HEAD'));
 console.log('PASS: exact publication evidence recorded; actual reader fixture guards late media events, preserves text on error, retries and clears on session loss');
+
+// The default written edition is independent of the pinned audio fixture above.
+const written=new Element();
+written.hidden=false;
+const nodes=Object.fromEntries(Object.keys(elements).map(id=>[id,new Element()]));
+written.getElementById=id=>nodes[id]??null;
+written.createElement=doc.createElement;
+written.querySelector=doc.querySelector;
+written.querySelectorAll=doc.querySelectorAll;
+const latest='/api/member/monday/mm-2026-12-21';
+let checkedAudio=false;
+const writtenFetch=async(url,opts)=>{
+ if(url===latest)return Response.json({edition_id:'mm-2026-12-21',paragraphs:['Synthetic written edition.']});
+ if(url===latest+'?format=audio'&&opts.method==='HEAD')checkedAudio=true;
+ return new Response(null,{status:404});
+};
+runInNewContext(reader,{document:written,window:new Element(),navigator:nav,location:{search:'',origin:'https://kindelora.pages.dev'},URLSearchParams,URL,fetch:writtenFetch,crypto:globalThis.crypto,TextEncoder});
+await settle();
+assert.equal(checkedAudio,true);
+assert.equal(nodes['message-text'].children[0].textContent,'Synthetic written edition.');
+assert.equal(nodes['monday-player'].hidden,true);
+assert.equal(nodes['narration-audio'].src,null);
+assert.equal(nodes.status.textContent,'Verified PLUS reflection loaded. Narration coming later.');
+console.log('PASS: default written edition remains readable without a published recording');
