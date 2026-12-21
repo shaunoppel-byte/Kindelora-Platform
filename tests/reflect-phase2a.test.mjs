@@ -1613,3 +1613,76 @@ test('preview pair is bound to one immutable origin and a short fixed window',()
   assert.throws(()=>execute(open),/CHECK/);
  }finally{db.close()}
 });
+
+test('switching apps without freeze clears report and rejects a retired session before unlock',async t=>{
+ const {by,write,document,window,sql,calls}=await libraryFixture(t);
+ await write('Saved','Synthetic report','2026-12-21');
+ await by('select-visible').fire();
+ await by('print-journal').fire();
+ assert.equal(by('report-preview').hidden,false);
+ const before=calls.length;
+ document.hidden=true;
+ await document.fire('visibilitychange');
+ assert.equal(by('report-preview').hidden,true);
+ assert.equal(by('print-report').children.length,0);
+ assert.equal(by('entries').children.length,0);
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(by('journal-panel').hidden,true);
+ await window.fire('focus');
+ assert.equal(calls.length,before);
+ sql.exec('DELETE FROM member_sessions');
+ document.hidden=false;
+ await document.fire('visibilitychange');
+ await window.fire('focus');
+ await t.waitFor(()=>assert.match(by('journal-status').textContent,/Sign in/));
+ assert.deepEqual(calls.slice(before).map(c=>c.path),['/api/member/entitlement']);
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(by('setup-panel').hidden,true);
+});
+
+test('a restored page waits for connectivity and clears browser-restored fields before checking access',async t=>{
+ const {by,write,document,window,calls,sql}=await libraryFixture(t);
+ await write('Saved','Kept','2026-12-21');
+ const before=calls.length;
+ document.hidden=true;
+ await window.fire('pagehide');
+ window.navigator={onLine:false};
+ await window.listeners.pageshow({persisted:true});
+ document.hidden=false;
+ await document.fire('visibilitychange');
+ assert.equal(calls.length,before);
+ const fields=['entry-title','entry-text','library-search','backup-copy','recovery-input','delete-phrase'];
+ for(const id of fields)by(id).value='Restored private value';
+ window.navigator.onLine=true;
+ await window.fire('online');
+ await window.fire('focus');
+ await document.fire('resume');
+ for(const id of fields)assert.equal(by(id).value,'');
+ await t.waitFor(()=>assert.equal(by('unlock-panel').hidden,false));
+ assert.deepEqual(calls.slice(before).map(c=>c.path),['/api/member/entitlement','/api/reflect/read']);
+ assert.equal(by('journal-panel').hidden,true);
+ assert.equal(by('entries').children.length,0);
+ assert.equal(sql.prepare('SELECT revision FROM reflect_entries').get().revision,1);
+});
+
+test('a backgrounded setup must recheck access even if the browser never freezes',async t=>{
+ const {by,document,window,control,calls}=await screen(t);
+ await by('create-vault').fire();
+ const before=calls.length;
+ document.hidden=true;
+ await document.fire('visibilitychange');
+ assert.equal(by('recovery-code').textContent,'');
+ assert.equal(by('setup-panel').hidden,true);
+ control.failVault=true;
+ document.hidden=false;
+ await document.fire('visibilitychange');
+ await window.fire('focus');
+ await t.waitFor(()=>assert.equal(by('retry-access').hidden,false));
+ assert.equal(by('unlock-panel').hidden,true);
+ assert.equal(by('setup-panel').hidden,true);
+ assert.equal(calls.length,before+2);
+ control.failVault=false;
+ await by('retry-access').fire();
+ await t.waitFor(()=>assert.equal(by('setup-panel').hidden,false));
+ assert.equal(by('recovery-code').textContent,'');
+});

@@ -100,3 +100,20 @@ Start with fresh identity and inventory evidence from the batch procedure above.
 Run `node ops/reflect-preview-window.mjs < evidence.json`. Confirm the active deployment, recovery point, DB binding, absence of production overlap and preview-only switches again. Save the exact close batch privately before opening. Submit open as one parameterized D1 batch, with no other accounts, sessions, login limits, journal data, trials or commercial history present. Never retry by extending an existing permit. Allow two seconds for the audit clock, then require one window, two eligible enrollments and zero anomalies in both audit queries. Verify the exact origin separately. Exercise login, isolation, consent, journal recovery, export, deletion and logout on the approved deployment.
 
 Submit close as one batch even after expiry or a failed test. It disables the two matching disposable identities, clears their sessions and withdraws the exact permit with cascading roster removal. It leaves journal and trial records untouched. Expiry alone does not retire accounts. Verify zero sessions, permits and enrollments, both identities disabled, fresh request denial and no unrelated writes. A stale close may affect zero rows. If withdrawal fails, disable preview switches immediately and reconcile the current permit and sessions before continuing. Clear remaining synthetic data separately under the approved cleanup plan. Withdraw access before reverting the tool and tests. No production rollback is required.
+
+### Return from another app and final device record
+
+On 21 December 2026 the isolated hosted rehearsal of #1491 confirmed two trial starts, successful private reads, account separation, read-only recovery after early cancellation, export content without the recovery key, vault deletion and a denied read after withdrawal. All synthetic activity counts returned to zero. This is the server baseline. Repeat the affected client checks on the candidate revision. A normal app switch may never emit a freeze event.
+
+| Physical check | Pass condition |
+| --- | --- |
+| Start from the installed icon | Confirm standalone display and the approved isolated origin. Use a disposable account. Never use customer data. |
+| Switch apps with a report open | Check the task switcher for a readable snapshot. Return without freezing. A fresh access check precedes recovery. No report, selection, search, date range or draft is restored. Record an exposed OS snapshot as a failure. |
+| Suspend during setup | Both recovery fields and the displayed code disappear. A failed access check offers retry without showing setup or unlock controls. |
+| Lose connectivity while writing | Save one entry first. Add a distinct unsaved draft. Disconnect and return. Private controls stay hidden offline. Reconnect, unlock again and verify only the saved revision returns. |
+| Revoke while hidden | Withdraw the test account, then resume. Confirm denial and empty private fields. Recheck logout and close all test tabs. |
+| Review local copies | Confirm only an explicitly requested export contains the synthetic entry and excludes the recovery code. Remove test downloads and any test copies from the device. |
+
+Record revision, date, phone model, OS and browser versions, install mode and one pass, fail or untested result per row. Exclude device identifiers, screenshots of private screens, account details, entry text and codes. Record browser storage, database deletion, backup retention, recovery limitations and outstanding findings separately. Clearing the page cannot guarantee removal of OS snapshots, keyboard history or user downloads. A zero live row count does not establish backup expiry.
+
+Keep activation pending until physical results, privacy findings and the founder decision are recorded. Roll back this change by reverting the journal HTML and JavaScript together with their tests. Revoke any test window before rollback.
