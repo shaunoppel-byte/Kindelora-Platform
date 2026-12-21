@@ -62,17 +62,12 @@ function fixture(sql){
   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
  return env;
 }
-async function account(sql,env,id){
- const credentials=await fixtureMember(env,id);
-
- return credentials;
-}
 async function journey(browser,width){
  const sql=new DatabaseSync(':memory:');
  const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
  try{
   const env=fixture(sql);
-  const id='offline-member-one',owner=await account(sql,env,id),other=await account(sql,env,'offline-member-two');
+  const id='offline-member-one',owner=await fixtureMember(env,id),other=await fixtureMember(env,'offline-member-two');
   const enroll=memberId=>sql.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').run(memberId);
   enroll(id);enroll('offline-member-two');
   const marker='Private synthetic 界 '+width;
@@ -90,10 +85,27 @@ async function journey(browser,width){
     const handler=routes.get(req.method()+' '+url.pathname);
     if(!handler)throw Error();
     const body=req.postDataBuffer(),headers=await req.allHeaders();
+    if(handler===trialGet||handler===trialPost){
+     // An intercepted request may precede Chromium's network metadata.
+     // Derive only the absent header from the actual initiating frame.
+     const frame=new URL(req.frame().url());
+     assert.equal(frame.origin,url.origin);
+     assert.equal(frame.pathname,'/complimentary-pass.html');
+     assert.equal(req.resourceType(),'fetch');
+     if(!('sec-fetch-site' in headers)){
+      console.log('Offline fixture modeled same-origin fetch metadata for',req.method());
+      headers['sec-fetch-site']='same-origin';
+     }
+     assert.equal(headers['sec-fetch-site'],'same-origin');
+    }
     const request=new Request(req.url(),{method:req.method(),headers,body});
     const result=await middleware({env,request,next:()=>handler({request,env})});
     assert.match(result.headers.get('cache-control'),/no-store/);
     const response=await result.text();
+    if(handler===trialGet||handler===trialPost){
+     const state=JSON.parse(response).state;
+     if(!['eligible','active','ended'].includes(state))failures.push('unexpected trial response '+result.status);
+    }
     const wire=JSON.stringify(headers)+String(body)+response;
     assert.ok(!wire.includes(marker)&&(!code||!wire.includes(code)));
     statuses.push(result.status);
@@ -127,7 +139,10 @@ async function journey(browser,width){
   const pass=()=>page.goto(origin+'/complimentary-pass.html');
   const claim=async()=>{
    await pass();
-   await el('pass-start').waitFor();
+   await el('pass-start').waitFor().catch(error=>{
+    console.log('Trial readiness',statuses,failures);
+    throw error;
+   });
    const before=sql.prepare('SELECT count(*) n FROM plus_complimentary_trials').get().n;
    await el('pass-start button').click();
    assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials').get().n,before);
