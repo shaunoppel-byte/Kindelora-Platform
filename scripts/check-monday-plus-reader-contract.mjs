@@ -133,7 +133,7 @@ const fixtureFetch=async(url,options)=>{
  if(url==='/api/member/entitlement')return new Response(null,{status:401});
  throw Error('Unexpected request');
 };
-runInNewContext(reader,{document:doc,window:win,navigator:nav,location:{search:'',origin:'https://kindelora.pages.dev'},URLSearchParams,URL,fetch:fixtureFetch,crypto:globalThis.crypto,TextEncoder});
+runInNewContext(reader,{document:doc,window:win,navigator:nav,location:{search:'?edition=mm-2026-12-07',origin:'https://kindelora.pages.dev'},URLSearchParams,URL,fetch:fixtureFetch,crypto:globalThis.crypto,TextEncoder});
 const settle=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 await settle();
 const media=elements['narration-audio'],playerNode=elements['monday-player'],statusNode=elements.status,privateText=elements['message-text'],retryNode=elements['monday-retry'];
