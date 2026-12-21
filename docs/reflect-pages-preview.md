@@ -53,3 +53,21 @@ The existing claim predicate checks prior grants and reservation history even th
 5. Revoke the permit, verify denied requests, remove temporary configuration, clear fixtures and compare counts. Revert the code as a unit if necessary. Database recovery is separate and must preserve all genuine historical data. Never drop populated tables or restore over concurrent changes.
 
 The offline browser and workerd fixtures run the reviewed schema sources directly. Browser claim checks exclude the PWA bootstrap and use in-process handlers. Neither the fixtures nor a successful CI result authorizes hosted activation.
+
+## Definition checks before hosted verification
+
+Use Node 24 from the reviewed revision. Run `node ops/reflect-preview-plan.mjs --query` to print the read-only metadata query. After independently checking the isolated binding, run that query against the synthetic preview DB and pass just its JSON results array on standard input to `node ops/reflect-preview-plan.mjs`. The program has no Cloudflare credentials or network calls. It reads no member data and executes only the local, reviewed schema sources in disposable SQLite.
+
+| Exit | Meaning | Operator action |
+| --- | --- | --- |
+| 0 | All 13 definitions match | Continue the other readiness checks. No activation is implied. |
+| 2 | One or both dependency files are wholly absent | Review the named files, recovery point and staging authority before any application. Run the query again afterwards. |
+| 1 | Ambiguous input, partial schema, unexpected object, changed definition or missing baseline | Stop. Confirm the binding and investigate differences without deleting or recreating existing records. |
+
+The inventory covers grants, reservation history, the complimentary trial and preview permission objects. It excludes SQLite automatic indexes with no SQL text. Compare the full definition after line-ending and outer whitespace normalization. Even a harmless formatting change inside a statement can require review. The runtime preview claim guard denies unavailable or different definitions. A matching definition cannot prove that the environment, user, active window, trial flags or browser are approved. Keep both count checks and verify the journal tables independently.
+
+Review changes to the four source files before regenerating the reference with `node ops/reflect-schema-reference.mjs`. Compare its output against functions/_lib/reflect-schema-reference.mjs. Never generate the trusted reference from remote database contents.
+
+The Chromium test serves only the trial form, local assets and synthetic responses on an ephemeral loopback port. It measures browser-generated fetch metadata without interception. The separate in-process Pages test reuses that measurement only if interception omitted the header and the initiating frame matches the same-origin trial page. Neither test is a hosted login or physical-device test.
+
+Rollback requires reverting the guard and its reference, operator scripts, tests and documentation as one change. Disable the preview switches and revoke any test window first. This change performs no hosted migration and needs no data rollback.

@@ -1,3 +1,4 @@
+import {previewSchemaReady} from './reflect-preview-schema.mjs';
 import {ready,member,hash} from '../api/member/_auth.js';
 import {verifyMemberPlusAccess} from './plus-trial-member-access.mjs';
 
@@ -40,11 +41,7 @@ export async function previewTrialMember(request,env){
  if(!await permittedPreview(url.origin,env))return null;
  const user=await verifiedJournalMember(request,env);
  if(!user)return null;
- const schema=await env.DB.prepare(`SELECT count(*) AS n FROM sqlite_schema WHERE
-  (type='table' AND name IN ('plus_trial_reservations','plus_complimentary_grants'))
-  OR (type='trigger' AND tbl_name='plus_trial_reservations' AND name IN
-   ('plus_trial_insert_reserved','plus_trial_immutable_terms','plus_trial_state_transition','plus_trial_no_delete'))`).first();
- return schema?.n===6?user:null;
+ return await previewSchemaReady(env.DB)?user:null;
 }
 
 // A concurrency check only. The authenticated principal always supplies owner.

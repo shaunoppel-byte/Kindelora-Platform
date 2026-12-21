@@ -1425,3 +1425,62 @@ test('card-free preview consent, entitlement, repeat request and early end leave
   assert.equal(sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
  }
 });
+
+import {inventorySQL,previewSchemaReady,compareInventory} from '../functions/_lib/reflect-preview-schema.mjs';
+import {plan as previewPlan} from '../ops/reflect-preview-plan.mjs';
+
+test('schema plan selects only completely absent dependency files, never partial definitions or untrusted names',async t=>{
+ const {sql,apply}=await trialPreview(t);
+ const rows=()=>sql.prepare(inventorySQL).all();
+ const check=()=>previewPlan(rows());
+ const full=rows();
+ assert.equal(full.length,13);
+ assert.equal((await check()).status,'exact');
+ for(const row of full){
+  const changed=full.map(x=>x===row?{...x,sql:x.sql+' /* different */'}:x);
+  const result=await previewPlan(changed);
+  assert.deepEqual(result.changed,[row.name]);
+  assert.equal(result.status,'stop');
+  assert.deepEqual(result.files,[]);
+ }
+ await assert.rejects(()=>compareInventory([...full,full[0]]));
+ await assert.rejects(()=>compareInventory(null));
+ assert.equal(await previewSchemaReady({prepare(){throw Error('unavailable')}}),false);
+ sql.exec('CREATE INDEX private_unexpected_name ON reflect_preview_accounts(expires_ms)');
+ const extra=await check();
+ assert.equal(extra.unexpected,1);
+ assert.equal(extra.status,'stop');
+ assert.ok(!JSON.stringify(extra).includes('private_unexpected_name'));
+ sql.exec('DROP INDEX private_unexpected_name; DROP TRIGGER plus_trial_no_delete');
+ assert.equal((await check()).status,'stop');
+ sql.exec('DROP TABLE plus_trial_reservations');
+ assert.deepEqual((await check()).files,['ops/plus-trial-schema.sql']);
+ sql.exec('DROP TABLE plus_complimentary_grants');
+ const before=await check();
+ assert.equal(before.status,'missing');
+ assert.deepEqual(before.files,['ops/founder-plus-schema.sql','ops/plus-trial-schema.sql']);
+ assert.equal(before.missing.length,6);
+ for(const file of before.files)apply(file.slice(4));
+ assert.equal((await check()).status,'exact');
+ sql.exec('DROP TABLE reflect_preview_accounts');
+ assert.equal((await check()).status,'stop');
+});
+
+test('preview rejects same-name altered triggers and tables without issuing access or changing history',async t=>{
+ const {sql,get,post,apply}=await trialPreview(t);
+ const denied=async()=>{
+  assert.deepEqual(await (await get()).json(),{state:'unavailable'});
+  assert.equal((await post()).status,403);
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials').get().n,0);
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_trial_reservations').get().n,0);
+ };
+ sql.exec('DROP TRIGGER plus_trial_no_delete; CREATE TRIGGER plus_trial_no_delete BEFORE DELETE ON plus_trial_reservations BEGIN SELECT 1; END;');
+ await denied();
+ sql.exec('DROP TRIGGER plus_trial_no_delete');
+ apply('plus-trial-schema.sql');
+ sql.exec('DROP TABLE plus_complimentary_grants; CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT)');
+ await denied();
+ sql.exec('DROP TABLE plus_complimentary_grants');
+ apply('founder-plus-schema.sql');
+ assert.equal((await (await get()).json()).state,'eligible');
+});
