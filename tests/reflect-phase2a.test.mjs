@@ -1336,7 +1336,92 @@ test('hosted-shape preview verifies login, existing trial and logout independent
  assert.equal((await read()).status,401);
  assert.equal(audit.get().sessions_total,0);
  sql.exec('DELETE FROM reflect_preview_permit; DELETE FROM members');
- const {missing_trial_objects,...residue}=audit.get();
+ const {missing_trial_objects,missing_reservation_guards,...residue}=audit.get();
+ assert.equal(missing_reservation_guards,4);
  assert.equal(missing_trial_objects,2);
  assert.ok(Object.values(residue).every(n=>n===0));
+});
+
+import {onRequestGet as previewPassGet,onRequestPost as previewPassPost} from '../functions/api/member/complimentary-trial.js';
+
+async function trialPreview(t){
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor('reflect-member-a');
+ delete env.PAYFAST_SANDBOX_DB;
+ sql.exec('DELETE FROM plus_subscriptions; DROP TABLE plus_trial_reservations; DROP TABLE plus_complimentary_grants; CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);');
+ const apply=name=>sql.exec(readFileSync(new URL('../ops/'+name,import.meta.url),'utf8'));
+ for(const name of ['reflect-preview-permit.sql','complimentary-plus-trial-schema.sql','founder-plus-schema.sql','plus-trial-schema.sql'])apply(name);
+ const host='https://1234abcd.kindelora.pages.dev',now=Date.now();
+ sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run(host,now-2000,now+600000);
+ enrollPreview(sql,'reflect-member-a');
+ Object.assign(env,{REFLECT_PREVIEW_MODE:'synthetic-only',REFLECT_PREVIEW_TRIAL_MODE:'synthetic-only',
+  KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',
+  KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'});
+ const url=host+'/api/member/complimentary-trial';
+ const headers={cookie,'sec-fetch-site':'same-origin'};
+ const get=(extra={},address=url)=>previewPassGet({env,request:new Request(address,{headers:{...headers,...extra}})});
+ const body={action:'start',confirmed:true,expectedMemberId:'reflect-member-a',termsVersion:'kin-card-free-trial-v1'};
+ const post=(change={},extra={},address=url)=>previewPassPost({env,request:new Request(address,{method:'POST',
+  headers:{...headers,origin:host,'content-type':'application/json',...extra},body:JSON.stringify({...body,...change})})});
+ return {sql,env,get,post,apply,url,host,cookie};
+}
+
+test('preview trial requires reviewed schemas, active roster and deployment permission on both methods',async t=>{
+ const {sql,env,get,post,apply,url,host,cookie}=await trialPreview(t);
+ const denied=async(extra={},address=url)=>{
+  const r=await get(extra,address);
+  assert.deepEqual(await r.json(),{state:'unavailable'});
+  assert.equal((await post({},extra,address)).status,403);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials').get().n,0);
+ };
+ for(const name of ['REFLECT_PREVIEW_MODE','REFLECT_PREVIEW_TRIAL_MODE']){
+  delete env[name];await denied();env[name]='synthetic-only';
+ }
+ for(const name of ['PAYFAST_SANDBOX_DB','REPORT_INTAKE_DB']){
+  env[name]={};await denied();delete env[name];
+ }
+ await denied({'sec-fetch-site':'cross-site'});
+ await denied({'sec-fetch-site':''});
+ await denied({origin:'https://kindelora.pages.dev'});
+ await denied({cookie:cookie+'; '+cookie});
+ await denied({cookie:''});
+ await denied({},url+'?test=1');
+ const other=host.replace('1234abcd','abcdef12');
+ await denied({origin:other},url.replace(host,other));
+ sql.exec('DROP TRIGGER plus_trial_no_delete');
+ await denied();apply('plus-trial-schema.sql');
+ sql.exec('DROP TABLE plus_complimentary_grants');
+ await denied();apply('founder-plus-schema.sql');
+ assert.equal((await (await get()).json()).state,'eligible');
+ sql.exec('DELETE FROM reflect_preview_accounts');
+ await denied();enrollPreview(sql,'reflect-member-a');
+ sql.exec('DELETE FROM reflect_preview_permit');
+ await denied();
+});
+
+test('card-free preview consent, entitlement, repeat request and early end leave commercial history empty',async t=>{
+ const {sql,env,get,post,host,cookie}=await trialPreview(t);
+ const access=async()=>privateRead({env,request:new Request(host+'/api/reflect/read',{method:'POST',
+  headers:{cookie,origin:host,'x-reflect-read':'vault'}})});
+ assert.equal((await access()).status,401);
+ assert.equal((await post({confirmed:false})).status,400);
+ assert.equal((await post({expectedMemberId:'other-member'})).status,409);
+ assert.equal((await post({termsVersion:'stale'})).status,400);
+ assert.equal((await post({extra:'field'})).status,400);
+ env.KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED='false';
+ assert.equal((await post()).status,409);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM plus_complimentary_trials').get().n,0);
+ env.KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED='true';
+ const active=await (await post()).json();
+ assert.equal(active.state,'active');
+ assert.equal((await access()).status,200);
+ assert.equal((await (await post()).json()).expiresAtMs,active.expiresAtMs);
+ assert.equal((await (await post({action:'end'})).json()).state,'ended');
+ assert.equal((await (await get()).json()).state,'ended');
+ assert.equal((await post()).status,409);
+ assert.equal((await access()).status,401);
+ assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials WHERE expires_ms-accepted_ms=604800000').get().n,1);
+ for(const table of ['plus_orders','plus_subscriptions','plus_trial_reservations','plus_complimentary_grants']){
+  assert.equal(sql.prepare('SELECT count(*) n FROM '+table).get().n,0);
+ }
 });

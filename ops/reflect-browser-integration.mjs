@@ -9,18 +9,22 @@ import {readFileSync} from 'node:fs';
 import {onRequest as middleware} from '../functions/_middleware.js';
 import {memberSchema,fixtureMember} from './reflect-session-fixture.mjs';
 import {random} from '../functions/api/member/_auth.js';
-import {startComplimentaryTrial,endComplimentaryTrial} from '../functions/_lib/plus-complimentary-trial.mjs';
+import {onRequestGet as trialGet,onRequestPost as trialPost} from '../functions/api/member/complimentary-trial.js';
 import * as vault from '../functions/api/reflect/vault.js';
 import * as entries from '../functions/api/reflect/entries.js';
 import {onRequestPost as read} from '../functions/api/reflect/read.js';
 
 const origin='https://1234abcd.kindelora.pages.dev';
 const files=new Map([
+ ['/complimentary-pass.html','text/html'],
+ ['/assets/js/complimentary-pass.js','text/javascript'],
+ ['/assets/css/complimentary-pass.css','text/css'],
  ['/wellbeing/reflect-journal.html','text/html'],
  ['/assets/js/reflect-journal.js','text/javascript'],
  ['/assets/css/reflect-journal.css','text/css']
 ]);
 const routes=new Map([
+ ['GET /api/member/complimentary-trial',trialGet],['POST /api/member/complimentary-trial',trialPost],
  ['POST /api/member/login',login],['POST /api/member/logout',logout],
  ['GET /api/member/entitlement',entitlement],
  ['POST /api/reflect/read',read],['PUT /api/reflect/vault',vault.onRequestPut],
@@ -32,10 +36,10 @@ function fixture(sql){
  sql.exec('PRAGMA foreign_keys=ON');
  const base=memberSchema+` CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
  CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
- CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
- CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
- CREATE TABLE plus_trial_reservations(member_id TEXT,brand TEXT);`;
+ CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);`;
  sql.exec(base);
+ sql.exec(source('/ops/founder-plus-schema.sql'));
+ sql.exec(source('/ops/plus-trial-schema.sql'));
  sql.exec(source('/ops/reflect-preview-permit.sql'));
  sql.prepare('INSERT INTO reflect_preview_permit VALUES(1,?,?,?)').run(origin,Date.now(),Date.now()+600000);
  sql.exec(source('/ops/complimentary-plus-trial-schema.sql'));
@@ -53,22 +57,17 @@ function fixture(sql){
   const call=(fn)=>{const s=sql.prepare(q);return /\?\d/.test(q)?s[fn](Object.fromEntries(args.map((v,i)=>['?'+(i+1),v]))):s[fn](...args)};
   return {async first(){return call('get')||null},async run(){if(/^SELECT /i.test(q))return {success:true,results:call('all')};const r=call('run');return {success:true,meta:{changes:r.changes}}},async all(){return {success:true,results:call('all')}}};
  }
- const env={DB:db,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:random(),REFLECT_PREVIEW_MODE:'synthetic-only',
+ const env={DB:db,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:random(),REFLECT_PREVIEW_MODE:'synthetic-only',REFLECT_PREVIEW_TRIAL_MODE:'synthetic-only',
   KINDELORA_COMPLIMENTARY_TRIAL_ENABLED:'true',KINDELORA_COMPLIMENTARY_TRIAL_DB_VERIFIED:'true',
   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
  return env;
-}
-async function account(sql,env,id){
- const credentials=await fixtureMember(env,id);
- assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
- return credentials;
 }
 async function journey(browser,width){
  const sql=new DatabaseSync(':memory:');
  const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
  try{
   const env=fixture(sql);
-  const id='offline-member-one',owner=await account(sql,env,id),other=await account(sql,env,'offline-member-two');
+  const id='offline-member-one',owner=await fixtureMember(env,id),other=await fixtureMember(env,'offline-member-two');
   const enroll=memberId=>sql.prepare('INSERT INTO reflect_preview_accounts SELECT ?,origin,issued_ms,expires_ms FROM reflect_preview_permit').run(memberId);
   enroll(id);enroll('offline-member-two');
   const marker='Private synthetic 界 '+width;
@@ -82,14 +81,31 @@ async function journey(browser,width){
     if(files.has(url.pathname)&&req.method()==='GET'){
      return await route.fulfill({contentType:files.get(url.pathname)+'; charset=utf-8',body:source(url.pathname)});
     }
-    if(['/manifest.webmanifest','/favicon.ico','/assets/reflect-signature-hero.webp'].includes(url.pathname))return await route.abort();
+    if(['/assets/js/cx-pwa.js','/icon.svg','/manifest.webmanifest','/favicon.ico','/assets/reflect-signature-hero.webp'].includes(url.pathname))return await route.abort();
     const handler=routes.get(req.method()+' '+url.pathname);
     if(!handler)throw Error();
     const body=req.postDataBuffer(),headers=await req.allHeaders();
+    if(handler===trialGet||handler===trialPost){
+     // An intercepted request may precede Chromium's network metadata.
+     // Derive only the absent header from the actual initiating frame.
+     const frame=new URL(req.frame().url());
+     assert.equal(frame.origin,url.origin);
+     assert.equal(frame.pathname,'/complimentary-pass.html');
+     assert.equal(req.resourceType(),'fetch');
+     if(!('sec-fetch-site' in headers)){
+      console.log('Offline fixture modeled same-origin fetch metadata for',req.method());
+      headers['sec-fetch-site']='same-origin';
+     }
+     assert.equal(headers['sec-fetch-site'],'same-origin');
+    }
     const request=new Request(req.url(),{method:req.method(),headers,body});
     const result=await middleware({env,request,next:()=>handler({request,env})});
     assert.match(result.headers.get('cache-control'),/no-store/);
     const response=await result.text();
+    if(handler===trialGet||handler===trialPost){
+     const state=JSON.parse(response).state;
+     if(!['eligible','active','ended'].includes(state))failures.push('unexpected trial response '+result.status);
+    }
     const wire=JSON.stringify(headers)+String(body)+response;
     assert.ok(!wire.includes(marker)&&(!code||!wire.includes(code)));
     statuses.push(result.status);
@@ -120,7 +136,23 @@ async function journey(browser,width){
    }
    assert.equal(sql.prepare('SELECT COUNT(*) n FROM member_sessions').get().n,credentials?1:0);
   };
+  const pass=()=>page.goto(origin+'/complimentary-pass.html');
+  const claim=async()=>{
+   await pass();
+   await el('pass-start').waitFor().catch(error=>{
+    console.log('Trial readiness',statuses,failures);
+    throw error;
+   });
+   const before=sql.prepare('SELECT count(*) n FROM plus_complimentary_trials').get().n;
+   await el('pass-start button').click();
+   assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials').get().n,before);
+   await el('pass-start input').check();
+   await el('pass-start button').click();
+   await el('pass-active').waitFor();
+   assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials WHERE expires_ms-accepted_ms=604800000').get().n,before+1);
+  };
   await authenticate(owner);
+  await claim();
   await open();
   await el('journal-status').filter({hasText:'temporarily unavailable'}).waitFor();
   assert.equal(statuses.at(-1),503);
@@ -180,14 +212,22 @@ async function journey(browser,width){
   enroll(id);
   await authenticate(null);
   await authenticate(other);
-  await page.reload();
+  await claim();
+  await open();
   await el('create-vault').waitFor();
   assert.ok(!await page.content().then(html=>html.includes(marker)));
   await authenticate(null);
   await authenticate(owner);
-  assert.equal((await endComplimentaryTrial({env,user:{id}})).state,'ended');
-  assert.notEqual((await startComplimentaryTrial({env,user:{id}})).state,'active');
+  await pass();
+  await el('pass-active summary').click();
+  await el('pass-end input').check();
+  await el('pass-end button').click();
+  await el('pass-expired').waitFor();
   await page.reload();
+  await el('pass-expired').waitFor();
+  assert.ok(await el('pass-start').isHidden());
+  assert.equal(sql.prepare('SELECT count(*) n FROM plus_complimentary_trials WHERE ended_ms IS NOT NULL').get().n,1);
+  await open();
   await el('recovery-input').fill(code);
   await el('unlock-vault').click();
   await el('entries article').filter({hasText:marker}).waitFor();
@@ -220,6 +260,7 @@ async function journey(browser,width){
   assert.equal(audit().sessions_total,0);
   sql.exec('DELETE FROM reflect_preview_permit; DELETE FROM members');
   assert.ok(Object.values(audit()).every(value=>value===0));
+  console.log('PASS REFLECT card-free consent, activation, early end and no restart at',width);
   console.log('PASS REFLECT login/logout, simulated freeze/resume and privacy cleanup at',width);
   console.log('PASS offline REFLECT browser, revocation and Pages handlers at',width);
  }finally{await context.close();sql.close();}

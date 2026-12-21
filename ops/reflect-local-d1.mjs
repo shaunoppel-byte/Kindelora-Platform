@@ -1,3 +1,4 @@
+import {onRequestPost as claimPass} from '../functions/api/member/complimentary-trial.js';
 // Synthetic, disposable workerd D1. No remote bindings, network requests or deployment.
 import {getPlatformProxy} from 'wrangler';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
@@ -27,9 +28,7 @@ try{
   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
  const base=memberSchema+` CREATE TABLE plus_customers(id TEXT PRIMARY KEY,identity_subject TEXT);
  CREATE TABLE plus_subscriptions(customer_id TEXT,brand TEXT,status TEXT,current_period_end TEXT);
- CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);
- CREATE TABLE plus_complimentary_grants(member_id TEXT,brand TEXT,revoked_at TEXT);
- CREATE TABLE plus_trial_reservations(member_id TEXT,brand TEXT);`;
+ CREATE TABLE plus_orders(customer_id TEXT,brand TEXT,status TEXT);`;
  async function apply(ddl){
   const statements=JSON.parse(execFileSync('python3',['-c',`import json,sqlite3,sys
 buf=""; out=[]
@@ -42,6 +41,10 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
   for(const sql of statements)assert.equal((await DB.prepare(sql).run()).success,true);
  }
  await apply(base);
+ for(const path of ['./founder-plus-schema.sql','./plus-trial-schema.sql']){
+  const ddl=await readFile(new URL(path,import.meta.url),'utf8');
+  await apply(ddl);await apply(ddl);
+ }
  await apply(await readFile(new URL('./complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
  const migration=await readFile(new URL('../migrations/20261219_reflect_phase2a.sql',import.meta.url),'utf8');
  await apply(migration);
@@ -49,7 +52,7 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  async function session(id,site=origin,bindings=env){
   const account=await fixtureMember(bindings,id);
   const issued=await memberSession(bindings,site,account);
-  assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
+  if(site===origin)assert.equal((await startComplimentaryTrial({env,user:{id}})).state,'active');
   let vaultId;
   const call=async (handler,method,payload,target,extra={})=>{
    const scoped=handler===save||handler===removeEntry||target==='entries';
@@ -64,6 +67,10 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
    return {status:result.status,data};
   };
   call.logout=issued.close;
+  call.claim=()=>claimPass({env:bindings,request:new Request(site+'/api/member/complimentary-trial',{
+   method:'POST',headers:{origin:site,'sec-fetch-site':'same-origin',cookie:issued.cookie,'content-type':'application/json'},
+   body:JSON.stringify({action:'start',confirmed:true,expectedMemberId:id,termsVersion:'kin-card-free-trial-v1'})
+  })});
   return call;
  }
  const a=await session('local-member-one'),b=await session('local-member-two');
@@ -116,7 +123,7 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal((await b(read,'POST',undefined,'vault')).data.available,true);
  // Exercise preview permission and revocation using real local D1 foreign keys.
  const host='https://1234abcd.kindelora.pages.dev';
- const isolated={...env,REFLECT_PREVIEW_MODE:'synthetic-only'};
+ const isolated={...env,REFLECT_PREVIEW_MODE:'synthetic-only',REFLECT_PREVIEW_TRIAL_MODE:'synthetic-only'};
  delete isolated.PAYFAST_SANDBOX_DB;
  const id='local-preview-one',previewUser=await session(id,host,isolated);
  const permitDDL=await readFile(new URL('./reflect-preview-permit.sql',import.meta.url),'utf8');
@@ -131,8 +138,15 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal((await previewUser(create,'PUT',vault)).status,403);
  await grant();
  assert.equal((await previewUser(create,'PUT',vault)).status,401);
+ assert.equal((await previewUser.claim()).status,403);
  await enroll();
  await apply(permitDDL);
+ const activated=await (await previewUser.claim()).json();
+ assert.equal(activated.state,'active');
+ assert.equal((await (await previewUser.claim()).json()).expiresAtMs,activated.expiresAtMs);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM plus_trial_reservations').first()).n,0);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM plus_complimentary_grants').first()).n,0);
+ console.log('PASS REFLECT local D1 approved preview trial route and exact eligibility schemas');
  assert.equal((await previewUser(create,'PUT',vault)).status,200);
  assert.equal((await previewUser(save,'POST',item)).status,200);
  const readiness=await readFile(new URL('./reflect-preview-check.sql',import.meta.url),'utf8');
@@ -144,6 +158,7 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal((await list(previewUser)).status,403);
  assert.equal((await DB.prepare(readiness).first()).enrolled,0);
  await grant();
+ assert.equal((await previewUser.claim()).status,403);
  assert.equal((await list(previewUser)).status,401);
  assert.equal((await previewUser(save,'POST',{...item,revision:2})).status,401);
  assert.equal((await previewUser(removeEntry,'DELETE',original)).status,401);
