@@ -8,11 +8,12 @@
  if(!target||!status||!player||!audio)return;
  // Public metadata only. Each edition's full text/audio is independently gated by the server.
  const editions=Object.freeze({
+  'mm-2026-12-21':{title:'It’s Time to Just Be…',date:'2026-12-21',label:'Monday, 21 December 2026',deck:'Special festive season edition',preview:'Make time to rest, reconnect and enjoy what truly matters.'},
   'mm-2026-12-07':{title:"The Greatest Gifts Don't Come Wrapped",date:'2026-12-07',label:'Monday, 7 December 2026',deck:'A little reflection on what truly matters.',preview:'This Christmas season, remember the gift of being present for the people who matter, including yourself.'},
   'mm-2026-11-16':{title:"You Don't Have to Have It All Figured Out",date:'2026-11-16',label:'Monday, 16 November 2026',deck:'A fresh perspective on taking the next step.',preview:'You do not need to have every answer before moving forward.'}
  });
  const requested=new URLSearchParams(location.search).get('edition');
- const edition=Object.hasOwn(editions,requested)?requested:'mm-2026-12-07';
+ const edition=Object.hasOwn(editions,requested)?requested:'mm-2026-12-21';
  const metadata=editions[edition];
  const heading=document.getElementById('weekly-title');
  const deck=document.getElementById('edition-deck');
