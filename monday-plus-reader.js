@@ -68,7 +68,7 @@
  function renderParagraphs(paragraphs){
   let signature=null;
   for(const value of paragraphs){
-   if(/^With kindness(?:,|$)/i.test(value)&&!signature){signature=document.createElement('div');signature.className='monday-signature';target.append(signature);}
+   if((/^With kindness(?:,|$)/i.test(value)||/— Founder & Owner$/i.test(value))&&!signature){signature=document.createElement('div');signature.className='monday-signature';target.append(signature);}
    const isQuote=/^[“"].+[”"]$/s.test(value.trim());
    const p=document.createElement(isQuote?'blockquote':'p');p.textContent=value;
    if(isQuote)p.className='monday-quote';
@@ -120,8 +120,8 @@
      audio.src=endpoint+'?format=audio';
      status.textContent='Verified PLUS reflection and narration available.';
     }else{
-     status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';
-     if(retry)retry.hidden=false;
+     if(edition==='mm-2026-12-21'&&availability.status===404){status.textContent='Verified PLUS reflection loaded. Narration coming later.';}
+     else{status.textContent='Verified PLUS reflection loaded. Narration is not currently available.';if(retry)retry.hidden=false;}
     }
    }catch{
     if(seq!==generation||document.hidden)return;
