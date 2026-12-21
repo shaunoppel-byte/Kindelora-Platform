@@ -34,7 +34,7 @@ function fixture(){
   sql.prepare("INSERT INTO plus_subscriptions(customer_id,brand,status,current_period_end) VALUES(?,'KIN','active',?)").run('plus-'+memberId,new Date(Date.now()+86400000).toISOString());
   const token=memberId==='reflect-member-a'?'a'.repeat(64):memberId==='reflect-member-b'?'b'.repeat(64):'c'.repeat(64);
   sql.prepare('INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES(?,?,?)').run(await hash(token+pepper),memberId,new Date(Date.now()+86400000).toISOString());
-  return {env:{DB:db,MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,PAYFAST_SANDBOX_DB:{}},cookie:'kindelora_session='+token};
+  return {env:{DB:db,REFLECT_JOURNAL_RELEASE_APPROVED:'true',MEMBER_AUTH_ENABLED:'true',MEMBER_AUTH_PEPPER:pepper,PAYFAST_SANDBOX_DB:{}},cookie:'kindelora_session='+token};
  }
  return {sql,db,envFor};
 }
@@ -1717,4 +1717,33 @@ test('setup and deletion distinguish account storage, recovery history and local
  const page=read('wellbeing/reflect-journal.html');
  assert.match(page,/href="\/privacy.html#reflect-privacy"/);
  assert.match(page,/Encrypted records may remain temporarily in recovery history/);
+});
+
+test('installing journal tables does not release any production route',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ const call=(handler,method,path,extra={})=>handler({env,request:new Request(origin+'/api/reflect/'+path,{
+  method,headers:{origin,cookie,'content-type':'application/json',...extra}
+ })});
+ const routes=[[vaultGet,'GET','vault'],[vaultPut,'PUT','vault'],[vaultDelete,'DELETE','vault'],
+  [entriesGet,'GET','entries'],[entriesPost,'POST','entries'],[entriesPost,'POST','entry'],
+  [entriesDelete,'DELETE','entries'],[privateRead,'POST','read',{'x-reflect-read':'vault'}],
+  [privateRead,'POST','read',{'x-reflect-read':'entries'}]];
+ env.KINDELORA_WELLBEING_RELEASE_APPROVED='true';
+ for(const flag of [undefined,'false','TRUE',true,1,' true ','synthetic-only']){
+  if(flag===undefined)delete env.REFLECT_JOURNAL_RELEASE_APPROVED;
+  else env.REFLECT_JOURNAL_RELEASE_APPROVED=flag;
+  for(const route of routes){
+   const response=await call(...route);
+   assert.equal(response.status,403);
+   assert.match(response.headers.get('cache-control'),/no-store/);
+  }
+ }
+ assert.equal(sql.prepare('SELECT count(*) n FROM reflect_vaults').get().n,0);
+ env.REFLECT_JOURNAL_RELEASE_APPROVED='true';
+ assert.equal((await call(vaultGet,'GET','vault')).status,200);
+ assert.equal((await call(vaultGet,'GET','vault',{cookie:''})).status,401);
+ assert.equal((await call(vaultGet,'GET','vault',{origin:'https://example.invalid'})).status,403);
+ delete env.REFLECT_JOURNAL_RELEASE_APPROVED;
+ assert.equal((await call(vaultGet,'GET','vault')).status,403);
 });
