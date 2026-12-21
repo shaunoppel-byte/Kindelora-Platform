@@ -99,7 +99,10 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
    const headers={...(scoped?{'x-reflect-vault':vaultId}:{}),...extra,origin:site,cookie:issued.cookie,'content-type':'application/json'};
    if(target)headers['x-reflect-read']=target;
    const path=handler===read?'read':handler===create||handler===removeVault?'vault':'entries';
-   const request=new Request(site+'/api/reflect/'+path,{method,headers,body:JSON.stringify(payload)});
+   // Exercise hosted-style empty streams through the same D1 journeys.
+   const request=new Request(site+'/api/reflect/'+path,{method,headers,...(target?
+    {body:new ReadableStream({start(controller){controller.close()}}),duplex:'half'}:
+    {body:JSON.stringify(payload)})});
    const result=await handler({env:bindings,request});
    assert.match(result.headers.get('cache-control'),/no-store/);
    const data=await result.json();
