@@ -108,6 +108,37 @@ test('bodyless reads pass middleware and preserve origin, session and membership
  assert.equal((await read({origin,cookie,'x-reflect-read':'vault'})).status,401);
 });
 
+test('private reads accept stream EOF and deny payloads, ambiguous framing and broken streams',async t=>{
+ const {sql,envFor}=fixture();t.after(()=>sql.close());
+ const {env,cookie}=await envFor();
+ for(const target of ['vault','entries']){
+  const make=(extra={},source={start:c=>c.close()},search='')=>new Request(origin+'/api/reflect/read'+search,{
+   method:'POST',headers:{origin,cookie,'x-reflect-read':target,...extra},
+   body:new ReadableStream(source),duplex:'half'
+  });
+  const status=async request=>(await privateRead({env,request})).status;
+  assert.equal(await status(make()),200);
+  assert.equal(await status(make({'content-length':'0'})),200);
+  assert.equal(await status(make({origin:'null'})),403);
+  assert.equal(await status(make({cookie:''})),401);
+  assert.equal(await status(make({},undefined,'?extra=1')),400);
+  for(const extra of [{'content-length':'1'},{'content-length':'00'},{'transfer-encoding':'chunked'}]){
+   assert.equal(await status(make(extra)),400);
+  }
+  let cancelled=false;
+  assert.equal(await status(make({'content-length':'0'},{
+   start:c=>c.enqueue(new Uint8Array([1])),cancel(){cancelled=true}
+  })),400);
+  assert.equal(cancelled,true);
+  assert.equal(await status(make({},{start:c=>c.error(Error('interrupted'))})),400);
+  const used=make();await used.text();
+  assert.equal(await status(used),400);
+  const locked=make(),reader=locked.body.getReader();
+  assert.equal(await status(locked),400);
+  reader.releaseLock();
+ }
+});
+
 import {runInNewContext} from 'node:vm';
 import {onRequestGet as entitlement} from '../functions/api/member/entitlement.js';
 
