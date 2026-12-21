@@ -1,3 +1,4 @@
+import {windowBatches} from '../ops/reflect-preview-window.mjs';
 import {buildBatch} from './reflect-preview-batch.mjs';
 import {inventorySQL,compareInventory,previewSchemaReady} from '../functions/_lib/reflect-preview-schema.mjs';
 import {onRequestPost as claimPass} from '../functions/api/member/complimentary-trial.js';
@@ -61,6 +62,27 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  assert.equal(await previewSchemaReady(DB),true);
  assert.deepEqual(await buildBatch(await metadata()),[]);
  console.log('PASS atomic preview repair, forced rollback and empty replay');
+ // Rehearse the operator batches with disposable fixtures before normal journeys.
+ const pair=['preview-local-one','preview-local-two'];
+ for(const id of pair)await DB.prepare("INSERT INTO members(id,email_normalized,password_salt,password_hash,email_verified_at) VALUES(?,?,'invalid','invalid',CURRENT_TIMESTAMP)").bind(id,id+'@example.invalid').run();
+ const issuedMs=Date.now()-2500;
+ const windowPlan=windowBatches({origin:'https://1234abcd.kindelora.pages.dev',memberIds:pair,issued:issuedMs,expires:issuedMs+600000});
+ const executeWindow=steps=>DB.batch(steps.map(({sql,params})=>params.length?DB.prepare(sql).bind(...params):DB.prepare(sql)));
+ const windowAudit=await readFile(new URL('./reflect-preview-check.sql',import.meta.url),'utf8');
+ const interruptedWindow=windowPlan.open.slice();
+ interruptedWindow.splice(-3,1);
+ await assert.rejects(()=>executeWindow(interruptedWindow));
+ assert.equal((await DB.prepare(windowAudit).first()).enrolled,0);
+ await executeWindow(windowPlan.open);
+ assert.equal((await DB.prepare(windowAudit).first()).eligible_accounts,2);
+ await assert.rejects(()=>executeWindow(windowPlan.open));
+ for(const id of pair)await DB.prepare("INSERT INTO member_sessions(token_hash,member_id,expires_at) VALUES(?,?,datetime('now','+1 hour'))").bind(random(),id).run();
+ await executeWindow(windowPlan.close);
+ await assert.rejects(()=>executeWindow(windowPlan.open));
+ assert.equal((await DB.prepare(windowAudit).first()).enrolled,0);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM member_sessions').first()).n,0);
+ for(const id of pair)await DB.prepare('DELETE FROM members WHERE id=?').bind(id).run();
+ console.log('PASS preview pair enrollment, rollback, duplicate denial and session withdrawal');
  for(const path of ['./founder-plus-schema.sql','./plus-trial-schema.sql']){
   const ddl=await readFile(new URL(path,import.meta.url),'utf8');
   await apply(ddl);await apply(ddl);

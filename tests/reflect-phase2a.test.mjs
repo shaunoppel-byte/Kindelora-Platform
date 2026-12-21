@@ -1528,3 +1528,57 @@ test('preview repair accepts only absent groups and checks both ends of the tran
   assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='reflect_preview_schema_guard'").get().n,0);
  }
 });
+
+import {windowBatches} from '../ops/reflect-preview-window.mjs';
+
+test('preview pair is bound to one immutable origin and a short fixed window',()=>{
+ const issued=Date.now()-3000,memberIds=['preview-member-one','preview-member-two'];
+ const input={origin:'https://1234abcd.kindelora.pages.dev',issued,expires:issued+600000,memberIds};
+ for(const override of [{origin},{origin:input.origin+'/'},{origin:'https://branch.kindelora.pages.dev'},
+  {issued:NaN},{expires:issued+900001},{expires:issued},{memberIds:[memberIds[0],memberIds[0]]},
+  {memberIds:['real-account',memberIds[1]]},{memberIds:[]}]){
+  assert.throws(()=>windowBatches({...input,...override}));
+ }
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('PRAGMA foreign_keys=ON;'+memberSchema+migration);
+  for(const file of ['founder-plus-schema.sql','plus-trial-schema.sql','complimentary-plus-trial-schema.sql','reflect-preview-permit.sql']){
+   db.exec(readFileSync(new URL('../ops/'+file,import.meta.url),'utf8'));
+  }
+  db.exec('CREATE TABLE plus_customers(id); CREATE TABLE plus_orders(id); CREATE TABLE plus_subscriptions(id);');
+  const execute=steps=>{
+   db.exec('BEGIN');
+   try{
+    for(const {sql,params} of steps)db.prepare(sql).run(...params);
+    db.exec('COMMIT');
+   }catch(error){db.exec('ROLLBACK');throw error}
+  };
+  const {open,close}=windowBatches(input);
+  for(const id of memberIds)db.prepare("INSERT INTO members(id,email_normalized,password_salt,password_hash) VALUES(?,?,'invalid','invalid')").run(id,id+'@example.invalid');
+  assert.throws(()=>execute(open),/CHECK/);
+  db.exec('UPDATE members SET email_verified_at=CURRENT_TIMESTAMP');
+  for(const change of ["disabled_at=CURRENT_TIMESTAMP","email_normalized='other@example.invalid'"]){
+   db.exec('UPDATE members SET '+change+" WHERE id='preview-member-one'");
+   assert.throws(()=>execute(open),/CHECK/);
+   db.exec("UPDATE members SET disabled_at=NULL,email_normalized=id||'@example.invalid'");
+  }
+  for(const delta of [-60000,60000])assert.throws(()=>execute(windowBatches({...input,issued:issued+delta,expires:input.expires+delta}).open),/CHECK/);
+  db.exec('INSERT INTO plus_orders VALUES(1)');
+  assert.throws(()=>execute(open),/CHECK/);
+  db.exec('DELETE FROM plus_orders');
+  execute(open);
+  assert.throws(()=>execute(open),/CHECK/);
+  db.exec("INSERT INTO member_sessions(token_hash,member_id,expires_at) SELECT id,id,'2099' FROM members");
+  const count=table=>db.prepare('SELECT count(*) n FROM '+table).get().n;
+  execute(windowBatches({...input,expires:input.expires+1}).close);
+  assert.equal(count('member_sessions'),2);
+  assert.equal(count('reflect_preview_permit'),1);
+  db.exec("DELETE FROM reflect_preview_accounts WHERE member_id='preview-member-one'");
+  execute(close);
+  execute(close);
+  for(const table of ['member_sessions','reflect_preview_accounts','reflect_preview_permit'])assert.equal(count(table),0);
+  assert.equal(count('members'),2);
+  assert.equal(db.prepare('SELECT count(*) n FROM members WHERE disabled_at IS NOT NULL').get().n,2);
+  assert.throws(()=>execute(open),/CHECK/);
+ }finally{db.close()}
+});
