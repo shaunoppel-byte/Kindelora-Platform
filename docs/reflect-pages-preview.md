@@ -71,3 +71,17 @@ Review changes to the four source files before regenerating the reference with `
 The Chromium test serves only the trial form, local assets and synthetic responses on an ephemeral loopback port. It measures browser-generated fetch metadata without interception. The separate in-process Pages test reuses that measurement only if interception omitted the header and the initiating frame matches the same-origin trial page. Neither test is a hosted login or physical-device test.
 
 Rollback requires reverting the guard and its reference, operator scripts, tests and documentation as one change. Disable the preview switches and revoke any test window first. This change performs no hosted migration and needs no data rollback.
+
+### Prepare the missing preview dependencies as one atomic batch
+
+From the reviewed checkout on Node 24, run `node ops/reflect-preview-batch.mjs < evidence.json` offline. Keep input and output outside the repository. Use a JSON object containing the following fields from a fresh authenticated Pages project and D1 read.
+
+- `environment` must be `preview` and `database` must be `kindelora-wellbeing-preview`.
+- `uuid` is the preview DB binding ID. Supply every production D1 binding ID in `productionIds` as a nonempty array of lowercase UUIDs.
+- `rows` is the array returned by the metadata query above. Exclude member rows, credentials, recovery bookmarks and tokens.
+
+The command compares the supplied ID with the pinned digest and checks for production overlap. It cannot authenticate the evidence or the eventual destination. A nonzero exit means stop. An empty statements array means no migration. For both missing files expect ten statements including a transient constraint table, two assertions and cleanup. Only reviewed local definitions supply DDL. Assertions require byte-exact SQLite definitions and empty core and dependency tables. Recheck all counts separately even on an empty plan.
+
+Hosted execution requires separate authorization. Before any application verify the current deployment, account, binding digest and production separation directly, keep preview switches disabled, confirm zero counts and record a fresh recovery bookmark privately. Use only an approved runner bound to that verified preview database. Prepare each SQL string, bind its ordered params when present and submit the entire array in one D1Database.batch call. Never paste individual statements into a console. SQL cannot check the Cloudflare account or database ID.
+
+After success require all 13 matching definitions, zero counts, no remaining reflect_preview_schema_guard and an empty regenerated batch. On error leave switches off, compare the inventory with the preflight and investigate any mismatch before retry. Never drop existing objects to force a match. A committed migration needs a separately authorized preview recovery decision using the recorded bookmark. Reverting the operator code alone leaves hosted state unchanged.

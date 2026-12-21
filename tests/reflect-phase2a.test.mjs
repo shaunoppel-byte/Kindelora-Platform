@@ -1484,3 +1484,47 @@ test('preview rejects same-name altered triggers and tables without issuing acce
  apply('founder-plus-schema.sql');
  assert.equal((await (await get()).json()).state,'eligible');
 });
+
+import {buildBatch,bundle} from '../ops/reflect-preview-batch.mjs';
+
+test('preview repair accepts only absent groups and checks both ends of the transaction',async t=>{
+ for(const existing of [[],['founder-plus-schema.sql'],['plus-trial-schema.sql']]){
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec(memberSchema+ migration+'CREATE TABLE plus_customers(id); CREATE TABLE plus_orders(id); CREATE TABLE plus_subscriptions(id);');
+  for(const file of [...existing,'complimentary-plus-trial-schema.sql','reflect-preview-permit.sql']){
+   db.exec(readFileSync(new URL('../ops/'+file,import.meta.url),'utf8'));
+  }
+  const rows=()=>db.prepare(inventorySQL).all();
+  const before=rows(),batch=await buildBatch(before);
+  function run(statements=batch){
+   db.exec('BEGIN');
+   try{
+    for(const {sql,params} of statements)db.prepare(sql).run(...params);
+    db.exec('COMMIT');
+   }catch(error){db.exec('ROLLBACK');throw error}
+  }
+  await assert.rejects(buildBatch(before.slice(1).filter(r=>r.name!=='reflect_preview_accounts')));
+  await assert.rejects(buildBatch([...before,before[0]]));
+  await assert.rejects(buildBatch(before.map(r=>({...r,sql:'DROP TABLE members'}))));
+  await assert.rejects(bundle({environment:'production',rows:before}));
+  await assert.rejects(bundle({environment:'preview',database:'kindelora-wellbeing-preview',
+   uuid:'00000000-0000-4000-8000-000000000002',productionIds:['00000000-0000-4000-8000-000000000001'],rows:before}));
+  db.exec('INSERT INTO plus_customers VALUES(1)');
+  assert.throws(()=>run(),/CHECK/);
+  assert.deepEqual(rows(),before);
+  db.exec('DELETE FROM plus_customers');
+  const incomplete=batch.slice();
+  incomplete.splice(-3,1);
+  assert.throws(()=>run(incomplete));
+  assert.deepEqual(rows(),before);
+  db.exec('CREATE INDEX unexpected_preview_index ON reflect_preview_accounts(member_id)');
+  assert.throws(()=>run(),/CHECK/);
+  db.exec('DROP INDEX unexpected_preview_index');
+  run();
+  assert.equal((await compareInventory(rows())).exact,true);
+  assert.deepEqual(await buildBatch(rows()),[]);
+  assert.throws(()=>run(),/CHECK/);
+  assert.equal(db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name='reflect_preview_schema_guard'").get().n,0);
+ }
+});
