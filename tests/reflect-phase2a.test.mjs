@@ -1686,3 +1686,35 @@ test('a backgrounded setup must recheck access even if the browser never freezes
  await t.waitFor(()=>assert.equal(by('setup-panel').hidden,false));
  assert.equal(by('recovery-code').textContent,'');
 });
+
+import {checkVaultSchema,query as vaultInventorySQL} from '../ops/reflect-vault-inventory.mjs';
+
+test('vault deployment inventory distinguishes absent, partial, drifted and exact schemas',t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.exec('CREATE TABLE members(id TEXT PRIMARY KEY)');
+ const inventory=()=>db.prepare(vaultInventorySQL).all();
+ assert.equal(checkVaultSchema(inventory()),'absent');
+ assert.throws(()=>checkVaultSchema(null));
+ db.exec(migration);
+ const rows=inventory();
+ assert.equal(checkVaultSchema(rows),'exact');
+ assert.equal(checkVaultSchema(rows.slice(1)),'stop');
+ assert.equal(checkVaultSchema([rows[0],rows[0],rows[2]]),'stop');
+ assert.equal(checkVaultSchema(rows.map(r=>({...r,sql:r.sql.replace('ON DELETE CASCADE','')}))),'stop');
+ db.exec('CREATE TRIGGER extra AFTER INSERT ON reflect_entries BEGIN SELECT 1; END');
+ assert.equal(checkVaultSchema(inventory()),'stop');
+ db.exec('DROP TRIGGER extra; DROP INDEX reflect_entries_updated; CREATE INDEX reflect_entries_updated ON reflect_entries(entry_id)');
+ assert.equal(checkVaultSchema(inventory()),'stop');
+});
+
+test('setup and deletion distinguish account storage, recovery history and local exports',()=>{
+ const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+ const notice=read('privacy.html').split('<section id="reflect-privacy">')[1].split('</section>')[0];
+ for(const phrase of ['verified account','encrypted entries','revision numbers','cannot recover','unencrypted','does not delete your journal','database recovery history']){
+  assert.ok(notice.includes(phrase),phrase);
+ }
+ const page=read('wellbeing/reflect-journal.html');
+ assert.match(page,/href="\/privacy.html#reflect-privacy"/);
+ assert.match(page,/Encrypted records may remain temporarily in recovery history/);
+});
