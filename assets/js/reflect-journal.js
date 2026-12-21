@@ -96,11 +96,13 @@
  }
  form.addEventListener('input',()=>{changes++;draftState();});
  function canSwitch(){
+  if(story.pending()){status.textContent='Finish or discard your recording first.';return false;}
   if(saving||locked||readOnly)return false;
   if(uncertain){status.textContent='Tap Save again to check the earlier attempt first.';return false;}
   return changes===clean||window.confirm('Discard the unsaved changes in this draft?');
  }
  function resetEditor(){
+  story.reset();
   form.reset();hidePrompt();
   delete form.dataset.entryId;
   delete form.dataset.revision;
@@ -186,6 +188,7 @@
  function setOwnerMode(value){
   readOnly=value===true;
   if(readOnly||locked){focusMode(false);hidePrompt();}
+  story.sync();
   form.hidden=!key||readOnly;
   by('owner-notice').hidden=!readOnly;
  }
@@ -296,7 +299,7 @@
    const open=document.createElement('button');open.type='button';open.textContent='Edit';
    open.addEventListener('click',()=>{
     if(!canSwitch())return;
-    hidePrompt();by('entry-date').value=item.date;by('entry-kind').value=item.kind;
+    story.reset();hidePrompt();by('entry-date').value=item.date;by('entry-kind').value=item.kind;
     by('entry-title').value=item.title;by('entry-text').value=item.text;
     form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);
     clean=changes;draftState();by('entry-text').focus();
@@ -305,7 +308,8 @@
     if(form.dataset.entryId===item.entryId&&changes!==clean){status.textContent='Save or discard your draft before deleting this entry.';return;}
     if(saving||locked||uncertain||!window.confirm('Delete this private reflection?'))return;
     const version=epoch;
-    saving=true;
+    if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
+  saving=true;
     let deleted=false;
     try{
      const {entryId,revision}=item;
@@ -501,6 +505,8 @@
   }
   if(!checkSize())return;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
+  if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
+  if(!story.approved())return;
   saving=true;
   const submittedAt=changes;
   status.textContent='Saving privately…';
@@ -581,6 +587,7 @@
  retryLibrary.addEventListener('click',async()=>{
   if(!key||locked||saving||previewSelection||!unreadable)return;
   const version=epoch;
+  if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
   saving=true;retryLibrary.disabled=true;
   try{
    if(!await loadEntries()||!current(version))return;
@@ -614,6 +621,7 @@
   if(unreadable){retryLibrary.focus();return;}
   if(!window.confirm('Download every saved entry, including entries outside your filters, as an unencrypted JSON file? Anyone with the file can read it.'))return;
   const version=epoch;
+  if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
   saving=true;download.disabled=true;
   try{
    if(!await loadEntries()||!current(version)||locked)return;
@@ -748,6 +756,7 @@
    if(!window.confirm('Download '+count+' as an unencrypted '+format.toUpperCase()+' file? Anyone with the file can read it.'))return;
   }
   if(printing&&!window.confirm('Print '+requested.size+' saved reflection(s)? Anyone with the printout or PDF can read them.'))return;
+  if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
   saving=true;
   try{
    if(!await loadEntries()||!current(version)||(recheck&&previewSelection!==requested))return;
@@ -852,5 +861,162 @@
   }else reconnect();
  });
  window.addEventListener('pagehide',()=>suspend('Private journal closed.'));
+ // This editor is restricted to synthetic preview hosts. No cloud recognition,
+ // pack installation, audio upload, storage or independent save path.
+ function mountStory(){
+  const panel=by('story'), get=name=>by('story-'+name);
+  const consent=get('consent'),start=get('start'),stop=get('stop'),discard=get('discard');
+  const review=get('review'),audio=get('audio'),words=get('text'),note=get('status');
+  const listen=get('listen'),add=get('add');
+  const host=window.location?.origin||'';
+  const preview=document.featurePolicy?.allowsFeature?.('microphone')===true&&/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(host);
+  let take=null,approvedAt=null;
+  const writable=()=>preview&&!!key&&!locked&&!readOnly&&!saving&&current(epoch);
+  const active=t=>take===t&&t.version===epoch&&writable();
+  function release(t){
+   window.clearTimeout(t.timer);
+   try{t.recognition?.abort();}catch{}
+   try{if(t.recorder?.state==='recording')t.recorder.stop();}catch{}
+   t.stream?.getTracks().forEach(track=>track.stop());
+   t.chunks.length=0;
+   t.stream=t.recorder=t.recognition=null;
+  }
+  function clear(message=''){
+   const t=take;
+   take=null;
+   if(t){
+    release(t);
+    stopReading();
+    audio.pause();audio.removeAttribute('src');audio.load();
+    if(t.url)URL.revokeObjectURL(t.url);
+   }
+   consent.checked=false;consent.disabled=false;
+   start.disabled=true;stop.hidden=discard.hidden=review.hidden=true;
+   words.value='';note.textContent=message;
+   listen.textContent='Read my words aloud';
+  }
+  function failure(t,message){
+   if(take===t)clear(message||'Recording stopped. You can try again or keep writing.');
+  }
+  function finish(t){
+   if(!active(t)||!t.audioDone||!t.textDone||t.ready)return;
+   t.ready=true;
+   if(!t.chunks.length)return failure(t);
+   try{
+    const clip=new Blob(t.chunks,{type:t.recorder.mimeType});
+    release(t);
+    t.url=URL.createObjectURL(clip);
+    audio.src=t.url;
+    review.hidden=false;
+    listen.disabled=!localVoice();
+    note.textContent=words.value?'Check the transcript against your recording.':'No words detected. Listen back and type your words.';
+    words.focus();
+   }catch{failure(t);}
+  }
+  function end(t){
+   if(take===t&&!active(t))return failure(t);
+   if(!active(t)||t.ending)return;
+   t.ending=true;stop.hidden=true;
+   note.textContent='Preparing your recording…';
+   window.clearTimeout(t.timer);
+   t.timer=window.setTimeout(()=>failure(t),8000);
+   try{
+    if(!t.textDone)t.recognition.stop();
+    if(t.recorder.state==='recording')t.recorder.stop();
+   }catch{failure(t);}
+   t.stream?.getTracks().forEach(track=>track.stop());
+   finish(t);
+  }
+  consent.addEventListener('change',()=>{start.disabled=!consent.checked||!!take;});
+  discard.addEventListener('click',()=>clear('Take discarded.'));
+  stop.addEventListener('click',()=>{if(take)end(take);});
+  panel.addEventListener('toggle',()=>{if(!panel.open)clear();});
+  start.addEventListener('click',async()=>{
+   if(!writable()||!consent.checked||take||uncertain)return;
+   stopReading();
+   const t=take={version:epoch,chunks:[],bytes:0};
+   start.disabled=consent.disabled=true;discard.hidden=false;
+   note.textContent='Checking on-device speech support…';
+   const Recognition=window.SpeechRecognition;
+   const unsupported='On-device English transcription is unavailable here. You can still type your entry.';
+   try{
+    if(!Recognition?.available||!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia)
+     return failure(t,unsupported);
+    const rec=t.recognition=new Recognition();
+    if(!('processLocally' in rec))return failure(t,unsupported);
+    rec.processLocally=true;
+    rec.lang='en-US';rec.continuous=true;rec.interimResults=false;
+    if(rec.processLocally!==true||await Recognition.available({langs:[rec.lang],processLocally:true})!=='available')
+     return failure(t,unsupported);
+    if(!active(t))return failure(t);
+    const vault=await readPrivate('vault');
+    if(!active(t))return failure(t);
+    if(!vault.available||vault.readOnly!==false||vault.vaultId!==vaultId)return lock('Journal access changed.');
+    note.textContent='Allow microphone access to start.';
+    const stream=await window.navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    if(!active(t)){stream.getTracks().forEach(track=>track.stop());return failure(t);}
+    t.stream=stream;
+    const track=stream.getAudioTracks()[0];
+    const recorder=t.recorder=new window.MediaRecorder(stream);
+    recorder.ondataavailable=e=>{
+     if(!active(t)||t.ready||!e.data.size)return;
+     t.bytes+=e.data.size;
+     if(t.bytes>4000000)return failure(t,'Recording too large. Try a shorter take.');
+     t.chunks.push(e.data);
+    };
+    recorder.onerror=()=>failure(t);
+    recorder.onstop=()=>{if(active(t)){t.audioDone=true;end(t);finish(t);}};
+    rec.onresult=e=>{
+     if(!active(t)||t.textDone)return;
+     const text=Array.from(e.results).filter(r=>r.isFinal).map(r=>r[0].transcript.trim()).join(' ');
+     if(text.length>20000)return failure(t,'Try a shorter take.');
+     words.value=text;
+    };
+    rec.onerror=e=>{if(e.error!=='no-speech')failure(t);};
+    rec.onend=()=>{if(active(t)){t.textDone=true;end(t);finish(t);}};
+    track.onended=()=>{if(active(t)&&!t.ending)failure(t);};
+    recorder.start(1000);
+    rec.start(track);
+    t.timer=window.setTimeout(()=>end(t),60000);
+    stop.hidden=false;note.textContent='Recording. Stop when you’re ready.';
+   }catch{failure(t,'Could not start private recording. Check microphone access or keep writing.');}
+  });
+  function silence(){
+   stopReading();listen.textContent='Read my words aloud';
+  }
+  words.addEventListener('input',silence);
+  audio.addEventListener('play',silence);
+  listen.addEventListener('click',()=>{
+   const t=take,voice=localVoice();
+   if(!t?.ready||!active(t)||!voice||!words.value.trim())return;
+   if(speaking)return silence();
+   audio.pause();silence();
+   const run=speechRun;
+   try{
+    const utterance=new window.SpeechSynthesisUtterance(words.value);
+    utterance.voice=voice;utterance.lang=voice.lang;
+    utterance.onend=utterance.onerror=()=>{if(run===speechRun)silence();};
+    speaking=true;listen.textContent='Stop reading';
+    window.speechSynthesis.speak(utterance);
+   }catch{silence();}
+  });
+  add.addEventListener('click',()=>{
+   if(!take?.ready||!active(take)||!words.value.trim())return;
+   const body=by('entry-text'),next=body.value+(body.value?'\n\n':'')+words.value;
+   if(next.length>20000||enc.encode(serialiseDraft(by('entry-title').value.trim(),next)).length>maxBytes){
+    note.textContent='Your draft is too long. Shorten the transcript before adding it.';return;
+   }
+   body.value=next;changes++;approvedAt=changes;draftState();clear();panel.open=false;body.focus();
+  });
+  return {approved(){
+   if(approvedAt===null||changes===approvedAt)return true;
+   if(!window.confirm('Your draft changed after voice approval. Approve these edited words for private saving?'))return false;
+   approvedAt=changes;return true;
+  },reset(){approvedAt=null;clear();panel.open=false;},sync(){
+   panel.hidden=!preview||readOnly||!key;
+   if(panel.hidden)clear();
+  },pending:()=>!!take};
+ }
+ const story=mountStory();
  if(document.hidden)suspend();else init();
 })();

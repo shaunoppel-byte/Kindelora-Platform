@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261220-resume">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-story">
 </head>
 <body translate="no">
 <div class="shell" id="journal-shell">
@@ -86,6 +86,28 @@
 <button id="export-journal" type="button">Download all entries (JSON)</button>
 </div>
 <p id="download-help">This downloads every saved entry, even when filters are active. To download fewer entries, select them in your library and open the preview. Files are unencrypted.</p>
+<details id="story" class="editor" hidden>
+<summary>My Voice, My Story</summary>
+<p>Find a quiet spot. Please don’t use this while driving. In this preview, use made-up words only.</p>
+<p>Record up to one minute. Your browser needs English speech recognition on this device. Listen back or correct the words before adding them to your draft. Adding or discarding clears the recording. Switching apps clears unsaved work.</p>
+<label><input type="checkbox" id="story-consent" autocomplete="off"> I agree to microphone recording and on-device transcription for this take.</label>
+<div class="actions">
+<button type="button" id="story-start" disabled>Start recording</button>
+<button type="button" id="story-stop" hidden>Stop recording</button>
+<button type="button" id="story-discard" hidden>Discard take</button>
+</div>
+<p role="status" id="story-status"></p>
+<div id="story-review" hidden>
+<audio id="story-audio" controls controlslist="nodownload" preload="none" aria-label="Your temporary recording"></audio>
+<label for="story-text">Review and edit your words</label>
+<textarea id="story-text" rows="5" maxlength="20000" autocomplete="off" spellcheck="false" autocorrect="off"></textarea>
+<div class="actions">
+<button type="button" id="story-listen">Read my words aloud</button>
+<button type="button" id="story-add">Approve and add to draft</button>
+</div>
+<p>Only text goes into your draft. Choose Save privately when you’re ready.</p>
+</div>
+</details>
 <div class="grid">
 <form id="entry-form" class="editor" autocomplete="off">
 <div class="editor-heading"><h2 id="editor-mode">New reflection</h2>
@@ -197,6 +219,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261221-return" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-story" defer></script>
 </body>
 </html>
