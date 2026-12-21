@@ -1,6 +1,7 @@
 import {onRequestPost as login} from '../functions/api/member/login.js';
 import {onRequestPost as logout} from '../functions/api/member/logout.js';
-// Run with Node 24 and Playwright. No listener, remote DB or live HTTP.
+// Local Chromium measurement followed by in-process Pages handler tests.
+import {measureFetchMetadata} from './reflect-browser-metadata.mjs';
 import {onRequestGet as entitlement} from '../functions/api/member/entitlement.js';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -62,7 +63,7 @@ function fixture(sql){
   KINDELORA_COMPLIMENTARY_TRIAL_CLAIMS_ENABLED:'true',KINDELORA_WELLBEING_RELEASE_APPROVED:'true'};
  return env;
 }
-async function journey(browser,width){
+async function journey(browser,width,metadata){
  const sql=new DatabaseSync(':memory:');
  const context=await browser.newContext({viewport:{width,height:844},serviceWorkers:'block'});
  try{
@@ -87,14 +88,14 @@ async function journey(browser,width){
     const body=req.postDataBuffer(),headers=await req.allHeaders();
     if(handler===trialGet||handler===trialPost){
      // An intercepted request may precede Chromium's network metadata.
-     // Derive only the absent header from the actual initiating frame.
+     // Only replay a measured value for a verified same-origin form request.
      const frame=new URL(req.frame().url());
      assert.equal(frame.origin,url.origin);
      assert.equal(frame.pathname,'/complimentary-pass.html');
      assert.equal(req.resourceType(),'fetch');
      if(!('sec-fetch-site' in headers)){
-      console.log('Offline fixture modeled same-origin fetch metadata for',req.method());
-      headers['sec-fetch-site']='same-origin';
+      assert.equal(metadata.get(req.method()),'same-origin');
+      headers['sec-fetch-site']=metadata.get(req.method());
      }
      assert.equal(headers['sec-fetch-site'],'same-origin');
     }
@@ -266,5 +267,8 @@ async function journey(browser,width){
  }finally{await context.close();sql.close();}
 }
 const browser=await chromium.launch({executablePath:process.env.BROWSER_BIN||undefined});
-try{for(const width of [320,360,390,393,412,430,768,1440])await journey(browser,width);}
+try{
+ const metadata=await measureFetchMetadata(browser);
+ for(const width of [320,360,390,393,412,430,768,1440])await journey(browser,width,metadata);
+}
 finally{await browser.close();}

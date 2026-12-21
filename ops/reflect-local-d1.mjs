@@ -1,3 +1,4 @@
+import {inventorySQL,compareInventory,previewSchemaReady} from '../functions/_lib/reflect-preview-schema.mjs';
 import {onRequestPost as claimPass} from '../functions/api/member/complimentary-trial.js';
 // Synthetic, disposable workerd D1. No remote bindings, network requests or deployment.
 import {getPlatformProxy} from 'wrangler';
@@ -129,6 +130,15 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  const permitDDL=await readFile(new URL('./reflect-preview-permit.sql',import.meta.url),'utf8');
  await apply(permitDDL);
  const audit=async()=>DB.prepare(await readFile(new URL('./reflect-release-check.sql',import.meta.url),'utf8')).first();
+ const schema=await compareInventory((await DB.prepare(inventorySQL).all()).results);
+ assert.deepEqual(schema,{exact:true,missing:[],changed:[],unexpected:0});
+ await DB.prepare('DROP TRIGGER plus_trial_no_delete').run();
+ await DB.prepare('CREATE TRIGGER plus_trial_no_delete BEFORE DELETE ON plus_trial_reservations BEGIN SELECT 1; END').run();
+ assert.equal(await previewSchemaReady(DB),false);
+ await DB.prepare('DROP TRIGGER plus_trial_no_delete').run();
+ await apply(await readFile(new URL('./plus-trial-schema.sql',import.meta.url),'utf8'));
+ assert.equal(await previewSchemaReady(DB),true);
+ console.log('PASS local D1 exact preview definitions, altered trigger denial and recovery');
  const unapproved=await audit();
  assert.equal(unapproved.missing_trial_objects,0);
  assert.equal(unapproved.sessions_outside_roster,3);
