@@ -192,6 +192,29 @@ async function journey(browser,width,metadata){
    return empty(localStorage)&&empty(sessionStorage)&&(await indexedDB.databases()).length===0&&
     (await caches.keys()).length===0;
   }));
+  // Exercise real Chromium offline/online transitions with an open vault.
+  // The network is isolated by the existing in-process Pages fixture.
+  await el('entry-text').fill(marker+' offline draft');
+  await el('library-search').fill('synthetic');
+  const beforeDisconnect=statuses.length;
+  await context.setOffline(true);
+  await el('journal-status').filter({hasText:'offline'}).waitFor();
+  assert.equal(await el('entry-text').inputValue(),'');
+  assert.equal(await el('library-search').inputValue(),'');
+  assert.equal(await el('entries article').count(),0);
+  assert.ok(await el('unlock-panel').isHidden());
+  assert.equal(statuses.length,beforeDisconnect);
+  await context.setOffline(false);
+  await el('recovery-input').waitFor();
+  assert.equal(await el('recovery-input').inputValue(),'');
+  assert.ok(await el('journal-panel').isHidden());
+  assert.deepEqual(statuses.slice(beforeDisconnect),[200,200]);
+  await el('recovery-input').fill(code);
+  await el('unlock-vault').click();
+  await el('entries article').filter({hasText:marker}).waitFor();
+  assert.equal(await el('entry-text').inputValue(),'');
+  assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries WHERE revision=1').get().n,1);
+  console.log('PASS REFLECT offline lock, online recheck and saved-only recovery at',width);
   // An already open editor must clear private data at the next denied save.
   // Alternate individual withdrawal and withdrawal of the whole deployment.
   const revokeWindow=width===320||width===390||width===412||width===768;

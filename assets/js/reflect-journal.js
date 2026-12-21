@@ -92,7 +92,7 @@
   by('editor-mode').textContent=form.dataset.entryId?'Editing saved reflection':'New reflection';
   by('draft-status').textContent=changes!==clean
    ?'Unsaved changes. Save before switching apps or locking your journal.'
-   :form.dataset.entryId?'Saved. Choose New entry to start a separate reflection.':'Save before leaving. Locking or switching apps clears unsaved words.';
+   :form.dataset.entryId?'Saved. Choose New entry to start a separate reflection.':'Save before switching apps. Returning requires your recovery code. Unsaved words are cleared when you leave or go offline.';
  }
  form.addEventListener('input',()=>{changes++;draftState();});
  function canSwitch(){
@@ -328,12 +328,12 @@
   }
  }
  function disconnect(){
-  disconnected=true;
-  lock('You’re offline. Your journal is locked. Reconnect to check your access again.');
-  setup.hidden=unlock.hidden=retry.hidden=true;
+  suspend('You’re offline. Your journal is locked. Reconnect to check your access again.');
  }
  function reconnect(){
   if(!disconnected||offline()||document.hidden)return;
+  // Clear any fields the browser restored while the page was suspended.
+  suspend();
   disconnected=false;
   init();
  }
@@ -823,22 +823,18 @@
  printButton.addEventListener('click',()=>prepareReport('preview'));
  by('confirm-print').addEventListener('click',()=>prepareReport('print'));
  by('download-selected').addEventListener('click',()=>prepareReport('download'));
- function suspend(){
-  const beforeSetup=!setup.hidden&&!ack.disabled;
-  if(locked&&setup.hidden&&unlock.hidden){disconnect();return;}
-  lock('Journal locked when the page was hidden.');
-  if(beforeSetup){
-   setup.hidden=false;
-   unlock.hidden=true;
-   status.textContent='Setup paused. Generate a new code to continue. Any previous unconfirmed code is no longer valid.';
-  }
+ // A normal app switch can skip freeze/resume entirely. Invalidate pending
+ // responses immediately and keep controls hidden until identity is checked.
+ function suspend(message='Journal locked when the page was hidden.'){
+  disconnected=true;
+  lock(message);
+  setup.hidden=unlock.hidden=retry.hidden=true;
  }
  retry.addEventListener('click',()=>{if(!retry.hidden&&locked)init();});
  // Some installed browsers freeze a page without navigating. Discard private
  // state synchronously and require fresh server access before resuming.
  document.addEventListener('freeze',()=>{
-  disconnect();
-  status.textContent='Journal locked while the app was paused.';
+  suspend('Journal locked while the app was paused.');
  });
  document.addEventListener('resume',reconnect);
  window.addEventListener('focus',reconnect);
@@ -846,7 +842,7 @@
  window.addEventListener('online',reconnect);
  window.addEventListener('pageshow',event=>{
   if(event.persisted){
-   disconnect();
+   suspend();
    reconnect();
   }
  });
@@ -855,6 +851,6 @@
    if(!disconnected)suspend();
   }else reconnect();
  });
- window.addEventListener('pagehide',()=>lock('Private journal closed.'));
- init();
+ window.addEventListener('pagehide',()=>suspend('Private journal closed.'));
+ if(document.hidden)suspend();else init();
 })();
