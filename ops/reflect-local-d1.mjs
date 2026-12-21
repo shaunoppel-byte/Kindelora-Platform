@@ -1,3 +1,4 @@
+import {buildBatch} from './reflect-preview-batch.mjs';
 import {inventorySQL,compareInventory,previewSchemaReady} from '../functions/_lib/reflect-preview-schema.mjs';
 import {onRequestPost as claimPass} from '../functions/api/member/complimentary-trial.js';
 // Synthetic, disposable workerd D1. No remote bindings, network requests or deployment.
@@ -42,13 +43,29 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
   for(const sql of statements)assert.equal((await DB.prepare(sql).run()).success,true);
  }
  await apply(base);
+ await apply(await readFile(new URL('./complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
+ const migration=await readFile(new URL('../migrations/20261219_reflect_phase2a.sql',import.meta.url),'utf8');
+ await apply(migration);
+ await apply(await readFile(new URL('./reflect-preview-permit.sql',import.meta.url),'utf8'));
+ const metadata=async()=> (await DB.prepare(inventorySQL).all()).results;
+ const priorInventory=await metadata();
+ const batch=await buildBatch(priorInventory);
+ assert.equal(batch.length,10);
+ const prepareBatch=()=>batch.map(({sql,params})=>params.length?DB.prepare(sql).bind(...params):DB.prepare(sql));
+ const interrupted=prepareBatch();
+ interrupted.splice(-1,0,DB.prepare('INSERT INTO reflect_preview_schema_guard VALUES(0)'));
+ await assert.rejects(()=>DB.batch(interrupted));
+ assert.deepEqual(await metadata(),priorInventory);
+ assert.equal(await DB.prepare("SELECT name FROM sqlite_schema WHERE name='reflect_preview_schema_guard'").first(),null);
+ assert.equal((await DB.batch(prepareBatch())).every(r=>r.success),true);
+ assert.equal(await previewSchemaReady(DB),true);
+ assert.deepEqual(await buildBatch(await metadata()),[]);
+ console.log('PASS atomic preview repair, forced rollback and empty replay');
  for(const path of ['./founder-plus-schema.sql','./plus-trial-schema.sql']){
   const ddl=await readFile(new URL(path,import.meta.url),'utf8');
   await apply(ddl);await apply(ddl);
  }
- await apply(await readFile(new URL('./complimentary-plus-trial-schema.sql',import.meta.url),'utf8'));
- const migration=await readFile(new URL('../migrations/20261219_reflect_phase2a.sql',import.meta.url),'utf8');
- await apply(migration);
+
  const origin='https://kindelora.pages.dev';
  async function session(id,site=origin,bindings=env){
   const account=await fixtureMember(bindings,id);
