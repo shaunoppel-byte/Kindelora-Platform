@@ -120,6 +120,14 @@ print(json.dumps(out))`],{input:ddl,encoding:'utf8'}));
  const vault={wrappedKey:'ab'.repeat(48),salt:random(),iv:random().slice(0,24),kdfIterations:250000};
  const item={entryId:'reflect-'+random().slice(0,32),revision:1,iv:random().slice(0,24),ciphertext:'ef'.repeat(40)};
  const list=who=>who(read,'POST',undefined,'entries');
+ // A migrated DB and a real synthetic session must not activate production.
+ delete env.REFLECT_JOURNAL_RELEASE_APPROVED;
+ assert.equal((await a(read,'POST',undefined,'vault')).status,403);
+ assert.equal((await a(create,'PUT',vault)).status,403);
+ assert.equal((await DB.prepare('SELECT count(*) n FROM reflect_vaults').first()).n,0);
+ env.REFLECT_JOURNAL_RELEASE_APPROVED='true';
+ assert.equal((await a(read,'POST',undefined,'vault')).status,200);
+ console.log('PASS REFLECT schema installed with production access closed by default');
  const race=async(action,values)=>{
   const results=await Promise.all(values.map(action));
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);

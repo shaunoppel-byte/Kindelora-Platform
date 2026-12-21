@@ -70,7 +70,10 @@ function activeWindow(permit,origin){
 export async function journalOrigin(request,env){
  const origin=new URL(request.url).origin;
  if(request.headers.get('origin')!==origin)return false;
- return origin===production||await permittedPreview(origin,env);
+ // Installing the schema must never grant access on the production origin.
+ // Preview remains subject to its own isolated, time-limited permit.
+ if(origin===production)return env?.REFLECT_JOURNAL_RELEASE_APPROVED==='true';
+ return permittedPreview(origin,env);
 }
 async function permittedPreview(origin,env){
  if(!/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(origin)||
