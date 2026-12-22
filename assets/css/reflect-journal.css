@@ -105,3 +105,13 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #story textarea{width:100%;min-height:9rem}
 #story summary:focus-visible{outline:3px solid #f1d59b;outline-offset:4px}
 @media print{#story{display:none!important}}
+
+.entry mark{background:#f8d894;color:#112e29;border-radius:.15em}
+.search-options summary{cursor:pointer;padding:.75rem 0;color:#f9deb1}
+.search-options label{display:block;margin:.75rem 0 .3rem}
+.search-options select{width:100%}
+.insights{margin:1.25rem 0;padding:1rem;border:1px solid #d3b87566;border-radius:18px;background:#092d28;overflow-wrap:anywhere}
+.insights h2,.insights h3{color:#f9deb1;margin:.35rem 0;font-family:Georgia,serif}
+#insight-list section{border-top:1px solid #d3b87566;padding-top:.9rem;margin-top:1rem}
+.insights button{margin:.25rem .35rem .25rem 0;max-width:100%;white-space:normal}
+.search-options summary:focus-visible,.insights button:focus-visible{outline:3px solid #f1d59b;outline-offset:3px}

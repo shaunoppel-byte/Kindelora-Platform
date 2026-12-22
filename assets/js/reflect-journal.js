@@ -23,6 +23,7 @@
  const types={free:'Free reflection',gratitude:'Gratitude','small-victory':'Small victory',memory:'Meaningful memory',future:'Future self',weekly:'Weekly reflection',monthly:'Monthly reflection'};
  let monthly=false;
  function resetFilters(range='all'){
+  by('library-match').value='phrase';by('library-scope').value='both';by('library-order').value='recent';
   search.value='';period.value=range;kindFilter.value='all';
   from.value='';through.value='';by('custom-dates').hidden=true;
  }
@@ -247,6 +248,9 @@
   const today=localDay(now),year=now.getFullYear(),month=now.getMonth();
   if(period.value==='custom')return [from.value,through.value];
   if(period.value==='week')return [localDay(new Date(year,month,now.getDate()-6)),today];
+  if(period.value==='year')return [localDay(new Date(year,0,1)),today];
+  if(period.value==='last-year')return [localDay(new Date(year-1,0,1)),localDay(new Date(year-1,11,31))];
+  if(period.value==='quarter')return [localDay(new Date(year,month-month%3,1)),today];
   if(period.value==='month')return [localDay(new Date(year,month,1)),today];
   if(period.value==='previous')return [localDay(new Date(year,month-1,1)),localDay(new Date(year,month,0))];
   return null;
@@ -269,11 +273,39 @@
   else for(const item of visible)chosen.set(item.entryId,item.revision);
   renderEntries();
  });
+ const matchMode=by('library-match'),scope=by('library-scope'),order=by('library-order');
+ for(const control of [matchMode,scope,order])control.addEventListener('change',applyFilters);
+ function searchPlan(){
+  const query=search.value.trim().slice(0,120);
+  if(!query)return null;
+  const terms=matchMode.value==='all'||matchMode.value==='any'
+   ?Array.from(new Set(query.split(/\s+/u))):[query];
+  const patterns=terms.sort((a,b)=>b.length-a.length).map(term=>term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  const checks=patterns.map(pattern=>new RegExp(pattern,'iu'));
+  const mark=new RegExp(patterns.join('|'),'giu');
+  const title=scope.value!=='words',words=scope.value!=='title';
+  return {title,words,mark,matches(item){
+   const found=re=>(title&&re.test(item.title))||(words&&re.test(item.text));
+   return matchMode.value==='any'?checks.some(found):checks.every(found);
+  }};
+ }
+ function showMatches(node,text,pattern){
+  if(!pattern){node.textContent=text;return;}
+  let at=0,count=0;
+  // Bound generated nodes on long or repetitive passages. Keep all original text.
+  for(const hit of text.matchAll(pattern)){
+   if(count++===40)break;
+   const mark=document.createElement('mark');
+   mark.textContent=hit[0];
+   node.append(text.slice(at,hit.index),mark);at=hit.index+hit[0].length;
+  }
+  node.append(text.slice(at));
+ }
  function renderEntries(){
-  const bounds=filterDates(new Date()),query=search.value.trim().toLowerCase();
+  const bounds=filterDates(new Date()),plan=searchPlan();
   const invalid=period.value==='custom'&&(!from.value||!through.value||from.value>through.value);
   visible=cache.filter(item=>!invalid&&(!kindFilter.value||kindFilter.value==='all'||item.kind===kindFilter.value)&&(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
-   (!query||item.title.toLowerCase().includes(query)||item.text.toLowerCase().includes(query)))
+   (!plan||plan.matches(item)))
    .sort((a,b)=>b.date.localeCompare(a.date));
   const revisions=new Map(visible.map(item=>[item.entryId,item.revision]));
   for(const [id,revision] of chosen)if(revisions.get(id)!==revision)chosen.delete(id);
@@ -284,11 +316,12 @@
    return;
   }
   if(!visible.length){const p=document.createElement('p');p.textContent=cache.length?'No matches. Try clearing your filters.':unreadable?'No entries could be opened. Check your entries again.':'No private reflections saved yet.';entries.append(p);return;}
-  for(const item of visible){
+  const shown=order.value==='oldest'?visible.slice().reverse():visible;
+  for(const item of shown){
    const article=document.createElement('article');article.className='entry';
    const time=document.createElement('time');time.dateTime=item.date;time.textContent=item.date+' · '+types[item.kind];
-   const h=document.createElement('h3');h.textContent=item.title||'Private reflection';
-   const p=document.createElement('p');p.textContent=item.text;
+   const h=document.createElement('h3');showMatches(h,item.title||'Private reflection',item.title&&plan?.title&&plan.mark);
+   const p=document.createElement('p');showMatches(p,item.text,plan?.words&&plan.mark);
    const label=document.createElement('label'),box=document.createElement('input');
    label.textContent='Include in report';box.type='checkbox';box.checked=chosen.has(item.entryId);
    box.addEventListener('change',()=>{
@@ -753,7 +786,80 @@
   return selected.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>x.date+'\n'+x.quote).join('\n\n');
  }
  const highlightBox=by('highlight-box'),highlightText=by('highlight-text'),highlightNote=by('highlight-note');
+ // Member-requested, literal topic counts only. Do not infer intent or health.
+ const topics=[
+  ['Rest',/\b(?:sleep|sleeping|bedtime|rest|resting|nap|naps)\b/iu,
+   'Which evening routine would you like to keep or change?','Sleep Sanctuary','sleep-sanctuary'],
+  ['Goals',/\b(?:goal|goals|progress|milestone|milestones|practice|practise|habit|habits)\b/iu,
+   'What is one small step you want to take next?','Your guided journey','guided-journeys'],
+  ['Quiet moments',/\b(?:calm|quiet|breath|breathing|pause|meditation|meditate)\b/iu,
+   'When did you last have a moment to yourself?','Daily Calm','wb-category-daily-calm'],
+  ['Gratitude',/\b(?:gratitude|grateful|thankful|appreciate|appreciated|kindness)\b/iu,
+   'Is there a moment of kindness you want to remember?','Your guided journey','guided-journeys']
+ ];
+ const insightList=by('insight-list'),insightToggle=by('insight-toggle');
+ let insightGeneration=0;
+ function clearInsights(){
+  insightGeneration++;
+  insightList.replaceChildren();insightList.hidden=true;
+  insightToggle.textContent='Explore patterns in these entries';
+  insightToggle.setAttribute?.('aria-expanded','false');
+ }
+ function insightButton(label,fn){
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.addEventListener('click',fn);return button;
+ }
+ insightToggle.addEventListener('click',()=>{
+  if(!previewSelection||locked||saving||!current(epoch))return;
+  if(!insightList.hidden){clearInsights();return;}
+  const generation=insightGeneration;
+  const selected=previewSelection,version=epoch,items=previewItems.slice().reverse();
+  const valid=()=>generation===insightGeneration&&!locked&&!saving&&current(version)&&previewSelection===selected&&!insightList.hidden;
+  const matches=topics.map(([name,pattern,question,label,target])=>{
+   const sources=[];
+   items.forEach((entry,i)=>{
+    if(pattern.test(entry.title)||pattern.test(entry.text))sources.push(i);
+   });
+   return {name,question,label,target,sources};
+  }).filter(topic=>topic.sources.length>=2).sort((a,b)=>b.sources.length-a.sources.length);
+  insightList.hidden=false;insightToggle.textContent='Clear patterns';
+  insightToggle.setAttribute?.('aria-expanded','true');
+  if(!matches.length){
+   const empty=document.createElement('p');
+   empty.textContent='No repeated topics found here. Try selecting more entries or exploring a different date range.';
+   insightList.append(empty);return;
+  }
+  for(const {name,question,label,target,sources} of matches){
+   const card=document.createElement('section'),heading=document.createElement('h3');
+   const prompt=document.createElement('p'),dates=new Set(sources.map(i=>items[i].date));
+   heading.textContent=name+' · '+sources.length+' of '+items.length+' entries';
+   prompt.textContent=dates.size+(dates.size===1?' date':' dates')+' · '+question;
+   let cursor=0;
+   const sourceLabel=()=> 'Read match '+(cursor+1)+' of '+sources.length+' · '+items[sources[cursor]].date;
+   const source=insightButton(sourceLabel(),()=>{
+    if(!valid())return;
+    const i=sources[cursor];showPage(i);
+    const title=pages[i][0];title.tabIndex=-1;title.focus();
+    cursor=(cursor+1)%sources.length;source.textContent=sourceLabel();
+   });
+   const explore=insightButton('Explore '+label,()=>{
+    if(!valid()||readOnly)return;
+    if(!window.confirm('Lock your journal and open '+label+'? Unsaved words and edits will be cleared. No journal text will be sent.'))return;
+    if(!valid())return;
+    lock();
+    window.location.assign('/wellbeing/member-hub.html#'+target);
+   });
+   const dismiss=insightButton('Dismiss',()=>{
+    if(!valid())return;
+    card.remove();insightToggle.focus();
+   });
+   card.append(heading,prompt,source);
+   if(!readOnly)card.append(explore);
+   card.append(dismiss);insightList.append(card);
+  }
+ });
  function clearHighlights(){
+  clearInsights();
   highlightBox.hidden=true;highlightText.value='';highlightNote.textContent='';
   by('highlights').hidden=readOnly;by('suggest-highlights').hidden=readOnly;
  }

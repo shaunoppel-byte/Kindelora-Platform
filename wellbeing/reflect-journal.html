@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-story">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-patterns">
 </head>
 <body translate="no">
 <div class="shell" id="journal-shell">
@@ -146,8 +146,18 @@
 <div class="actions"><button type="button" id="review-week">Review the last 7 days</button><button type="button" id="review-month">Review this month</button></div>
 <p class="privacy-note">Quick reviews include all entries for that period. Use the filters below to choose your own selection.</p>
 <div class="editor filters">
-<label for="library-search">Find a title or phrase</label>
+<label for="library-search">Search your journal</label>
 <input id="library-search" type="search" autocomplete="off" spellcheck="false" autocorrect="off" maxlength="120">
+<details class="search-options">
+<summary>Search options and order</summary>
+<label for="library-match">Match</label>
+<select id="library-match"><option value="phrase">Exact phrase</option><option value="all">All search terms</option><option value="any">Any search term</option></select>
+<label for="library-scope">Look in</label>
+<select id="library-scope"><option value="both">Titles and entries</option><option value="title">Titles only</option><option value="words">Entry text only</option></select>
+<label for="library-order">Display order</label>
+<select id="library-order"><option value="recent">Newest first</option><option value="oldest">Oldest first</option></select>
+<p>Search ignores capital letters and matches parts of words. Separate terms with spaces. Changing filters clears your selection.</p>
+</details>
 <label for="library-kind">Reflection type</label>
 <select id="library-kind"><option value="all">All types</option><option value="free">Free reflection</option><option value="gratitude">Gratitude</option><option value="small-victory">Small victory</option><option value="memory">Meaningful memory</option><option value="future">Future self</option><option value="weekly">Weekly reflection</option><option value="monthly">Monthly reflection</option></select>
 <label for="library-period">Reflection dates</label>
@@ -156,6 +166,9 @@
 <option value="week">Last 7 days</option>
 <option value="month">This month to date</option>
 <option value="previous">Last calendar month</option>
+<option value="quarter">This quarter to date</option>
+<option value="year">This year to date</option>
+<option value="last-year">Last calendar year</option>
 <option value="custom">Choose dates</option>
 </select>
 <div id="custom-dates" hidden>
@@ -221,6 +234,12 @@
 <option>What did I learn about what I need?</option>
 <option>What would I like to carry into next month?</option>
 </select>
+<section class="insights" aria-label="Personal insights">
+<h2>What keeps coming up?</h2>
+<p>Look for words about rest, goals, quiet moments and gratitude in two or more selected entries. This English word check runs on your device. You decide what the matches mean.</p>
+<button type="button" id="insight-toggle" aria-controls="insight-list" aria-expanded="false">Explore patterns in these entries</button>
+<div id="insight-list" hidden></div>
+</section>
 <div id="highlights" class="editor">
 <button type="button" id="suggest-highlights">Find highlights in these entries</button>
 <p>REFLECT finds up to five excerpts on this device, favouring repeated words and different dates. Longer passages may be shortened. Only entries in this review are used.</p>
@@ -239,6 +258,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-highlights" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-patterns" defer></script>
 </body>
 </html>
