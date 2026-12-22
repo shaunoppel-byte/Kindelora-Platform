@@ -2000,3 +2000,100 @@ test('removed source invalidates highlights without replacing a previous draft',
  assert.equal(by('entry-text').value,'Previous draft');
  assert.match(by('journal-status').textContent,/selection changed/i);
 });
+
+test('local library search handles literal phrases, all or any terms, scope and safe highlights',async t=>{
+ const {by,write,calls}=await libraryFixture(t);
+ await write('Garden','A quiet walk. <script> [a+b]','2025-04-19');
+ await write('Morning','Garden walk','2026-04-19');
+ const count=calls.length;
+ const search=async text=>{by('library-search').value=text;await by('library-search').fire('input');return by('entries').children;};
+ const set=async(id,value)=>{by(id).value=value;await by(id).fire('change');};
+ const phrase=await search('QUIET walk');
+ assert.equal(phrase.length,1);
+ assert.equal(phrase[0].children[2].children[1].textContent,'quiet walk');
+ assert.equal((await search('[a+b]'))[0].children[2].children[1].textContent,'[a+b]');
+ assert.equal((await search('<script>'))[0].children[2].children[1].textContent,'<script>');
+ await set('library-match','all');
+ assert.equal((await search('garden quiet'))[0].children[1].children[1].textContent,'Garden');
+ await set('library-scope','words');
+ assert.match(by('entries').children[0].textContent,/No matches/);
+ await set('library-match','any');
+ assert.equal(by('entries').children.length,2);
+ await set('library-scope','title');
+ assert.equal(by('entries').children.length,1);
+ await by('select-visible').fire();
+ await set('library-order','oldest');
+ assert.equal(by('print-journal').disabled,true);
+ await search('');
+ assert.equal(by('entries').children[0].children[1].textContent,'Garden');
+ assert.equal(calls.length,count);
+ await by('lock-vault').fire();
+ for(const [id,value] of [['library-match','phrase'],['library-scope','both'],['library-order','recent'],['library-search','']])assert.equal(by(id).value,value);
+});
+
+test('historical filters cover the previous year and current quarter with inclusive boundaries',async t=>{
+ const {by,write}=await libraryFixture(t);
+ const now=new Date(),year=now.getFullYear(),quarter=1+3*Math.floor(now.getMonth()/3);
+ await write('First','A',String(year-1)+'-01-01');
+ await write('Last','B',String(year-1)+'-12-31');
+ await write('This quarter','C',year+'-'+String(quarter).padStart(2,'0')+'-01');
+ for(const [value,n] of [['year',1],['quarter',1],['last-year',2]]){
+  by('library-period').value=value;await by('library-period').fire('change');
+  assert.equal(by('entries').children.length,n);
+  assert.ok(by('entries').children[0].children.length);
+ }
+});
+
+test('patterns are opt-in, scoped, counted once per entry and link back to original words',async t=>{
+ const {by,write,calls}=await libraryFixture(t);
+ await write('Old','Sleep and quiet','2000-01-01');
+ await write('Sleep','Sleep and sleep.','');
+ await write('Next','Rest and quiet.','');
+ await by('review-week').fire();
+ const list=by('insight-list'),count=calls.length;
+ assert.equal(list.hidden,true);
+ await by('insight-toggle').fire();
+ assert.equal(list.children.length,1);
+ const card=list.children[0];
+ assert.equal(card.children[0].textContent,'Rest · 2 of 2 entries');
+ await card.children[2].fire();
+ assert.match(by('review-position').textContent,/Entry 1 of 2/);
+ await card.children[2].fire();
+ assert.match(by('review-position').textContent,/Entry 2 of 2/);
+ assert.equal(calls.length,count);
+ await by('insight-toggle').fire();
+ assert.equal(list.children.length,0);
+ await by('insight-toggle').fire();
+ await by('lock-preview').fire();
+ assert.equal(list.children.length,0);
+ assert.equal(list.hidden,true);
+});
+
+test('suggestions require consent, lock first and never transfer a journal query or words',async t=>{
+ const {by,write,window,calls}=await libraryFixture(t);
+ await write('Goal','An example habit','');
+ await write('Milestone','Another example habit','');
+ await by('review-month').fire();await by('insight-toggle').fire();
+ const button=by('insight-list').children[0].children[3],visits=[],count=calls.length;
+ window.location={assign(url){
+  assert.equal(by('journal-panel').hidden,true);
+  assert.equal(by('entry-text').value,'');
+  assert.equal(by('insight-list').children.length,0);
+  visits.push(url);
+ }};
+ window.confirm=()=>false;await button.fire();
+ assert.equal(by('report-preview').hidden,false);
+ assert.deepEqual(visits,[]);
+ window.confirm=()=>true;await button.fire();await button.fire();
+ assert.deepEqual(visits,['/wellbeing/member-hub.html#guided-journeys']);
+ assert.equal(calls.length,count);
+});
+
+test('no patterns inferred for a single entry, even with many mentions',async t=>{
+ const {by,write}=await libraryFixture(t);
+ await write('Gratitude','Grateful for kindness, sleep and gratitude.','');
+ await by('review-week').fire();await by('insight-toggle').fire();
+ assert.match(by('insight-list').children[0].textContent,/No repeated topics/);
+ await by('back-library').fire();
+ assert.equal(by('insight-list').children.length,0);
+});
