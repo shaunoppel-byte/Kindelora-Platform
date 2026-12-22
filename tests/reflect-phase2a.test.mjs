@@ -2097,3 +2097,93 @@ test('no patterns inferred for a single entry, even with many mentions',async t=
  await by('back-library').fire();
  assert.equal(by('insight-list').children.length,0);
 });
+
+test('custom comparisons use selected entries only, keep same-day entries together and link to first and latest matches',async t=>{
+ const {by,write,calls}=await libraryFixture(t);
+ await write('First','Morning walks. Morning walks.','2026-01-01');
+ await write('Another','Green hills.','2026-01-01');
+ await write('MORNING WALKS','By the sea.','2026-03-01');
+ await by('select-visible').fire();await by('print-journal').fire();
+ const count=calls.length;
+ by('compare-phrase').value='morning walks';
+ await by('insight-toggle').fire();
+ assert.match(by('compare-note').textContent,/2 of 3.*2026-03-01/);
+ const card=by('insight-list').children[0];
+ assert.equal(card.children[3].textContent,'Earlier · 1 of 2 entries. Later · 1 of 1 entries.');
+ await card.children[5].fire();assert.match(by('review-position').textContent,/Entry 3 of 3/);
+ await card.children[4].fire();assert.match(by('review-position').textContent,/Entry 1 of 3/);
+ by('compare-phrase').value='Something else';await by('compare-phrase').fire('input');
+ assert.equal(by('insight-list').children.length,0);
+ await card.children[5].fire();assert.match(by('review-position').textContent,/Entry 1 of 3/);
+ assert.equal(calls.length,count);
+ await by('lock-preview').fire();
+ assert.equal(by('compare-phrase').value,'');
+ assert.equal(by('compare-note').textContent,'');
+});
+
+test('member-chosen boundary is inclusive, invalid boundaries rejected, single match can start a private unsaved draft',async t=>{
+ const {by,write,sql}=await libraryFixture(t);
+ await write('First','An [example].','2025-01-01');
+ await write('Later','A day out.','2026-01-01');
+ await by('select-visible').fire();await by('print-journal').fire();
+ by('compare-phrase').value='[example]';
+ by('compare-date').value='2025-01-01';await by('insight-toggle').fire();
+ assert.match(by('compare-note').textContent,/both before/);
+ assert.equal(by('insight-list').hidden,true);
+ by('compare-date').value='2026-01-01';await by('insight-toggle').fire();
+ const card=by('insight-list').children[0];
+ assert.match(card.children[3].textContent,/Earlier · 1 of 1 entries. Later · 0 of 1 entries/);
+ await card.children.find(n=>n.textContent==='Reflect on this question').fire();
+ assert.match(by('entry-title').value,/What did these words mean/);
+ assert.equal(by('entry-kind').value,'free');
+ assert.equal(by('entry-text').value,'');
+ assert.equal(by('compare-date').value,'');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,2);
+});
+
+test('summary playback requires local voice and consent, reads edits verbatim and cancels on edit or lock',async t=>{
+ const {window,by,write,calls}=await libraryFixture(t);
+ const voices=[{lang:'en-GB',localService:false,voiceURI:'remote'}],parts=[];
+ let cancellations=0;
+ window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ window.speechSynthesis={getVoices:()=>voices,speak:part=>parts.push(part),cancel(){cancellations++;}};
+ await write('Day','Fictional source','');
+ await by('review-week').fire();await by('suggest-highlights').fire();
+ const count=calls.length;
+ by('highlight-text').value='My edited words. '.repeat(22);
+ await by('read-highlights').fire();
+ assert.equal(parts.length,0);
+ voices.push({lang:'en-ZA',voiceURI:'device',localService:true});
+ window.confirm=()=>false;await by('read-highlights').fire();
+ assert.equal(parts.length,0);
+ window.confirm=()=>true;await by('read-highlights').fire();
+ assert.equal(parts[0].voice,voices[1]);
+ assert.match(parts[0].text,/^My edited words/);
+ by('highlight-text').value='Different words';await by('highlight-text').fire('input');
+ parts[0].onend();assert.equal(parts.length,1);assert.equal(cancellations,1);
+ await by('read-highlights').fire();assert.equal(parts[1].text,'Different words');
+ await by('lock-preview').fire();parts[1].onend();
+ assert.equal(parts.length,2);assert.equal(cancellations,2);
+ assert.equal(by('highlight-audio-status').textContent,'');
+ assert.equal(calls.length,count);
+});
+
+test('long summary playback preserves all characters and discard stops subsequent speech',async t=>{
+ const {window,by,write}=await libraryFixture(t);
+ const local={lang:'en-US',localService:true,voiceURI:'device'},parts=[];
+ window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ window.speechSynthesis={getVoices:()=>[local],speak:part=>parts.push(part),cancel(){}};
+ await write('Friday','Fictional words','');await by('review-month').fire();
+ await by('suggest-highlights').fire();
+ const words='a'.repeat(179)+'🌱'+' a new day'.repeat(60);
+ by('highlight-text').value=words;
+ await by('read-highlights').fire();
+ for(let n=0;n<parts.length&&n<10;n++)parts[n].onend();
+ assert.equal(parts.map(p=>p.text).join(''),words);
+ assert.equal(parts[0].text.length,179);
+ assert.equal(by('highlight-audio-status').textContent,'End of summary.');
+ await by('read-highlights').fire();const length=parts.length;
+ await by('discard-highlights').fire();parts.at(-1).onend();
+ assert.equal(parts.length,length);
+ assert.equal(by('highlight-text').value,'');
+});

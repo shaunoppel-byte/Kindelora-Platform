@@ -669,6 +669,7 @@
   by('review-'+range).addEventListener('click',()=>prepareReport('preview',range));
  }
  let pages=[],index=0,speechRun=0,speaking=false;
+ const listenSummary=by('read-highlights'),stopSummary=by('stop-highlights'),summaryStatus=by('highlight-audio-status');
  const listen=by('read-entry'),stop=by('stop-reading'),voiceStatus=by('voice-status');
  function localVoice(){
   try{
@@ -684,6 +685,7 @@
   }
   stop.hidden=true;listen.hidden=pages[index]?.[0].dataset.review==='all';
   voiceStatus.textContent='';
+  listenSummary.hidden=false;stopSummary.hidden=true;summaryStatus.textContent='';
  }
  function showPage(next){
   if(!previewSelection||next<0||next>=pages.length)return;
@@ -711,23 +713,32 @@
  by('later-entry').addEventListener('click',()=>showPage(index+1));
  stop.addEventListener('click',()=>{stopReading();voiceStatus.textContent='Reading stopped.';});
  window.addEventListener('beforeprint',stopReading);
- listen.addEventListener('click',()=>{
-  if(!previewSelection||locked||saving||speaking||!current(epoch)||pages[index][0].dataset.review!=='current')return;
+ listen.addEventListener('click',()=>readReview(false));
+ listenSummary.addEventListener('click',()=>readReview(true));
+ stopSummary.addEventListener('click',stopReading);
+ function readReview(summary){
+  if(!previewSelection||locked||saving||speaking||!current(epoch))return;
+  if(summary?highlightBox.hidden:pages[index][0].dataset.review!=='current')return;
+  const feedback=summary?summaryStatus:voiceStatus;
+  const words=summary?highlightText.value:pages[index][1].textContent;
+  if(!words.trim()){feedback.textContent='Add some words to listen to first.';return;}
   const voice=localVoice();
-  if(!voice){voiceStatus.textContent='No local English voice found. You can still read each entry here.';return;}
-  if(!window.confirm('Read this entry aloud using the voice your browser marks as local? People nearby may hear your words.'))return;
+  if(!voice){feedback.textContent='No local English voice found. You can still read your words here.';return;}
+  const subject=summary?'edited summary':'entry';
+  if(!window.confirm('Read this '+subject+' aloud using the voice your browser marks as local? People nearby may hear your words.'))return;
   const run=++speechRun,version=epoch;
-  const words=pages[index][1].textContent;
   let start=0;
-  speaking=true;listen.hidden=true;stop.hidden=false;
-  voiceStatus.textContent='Reading this entry aloud…';
+  speaking=true;listen.hidden=true;listenSummary.hidden=true;
+  stop.hidden=summary;stopSummary.hidden=!summary;
+  feedback.textContent='Reading this '+subject+' aloud…';
   function failed(){
    if(run!==speechRun)return;
-   stopReading();voiceStatus.textContent='Reading stopped. Your entry is still here to read.';
+   stopReading();feedback.textContent='Reading stopped. Your words are still here to read.';
   }
   function play(){
    if(run!==speechRun||!current(version)||locked||!previewSelection)return;
-   if(start>=words.length){stopReading();voiceStatus.textContent='End of entry.';return;}
+   if(summary&&(highlightBox.hidden||words!==highlightText.value)){stopReading();return;}
+   if(start>=words.length){stopReading();feedback.textContent=summary?'End of summary.':'End of entry.';return;}
    try{
     if(voice.localService!==true||!window.speechSynthesis.getVoices().some(v=>v.localService===true&&v.voiceURI===voice.voiceURI))return failed();
     let end=Math.min(start+180,words.length);
@@ -744,7 +755,7 @@
    }catch{failed();}
   }
   play();
- });
+ }
  // Extract original sentences only. Limit the work per entry and take at most
  // one excerpt per source. Prefer recurring words and spread picks over dates.
  function highlights(items){
@@ -786,6 +797,7 @@
   return selected.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>x.date+'\n'+x.quote).join('\n\n');
  }
  const highlightBox=by('highlight-box'),highlightText=by('highlight-text'),highlightNote=by('highlight-note');
+ highlightText.addEventListener('input',()=>{if(!stopSummary.hidden)stopReading();});
  // Member-requested, literal topic counts only. Do not infer intent or health.
  const topics=[
   ['Rest',/\b(?:sleep|sleeping|bedtime|rest|resting|nap|naps)\b/iu,
@@ -798,9 +810,25 @@
    'Is there a moment of kindness you want to remember?','Your guided journey','guided-journeys']
  ];
  const insightList=by('insight-list'),insightToggle=by('insight-toggle');
+ const comparePhrase=by('compare-phrase'),splitDate=by('compare-date'),compareNote=by('compare-note');
  let insightGeneration=0;
+ for(const input of [comparePhrase,splitDate])input.addEventListener('input',clearInsights);
+ function resetComparison(){
+  comparePhrase.value='';splitDate.value='';by('compare-settings').open=false;
+  clearInsights();
+ }
+ // Keep all entries on a given day together. Use the actual number of
+ // selected entries in each period, even when writing frequency varies.
+ function comparison(items){
+  const dates=[...new Set(items.map(item=>item.date))].sort();
+  const boundary=splitDate.value||(dates.length>1?dates[Math.floor(dates.length/2)]:null);
+  if(!boundary)return null;
+  const before=items.filter(item=>item.date<boundary).length;
+  if(!before||before===items.length)return null;
+  return {boundary,before,after:items.length-before};
+ }
  function clearInsights(){
-  insightGeneration++;
+  insightGeneration++;compareNote.textContent='';
   insightList.replaceChildren();insightList.hidden=true;
   insightToggle.textContent='Explore patterns in these entries';
   insightToggle.setAttribute?.('aria-expanded','false');
@@ -815,13 +843,24 @@
   const generation=insightGeneration;
   const selected=previewSelection,version=epoch,items=previewItems.slice().reverse();
   const valid=()=>generation===insightGeneration&&!locked&&!saving&&current(version)&&previewSelection===selected&&!insightList.hidden;
-  const matches=topics.map(([name,pattern,question,label,target])=>{
+  const split=comparison(items);
+  if(splitDate.value&&!split){
+   compareNote.textContent='Choose a date with selected entries both before it and on or after it.';return;
+  }
+  const term=comparePhrase.value.trim().slice(0,100).toLowerCase();
+  const requested=topics.slice();
+  if(term)requested.unshift(['Your phrase',{test:value=>value.toLowerCase().includes(term)},
+   'What did these words mean to you then? What do they mean today?']);
+  const matches=requested.map(([name,pattern,question,label,target])=>{
    const sources=[];
    items.forEach((entry,i)=>{
     if(pattern.test(entry.title)||pattern.test(entry.text))sources.push(i);
    });
    return {name,question,label,target,sources};
-  }).filter(topic=>topic.sources.length>=2).sort((a,b)=>b.sources.length-a.sources.length);
+  }).filter(topic=>topic.sources.length>=(topic.target?2:1)).sort((a,b)=>b.sources.length-a.sources.length);
+  const own=matches.find(topic=>!topic.target);
+  const phraseResult=term?'Your phrase appears in '+(own?.sources.length||0)+' of '+items.length+' selected entries. ':'';
+  compareNote.textContent=phraseResult+(split?'Comparing entries before '+split.boundary+' with those on or after that date.':'Select entries from different dates to compare periods.');
   insightList.hidden=false;insightToggle.textContent='Clear patterns';
   insightToggle.setAttribute?.('aria-expanded','true');
   if(!matches.length){
@@ -854,12 +893,33 @@
     card.remove();insightToggle.focus();
    });
    card.append(heading,prompt,source);
-   if(!readOnly)card.append(explore);
+   if(target&&!readOnly)card.append(explore);
+   if(split){
+    const earlier=sources.filter(i=>items[i].date<split.boundary).length;
+    const later=sources.length-earlier;
+    const detail=document.createElement('p');detail.className='period-comparison';
+    detail.textContent='Earlier · '+earlier+' of '+split.before+' entries. Later · '+later+' of '+split.after+' entries.';
+    card.append(detail);
+   }
+   if(sources.length>1&&dates.size>1){
+    for(const [label,i] of [['First mention',sources[0]],['Latest mention',sources.at(-1)]]){
+     card.append(insightButton(label+' · '+items[i].date,()=>{
+      if(!valid())return;
+      showPage(i);pages[i][0].tabIndex=-1;pages[i][0].focus();
+     }));
+    }
+   }
+   if(!readOnly)card.append(insightButton('Reflect on this question',()=>{
+    if(!valid()||readOnly||story.pending())return;
+    if(!highlightBox.hidden&&!window.confirm('Discard the open highlights and start a new reflection?'))return;
+    if(valid())startReflection('',question);
+   }));
    card.append(dismiss);insightList.append(card);
   }
  });
  function clearHighlights(){
-  clearInsights();
+  if(!stopSummary.hidden)stopReading();
+  summaryStatus.textContent="";
   highlightBox.hidden=true;highlightText.value='';highlightNote.textContent='';
   by('highlights').hidden=readOnly;by('suggest-highlights').hidden=readOnly;
  }
@@ -876,12 +936,12 @@
   clearHighlights();by('suggest-highlights').focus();
  });
  by('approve-highlights').addEventListener('click',()=>prepareReport('highlights'));
- function startReflection(text){
+ function startReflection(text,question=''){
   if(!previewSelection||locked||readOnly||!current(epoch))return;
   if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
   if(changes!==clean&&!window.confirm('Discard the unsaved changes in your previous draft?'))return;
-  const prompt=by(monthly?'monthly-prompt':'review-prompt').value;
-  const reviewKind=monthly?'monthly':'weekly';
+  const prompt=question||by(monthly?'monthly-prompt':'review-prompt').value;
+  const reviewKind=question?'free':monthly?'monthly':'weekly';
   closeReport(false);resetEditor();
   resetFilters();applyFilters();
   by('entry-kind').value=reviewKind;by('entry-title').value=prompt;
@@ -895,7 +955,7 @@
   startReflection('');
  });
  function closeReport(focus=true){
-  clearHighlights();stopReading();pages=[];index=0;
+  resetComparison();clearHighlights();stopReading();pages=[];index=0;
   by('review-position').textContent='';by('review-prompt').selectedIndex=0;by('monthly-prompt').selectedIndex=0;monthly=false;
   previewSelection=null;previewItems=[];
   selectedStatus.textContent='';selectedFormat.value='txt';
@@ -985,7 +1045,7 @@
    const breakdown=document.createElement('p');
    breakdown.textContent=days+(days===1?' day':' days')+' · '+[...counts].map(([kind,n])=>types[kind]+' ('+n+')').join(' · ');
    report.replaceChildren(heading,summary,breakdown);
-   clearHighlights();previewItems=items.slice();
+   resetComparison();clearHighlights();previewItems=items.slice();
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');

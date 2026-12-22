@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-patterns">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-compare">
 </head>
 <body translate="no">
 <div class="shell" id="journal-shell">
@@ -237,6 +237,15 @@
 <section class="insights" aria-label="Personal insights">
 <h2>What keeps coming up?</h2>
 <p>Look for words about rest, goals, quiet moments and gratitude in two or more selected entries. This English word check runs on your device. You decide what the matches mean.</p>
+<details id="compare-settings" class="search-options">
+<summary>Compare a phrase or choose a turning point</summary>
+<label for="compare-phrase">Your own word or phrase (optional)</label>
+<input type="text" id="compare-phrase" maxlength="100" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="For example, morning walks">
+<label for="compare-date">Start the later period on (optional)</label>
+<input type="date" id="compare-date" autocomplete="off">
+<p>Leave the date blank to split the dates you wrote on into two groups. A phrase matches anywhere in a title or entry, ignoring capitals. Counts describe your writing, not your wellbeing.</p>
+</details>
+<p id="compare-note" role="status"></p>
 <button type="button" id="insight-toggle" aria-controls="insight-list" aria-expanded="false">Explore patterns in these entries</button>
 <div id="insight-list" hidden></div>
 </section>
@@ -247,6 +256,11 @@
 <label for="highlight-text">In your own words</label>
 <textarea id="highlight-text" rows="9" maxlength="4000" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="highlight-note"></textarea>
 <p role="status" id="highlight-note"></p>
+<div class="actions">
+<button type="button" id="read-highlights">Listen to my summary</button>
+<button type="button" id="stop-highlights" hidden>Stop summary</button>
+</div>
+<p id="highlight-audio-status" role="status"></p>
 <p>Closing this review or switching apps clears these edits. Printing and downloads include the original entries only.</p>
 <div class="actions">
 <button id="approve-highlights" type="button">Approve and start a new draft</button>
@@ -258,6 +272,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-patterns" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-compare" defer></script>
 </body>
 </html>
