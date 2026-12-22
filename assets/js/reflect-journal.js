@@ -1007,6 +1007,59 @@
   const button=document.createElement('button');button.type='button';button.textContent=label;
   button.addEventListener('click',fn);return button;
  }
+ // Only use check-ins included in this review. Never resolve a missing
+ // parent from the wider library or infer intent from the member's prose.
+ const nextSteps=new Map([
+  ['started','Try repeating the smallest part that helped you begin.'],
+  ['continuing','Choose one thing that made this easier and make room for it again.'],
+  ['adapted','Try the revised approach once more and note what felt different.'],
+  ['paused','You can leave this on hold. If you want to return, what would make it easier?'],
+  ['completed','Take a moment to recognise what you did. Which part would you carry into another plan?']
+ ]);
+ function reviewProgress(items,valid){
+  const selected=new Map(items.map(item=>[item.entryId,item]));
+  const groups=new Map();
+  items.forEach((item,index)=>{
+   const parent=item.progress?.parent;
+   if(!parent)return;
+   if(!groups.has(parent))groups.set(parent,[]);
+   groups.get(parent).push(index);
+  });
+  for(const [parent,indices] of groups){
+   const card=document.createElement('section'),heading=document.createElement('h3');
+   const root=selected.get(parent);
+   heading.textContent='My progress · '+(root?.title||root?.date||'Selected check-ins');
+   const history=document.createElement('p'),suggestion=document.createElement('p');
+   const counts=new Map();
+   for(const i of indices){
+    const key=items[i].progress.outcome;
+    counts.set(key,(counts.get(key)||0)+1);
+   }
+   history.textContent='In this selection · '+Array.from(counts,([key,n])=>outcomes.get(key)[0]+' ('+n+')').join(' · ');
+   const latest=items[indices.at(-1)];
+   const day=new Set(indices.filter(i=>items[i].date===latest.date).map(i=>items[i].progress.outcome));
+   const question=day.size>1?'What would you like to take from these different experiences?':outcomes.get(latest.progress.outcome)[1];
+   suggestion.textContent=latest.date+' · '+(day.size>1?'You chose different labels on this date. '+question:
+    outcomes.get(latest.progress.outcome)[0]+'. '+nextSteps.get(latest.progress.outcome));
+   card.append(heading,history,suggestion);
+   let cursor=indices.length-1;
+   const label=()=> 'Read check-in '+(cursor+1)+' of '+indices.length+' · '+items[indices[cursor]].date;
+   const read=insightButton(label(),()=>{
+    if(!valid())return;
+    const i=indices[cursor];showPage(i);
+    const title=pages[i][0];title.tabIndex=-1;title.focus();
+    cursor=(cursor+1)%indices.length;read.textContent=label();
+   });
+   card.append(read);
+   if(!readOnly)card.append(insightButton('Reflect on my progress',()=>{
+    if(!valid()||readOnly||story.pending())return;
+    if(!highlightBox.hidden&&!window.confirm('Discard the open draft and start a new reflection?'))return;
+    if(valid())startReflection('',question);
+   }));
+   insightList.append(card);
+  }
+  return groups.size;
+ }
  insightToggle.addEventListener('click',()=>{
   if(!previewSelection||locked||saving||!current(epoch))return;
   if(!insightList.hidden){clearInsights();return;}
@@ -1033,7 +1086,8 @@
   compareNote.textContent=phraseResult+(split?'Comparing entries before '+split.boundary+' with those on or after that date.':'Select entries from different dates to compare periods.');
   insightList.hidden=false;insightToggle.textContent='Clear patterns';
   insightToggle.setAttribute?.('aria-expanded','true');
-  if(!matches.length){
+  const progressCount=reviewProgress(items,valid);
+  if(!matches.length&&!progressCount){
    const empty=document.createElement('p');
    empty.textContent='No repeated topics found here. Try selecting more entries or exploring a different date range.';
    insightList.append(empty);return;
