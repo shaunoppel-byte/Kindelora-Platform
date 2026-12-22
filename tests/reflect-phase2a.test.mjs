@@ -172,6 +172,7 @@ async function screen(t,voicePreview=false){
   document.featurePolicy={allowsFeature:name=>name==="microphone"};
  }
  async function fetch(path,opts){
+  if(path==='/assets/audio/reflect-phrases-v1.json'&&control.pack)return control.pack(opts);
   const method=opts.method||'GET';
   const headers=new Headers(opts.headers);
   headers.set('cookie',cookie);
@@ -2430,4 +2431,115 @@ test('checks-only review hides parent title and avoids guessing same-day order',
  const [title,,step]=by('insight-list').children[0].children;
  assert.match(title.textContent,/Selected check-ins/);
  assert.match(step.textContent,/different labels/);
+});
+
+async function recapFixture(t){
+ const ui=await libraryFixture(t);
+ const {write,by,document,window,control}=ui;
+ for(const [day,text] of ['A walk','A walk','Family and rest','Family and rest again'].entries()){
+  await write('Private title',text,'2026-01-0'+(day+1));
+ }
+ await by('select-visible').fire();await by('print-journal').fire();
+ await by('build-recap').fire();
+ const files=[],original=document.createElement;
+ document.createElement=tag=>tag==='a'?{click(){files.push({name:this.download,body:fetch(this.href).then(r=>r.arrayBuffer())});}}:original(tag);
+ const data=readFileSync(new URL('../assets/audio/reflect-phrases-v1.json',import.meta.url));
+ const hash=Buffer.from(await crypto.subtle.digest('SHA-256',data)).toString('base64');
+ const requests=[];
+ window.atob=atob;
+ control.pack=async opts=>{requests.push(opts);return new Response(data);};
+ return {...ui,files,requests,hash,pack:JSON.parse(data)};
+}
+
+test('recap uses distinct days, links to sources, and offers a voluntary journey without journal data',async t=>{
+ const {by,window}=await recapFixture(t);
+ const text=by('recap-text').textContent;
+ assert.match(text,/rest.*relationships.*later half.*together in the same entry/);
+ assert.doesNotMatch(text,/Private title|Family and rest/);
+ const [title,read,plan,explore]=by('recap-details').children[0].children;
+ assert.match(title.textContent,/Rest · 2 days · 2 of 4/);
+ await read.fire();assert.match(by('review-position').textContent,/Entry 3 of 4/);
+ await plan.fire();assert.match(by('growth-heading').textContent,/Rest/);
+ let url='';window.location={assign:value=>{url=value;}};
+ window.confirm=()=>false;await explore.fire();assert.equal(url,'');
+ window.confirm=()=>true;await explore.fire();
+ assert.equal(url,'/wellbeing/member-hub.html#sleep-sanctuary');
+ assert.equal(by('recap-text').textContent,'');
+ assert.equal(by('recap-details').children.length,0);
+ await plan.fire();assert.equal(by('growth-plan').hidden,true);
+});
+
+test('MP3 export requires consent, one fixed anonymous pack, matching integrity and fresh selected records',async t=>{
+ const {by,window,requests,calls,hash,pack,files}=await recapFixture(t);
+ const count=calls.length;
+ window.confirm=()=>false;await by('recap-file').fire();
+ assert.equal(requests.length,0);assert.equal(files.length,0);
+ window.confirm=message=>{assert.match(message,/unencrypted MP3/);return true;};
+ await by('recap-file').fire();
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].credentials,'omit');assert.equal(requests[0].referrerPolicy,'no-referrer');
+ assert.equal(requests[0].integrity,'sha256-'+hash);
+ assert.deepEqual(calls.slice(count).map(x=>x.path),['/api/reflect/read']);
+ assert.equal(files[0].name,'kindelora-reflect.mp3');
+ const expected=['selection','Rest','Connections','recent','both','tryRest','close'];
+ assert.deepEqual(Buffer.from(await files[0].body),Buffer.concat(expected.map(k=>Buffer.from(pack[k],'base64'))));
+});
+test('changed journal or a lock during an audio request prevents exporting',async t=>{
+ const {by,sql,files,control}=await recapFixture(t);
+ sql.prepare('DELETE FROM reflect_entries WHERE entry_id=(SELECT entry_id FROM reflect_entries LIMIT 1)').run();
+ await by('recap-file').fire();assert.equal(files.length,0);
+ assert.equal(by('recap-text').textContent,'');
+ await by('clear-filters').fire();
+ await by('select-visible').fire();await by('print-journal').fire();await by('build-recap').fire();
+ let release;
+ control.pack=()=>new Promise(resolve=>{release=resolve;});
+ const work=by('recap-file').fire();
+ await by('lock-preview').fire();
+ release(new Response('{}'));await work;
+ assert.equal(files.length,0);assert.equal(by('recap-note').textContent,'');
+});
+test('weekly and monthly recap respects period, avoids single-day trends and stops on close',async t=>{
+ const {by,write,window}=await libraryFixture(t);
+ await write('Old','Family and friends','2000-01-01');
+ await write('First','Family','');await write('Second','Family','');
+ const parts=[];let stops=0;
+ window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ window.speechSynthesis={getVoices:()=>[{lang:'en-ZA',voiceURI:'local',localService:true}],speak:p=>parts.push(p),cancel(){stops++;}};
+ for(const period of ['week','month']){
+  await by('review-'+period).fire();await by('build-recap').fire();
+  assert.match(by('recap-text').textContent,new RegExp('your '+period+'.*single day'));
+  assert.equal(by('recap-details').children.length,0);
+  await by('read-recap').fire();assert.equal(parts.at(-1).text,by('recap-text').textContent);
+  await by('back-library').fire();assert.equal(by('recap-text').textContent,'');
+ }
+ assert.equal(stops,2);
+});
+test('latest pause gives space instead of a prescribed action and a missing pack is recoverable',async t=>{
+ const {by,checkIn,control}=await progressFixture(t);
+ await checkIn('started','2026-02-02','Rest');
+ await checkIn('paused','2026-02-04','Rest');
+ await by('select-visible').fire();await by('print-journal').fire();await by('build-recap').fire();
+ assert.match(by('recap-text').textContent,/marked a pause/);
+ assert.doesNotMatch(by('recap-text').textContent,/before bed/);
+ control.pack=()=>new Response('',{status:503});
+ await by('recap-file').fire();
+ assert.match(by('recap-note').textContent,/unavailable/);
+ assert.equal(by('recap-file').disabled,false);
+});
+test('member phrase discovery counts days once and keeps words out of audio, reports and later reviews',async t=>{
+ const {by,write}=await libraryFixture(t);
+ await write('Title only','Morning walks, morning walks. Sunday lunch.','2026-01-01');
+ await write('Title only','Sunday lunch.','2026-01-01');
+ await write('Title only','MORNING walks.','2026-01-02');
+ await by('select-visible').fire();await by('print-journal').fire();await by('build-recap').fire();
+ const list=by('recap-phrases');
+ assert.equal(list.children.length,0);
+ await by('find-phrases').fire();
+ assert.equal(list.children.length,1);
+ assert.match(list.children[0].textContent,/morning walks.*2 days/);
+ assert.doesNotMatch(by('recap-text').textContent,/morning walks/i);
+ await list.children[0].fire();await list.children[0].fire();
+ assert.match(by('review-position').textContent,/Entry 3 of 3/);
+ await by('lock-preview').fire();assert.equal(list.children.length,0);
+ assert.equal(list.hidden,true);
 });
