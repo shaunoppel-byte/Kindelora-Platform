@@ -2401,3 +2401,33 @@ test('approved next step starts as a plan and remains editable before any write'
  const card=progressCard(by,'My next step · Connections');
  assert.ok(progressButton(card,'Check in'));
 });
+
+test('selected progress offers a local step, links to evidence and clears on lock',async t=>{
+ const {by,checkIn,calls}=await progressFixture(t);
+ await checkIn('started','2026-02-02','Outdoors');
+ await checkIn('paused','2026-02-04','Rain');
+ await by('select-visible').fire();await by('print-journal').fire();
+ const count=calls.length;
+ await by('insight-toggle').fire();
+ const [title,history,step,read,reflect]=by('insight-list').children[0].children;
+ assert.match(title.textContent,/A private intention/);
+ assert.match(history.textContent,/I started \(1\).*I paused \(1\)/);
+ assert.match(step.textContent,/leave this on hold/);
+ await read.fire();assert.match(by('review-position').textContent,/Entry 3 of 3/);
+ assert.equal(calls.length,count);
+ await by('lock-vault').fire();await reflect.fire();
+ assert.equal(by('insight-list').children.length,0);
+ assert.equal(by('entry-text').value,'');
+});
+
+test('checks-only review hides parent title and avoids guessing same-day order',async t=>{
+ const {by,checkIn}=await progressFixture(t);
+ await checkIn('completed','2026-02-04','Sun');
+ await checkIn('paused','2026-02-04','Rain');
+ by('progress-filter').value='checks';await by('progress-filter').fire('change');
+ await by('select-visible').fire();await by('print-journal').fire();
+ await by('insight-toggle').fire();
+ const [title,,step]=by('insight-list').children[0].children;
+ assert.match(title.textContent,/Selected check-ins/);
+ assert.match(step.textContent,/different labels/);
+});
