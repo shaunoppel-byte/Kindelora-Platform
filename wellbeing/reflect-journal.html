@@ -221,10 +221,24 @@
 <option>What did I learn about what I need?</option>
 <option>What would I like to carry into next month?</option>
 </select>
+<div id="highlights" class="editor">
+<button type="button" id="suggest-highlights">Find highlights in these entries</button>
+<p>REFLECT finds up to five excerpts on this device, favouring repeated words and different dates. Longer passages may be shortened. Only entries in this review are used.</p>
+<div id="highlight-box" hidden>
+<label for="highlight-text">In your own words</label>
+<textarea id="highlight-text" rows="9" maxlength="4000" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="highlight-note"></textarea>
+<p role="status" id="highlight-note"></p>
+<p>Closing this review or switching apps clears these edits. Printing and downloads include the original entries only.</p>
+<div class="actions">
+<button id="approve-highlights" type="button">Approve and start a new draft</button>
+<button id="discard-highlights" type="button">Discard highlights</button>
+</div>
+</div>
+</div>
 <div class="actions"><button id="write-review" type="button">Start a weekly reflection</button></div>
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-check" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-highlights" defer></script>
 </body>
 </html>

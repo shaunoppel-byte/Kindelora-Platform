@@ -712,20 +712,84 @@
   }
   play();
  });
- by('write-review').addEventListener('click',()=>{
-  if(!previewSelection)return;
+ // Extract original sentences only. Limit the work per entry and take at most
+ // one excerpt per source. Prefer recurring words and spread picks over dates.
+ function highlights(items){
+  const frequency=new Map(),sources=[];
+  const ignore=new Set('that this with from have just they were will been what when your their there about would could which into some really very today myself'.split(' '));
+  for(const item of items){
+   const lines=item.text.slice(0,4000).match(/[^.!?。！？\n]+[.!?。！？]*|[.!?。！？]+/gu)||[];
+   const options=[],seen=new Set();
+   for(const line of lines.slice(0,24)){
+    const text=line.trim();
+    if(!text)continue;
+    const excerpt=text.length<=280?text:Array.from(text).slice(0,270).join('')+'…';
+    const terms=new Set((excerpt.toLowerCase().match(/[\p{L}]{4,}/gu)||[]).filter(w=>!ignore.has(w)));
+    for(const term of terms)seen.add(term);
+    options.push({excerpt,terms});
+   }
+   if(!options.length)continue;
+   for(const term of seen)frequency.set(term,(frequency.get(term)||0)+1);
+   sources.push({date:item.date,options});
+  }
+  const ranked=sources.map(({date,options})=>{
+   let score=-1,quote='';
+   for(const {excerpt,terms} of options){
+    let total=0;
+    for(const term of terms)total+=frequency.get(term)-1;
+    const value=total/Math.sqrt(terms.size||1);
+    if(value>score){score=value;quote=excerpt;}
+   }
+   return {date,quote,score};
+  }).sort((a,b)=>b.score-a.score);
+  const selected=[],dates=new Set(),quotes=new Set();
+  for(const spread of [true,false]){
+   for(const item of ranked){
+    if(selected.length===5)break;
+    if(quotes.has(item.quote)||(spread&&dates.has(item.date)))continue;
+    selected.push(item);dates.add(item.date);quotes.add(item.quote);
+   }
+  }
+  return selected.sort((a,b)=>a.date.localeCompare(b.date)).map(x=>x.date+'\n'+x.quote).join('\n\n');
+ }
+ const highlightBox=by('highlight-box'),highlightText=by('highlight-text'),highlightNote=by('highlight-note');
+ function clearHighlights(){
+  highlightBox.hidden=true;highlightText.value='';highlightNote.textContent='';
+  by('highlights').hidden=readOnly;by('suggest-highlights').hidden=readOnly;
+ }
+ by('suggest-highlights').addEventListener('click',()=>{
+  if(!previewSelection||locked||saving||readOnly||!current(epoch)||!highlightBox.hidden)return;
+  stopReading();
+  highlightText.value=highlights(previewItems);
+  highlightBox.hidden=false;by('suggest-highlights').hidden=true;
+  highlightNote.textContent=highlightText.value?'Check the wording and dates. Nothing has been saved.':'No excerpts found. Write your own reflection below.';
+  highlightText.focus();
+ });
+ by('discard-highlights').addEventListener('click',()=>{
+  if(saving)return;
+  clearHighlights();by('suggest-highlights').focus();
+ });
+ by('approve-highlights').addEventListener('click',()=>prepareReport('highlights'));
+ function startReflection(text){
+  if(!previewSelection||locked||readOnly||!current(epoch))return;
   if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
-  if(!canSwitch())return;
+  if(changes!==clean&&!window.confirm('Discard the unsaved changes in your previous draft?'))return;
   const prompt=by(monthly?'monthly-prompt':'review-prompt').value;
   const reviewKind=monthly?'monthly':'weekly';
   closeReport(false);resetEditor();
   resetFilters();applyFilters();
   by('entry-kind').value=reviewKind;by('entry-title').value=prompt;
+  by('entry-text').value=text;
   changes++;draftState();by('entry-text').focus();
-  status.textContent='Write in your own words. Save when you are ready.';
+  status.textContent=text?'Your edited highlights are in a new draft. Choose Save privately to keep them.':'Write in your own words. Save when you are ready.';
+ }
+ by('write-review').addEventListener('click',()=>{
+  if(saving||story.pending())return;
+  if(!highlightBox.hidden&&!window.confirm('Discard these highlights and start with a blank reflection?'))return;
+  startReflection('');
  });
  function closeReport(focus=true){
-  stopReading();pages=[];index=0;
+  clearHighlights();stopReading();pages=[];index=0;
   by('review-position').textContent='';by('review-prompt').selectedIndex=0;by('monthly-prompt').selectedIndex=0;monthly=false;
   previewSelection=null;previewItems=[];
   selectedStatus.textContent='';selectedFormat.value='txt';
@@ -743,7 +807,12 @@
  });
  async function prepareReport(output,range=null){
   const exporting=output==='download',printing=output==='print';
-  const recheck=printing||exporting;
+  const adopting=output==='highlights';
+  const recheck=printing||exporting||adopting;
+  const approved=adopting?highlightText.value:'';
+  if(adopting&&(readOnly||highlightBox.hidden||!approved.trim()||approved.length>4000)){
+   highlightNote.textContent='Use between 1 and 4,000 characters.';return;
+  }
   if(locked||saving||(!range&&!chosen.size)||recheck!==!!previewSelection)return;
   const version=epoch,requested=previewSelection||new Map(chosen);
   if(range){resetFilters(range);applyFilters();requested.clear();}
@@ -778,8 +847,13 @@
    });
    if(changed||items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
     closeReport();
-    status.textContent='Your selection changed. Review the entries before printing or downloading.';
+    status.textContent=adopting?'Your selection changed. Reopen your reflections to make new highlights.':'Your selection changed. Review the entries before printing or downloading.';
     return;
+   }
+   if(adopting){
+    if(readOnly){closeReport();return;}
+    if(approved!==highlightText.value){highlightNote.textContent='Your words changed. Review and approve them again.';return;}
+    startReflection(approved.trim());return;
    }
    if(exporting){
     downloadEntries(previewItems.slice().reverse(),format,true);
@@ -805,7 +879,7 @@
    const breakdown=document.createElement('p');
    breakdown.textContent=days+(days===1?' day':' days')+' · '+[...counts].map(([kind,n])=>types[kind]+' ('+n+')').join(' · ');
    report.replaceChildren(heading,summary,breakdown);
-   previewItems=items.slice();
+   clearHighlights();previewItems=items.slice();
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');

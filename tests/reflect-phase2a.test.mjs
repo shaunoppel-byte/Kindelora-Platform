@@ -1932,3 +1932,71 @@ test('South African English goes first and is used by the actual capture path',a
  await by('story-discard').fire();
  assert.equal(events.stops,1);
 });
+
+test('weekly highlights use recurring words locally and save only after explicit editing and saving',async t=>{
+ const {by,write,sql,calls}=await libraryFixture(t);
+ await write('Old','Outside time window','2001-01-01');
+ await write('A','Morning arrived. Garden flowers bloomed!','');
+ await write('B','Garden birds sang.','');
+ await by('review-week').fire();
+ const count=calls.length;
+ assert.equal(by('highlight-text').value,'');
+ await by('suggest-highlights').fire();
+ assert.equal(calls.length,count);
+ const draft=by('highlight-text').value;
+ assert.match(draft,/Garden flowers bloomed!/);
+ assert.match(draft,/Garden birds sang/);
+ assert.doesNotMatch(draft,/Outside|Morning/);
+ by('highlight-text').value='Edited reflection';
+ await by('approve-highlights').fire();
+ assert.equal(by('entry-kind').value,'weekly');
+ assert.equal(by('entry-text').value,'Edited reflection');
+ assert.equal(by('highlight-text').value,'');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,3);
+ await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,4);
+ assert.doesNotMatch(JSON.stringify(calls),/Edited reflection|Garden flowers/);
+});
+
+test('monthly highlights deduplicate excerpts, cap suggestions and respect discard and lock',async t=>{
+ const {by,write}=await libraryFixture(t);
+ for(let n=0;n<7;n++)await write('Moment','Walk number '+n+'.','');
+ await write('Repeat','Walk number 6.','');
+ await by('review-month').fire();
+ await by('suggest-highlights').fire();
+ const lines=by('highlight-text').value.split('\n\n');
+ assert.equal(lines.length,5);assert.equal(new Set(lines).size,5);
+ await by('discard-highlights').fire();
+ assert.equal(by('highlight-text').value,'');
+ await by('suggest-highlights').fire();
+ await by('lock-preview').fire();
+ assert.equal(by('highlight-text').value,'');
+ assert.equal(by('highlight-box').hidden,true);
+});
+
+test('edits during approval must be reviewed again before monthly draft creation',async t=>{
+ const {by,write,control}=await libraryFixture(t);
+ await write('Today','An ordinary day.','');
+ await by('review-month').fire();await by('suggest-highlights').fire();
+ let release;control.hold='entries';control.wait=new Promise(done=>{release=done;});
+ const waiting=by('approve-highlights').fire();
+ by('highlight-text').value='Updated while waiting';
+ release();await waiting;
+ assert.match(by('highlight-note').textContent,/approve them again/);
+ assert.equal(by('report-preview').hidden,false);
+ await by('approve-highlights').fire();
+ assert.equal(by('entry-kind').value,'monthly');
+ assert.equal(by('entry-text').value,'Updated while waiting');
+});
+
+test('removed source invalidates highlights without replacing a previous draft',async t=>{
+ const {by,write,sql}=await libraryFixture(t);
+ await write('Today','Sample words','');
+ await by('new-entry').fire();by('entry-text').value='Previous draft';await by('entry-form').fire('input');
+ await by('review-week').fire();await by('suggest-highlights').fire();
+ sql.exec('delete from reflect_entries');
+ await by('approve-highlights').fire();
+ assert.equal(by('highlight-text').value,'');
+ assert.equal(by('entry-text').value,'Previous draft');
+ assert.match(by('journal-status').textContent,/selection changed/i);
+});
