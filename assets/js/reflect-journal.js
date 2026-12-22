@@ -284,6 +284,7 @@
  function setOwnerMode(value){
   readOnly=value===true;
   if(readOnly||locked){focusMode(false);hidePrompt();}
+  if(readOnly&&previewSelection){stopReading();clearRecap();}
   story.sync();
   form.hidden=!key||readOnly;
   by('owner-notice').hidden=!readOnly;
@@ -739,11 +740,14 @@
     ).join('\n\n———\n\n')+'\n'
    :JSON.stringify({version:1,entries:items},null,2);
   const file=new Blob([content],{type:format==='txt'?'text/plain;charset=utf-8':'application/json'});
+  downloadFile(file,selected?'kindelora-reflect-selection.'+format:'kindelora-reflect.json');
+ }
+ function downloadFile(file,name){
   const url=URL.createObjectURL(file);
   try{
    const link=document.createElement('a');
    link.href=url;
-   link.download=selected?'kindelora-reflect-selection.'+format:'kindelora-reflect.json';
+   link.download=name;
    link.click();
   }finally{setTimeout(()=>URL.revokeObjectURL(url),1500);}
  }
@@ -784,6 +788,7 @@
   stop.hidden=true;listen.hidden=pages[index]?.[0].dataset.review==='all';
   voiceStatus.textContent='';
   listenSummary.hidden=false;stopSummary.hidden=true;summaryStatus.textContent='';
+  by('read-recap').hidden=false;by('stop-recap').hidden=true;by('recap-voice').textContent='';
  }
  function showPage(next){
   if(!previewSelection||next<0||next>=pages.length)return;
@@ -814,20 +819,21 @@
  listen.addEventListener('click',()=>readReview(false));
  listenSummary.addEventListener('click',()=>readReview(true));
  stopSummary.addEventListener('click',stopReading);
- function readReview(summary){
+ function readReview(summary,narrating=false){
   if(!previewSelection||locked||saving||speaking||!current(epoch))return;
-  if(summary?highlightBox.hidden:pages[index][0].dataset.review!=='current')return;
-  const feedback=summary?summaryStatus:voiceStatus;
-  const words=summary?highlightText.value:pages[index][1].textContent;
+  if(narrating?(!recap||readOnly):summary?highlightBox.hidden:pages[index][0].dataset.review!=='current')return;
+  const feedback=narrating?by('recap-voice'):summary?summaryStatus:voiceStatus;
+  const words=narrating?recap.text:summary?highlightText.value:pages[index][1].textContent;
   if(!words.trim()){feedback.textContent='Add some words to listen to first.';return;}
   const voice=localVoice();
   if(!voice){feedback.textContent='No local English voice found. You can still read your words here.';return;}
-  const subject=summary?(planTitle?'plan':'edited summary'):'entry';
+  const subject=narrating?'recap':summary?(planTitle?'plan':'edited summary'):'entry';
   if(!window.confirm('Read this '+subject+' aloud using the voice your browser marks as local? People nearby may hear your words.'))return;
   const run=++speechRun,version=epoch;
   let start=0;
   speaking=true;listen.hidden=true;listenSummary.hidden=true;
-  stop.hidden=summary;stopSummary.hidden=!summary;
+  by('read-recap').hidden=true;by('stop-recap').hidden=!narrating;
+  stop.hidden=summary||narrating;stopSummary.hidden=!summary;
   feedback.textContent='Reading this '+subject+' aloud…';
   function failed(){
    if(run!==speechRun)return;
@@ -836,7 +842,7 @@
   function play(){
    if(run!==speechRun||!current(version)||locked||!previewSelection)return;
    if(summary&&(highlightBox.hidden||words!==highlightText.value)){stopReading();return;}
-   if(start>=words.length){stopReading();feedback.textContent=summary?(planTitle?'End of plan.':'End of summary.'):'End of entry.';return;}
+   if(start>=words.length){stopReading();feedback.textContent=narrating?'End of recap.':summary?(planTitle?'End of plan.':'End of summary.'):'End of entry.';return;}
    try{
     if(voice.localService!==true||!window.speechSynthesis.getVoices().some(v=>v.localService===true&&v.voiceURI===voice.voiceURI))return failed();
     let end=Math.min(start+180,words.length);
@@ -1106,13 +1112,7 @@
     const title=pages[i][0];title.tabIndex=-1;title.focus();
     cursor=(cursor+1)%sources.length;source.textContent=sourceLabel();
    });
-   const explore=insightButton('Explore '+label,()=>{
-    if(!valid()||readOnly)return;
-    if(!window.confirm('Lock your journal and open '+label+'? Unsaved words and edits will be cleared. No journal text will be sent.'))return;
-    if(!valid())return;
-    lock();
-    window.location.assign('/wellbeing/member-hub.html#'+target);
-   });
+   const explore=insightButton('Explore '+label,()=>visitExperience(label,target,valid));
    const dismiss=insightButton('Dismiss',()=>{
     if(!valid())return;
     if(plan?.name===name){
@@ -1148,6 +1148,178 @@
    if(!readOnly)card.append(insightButton('Plan one small step',()=>openPlan(name,valid)));
    card.append(dismiss);insightList.append(card);
   }
+ });
+ // Each key maps to one complete, synthetic English sentence. These are the
+ // only words eligible for MP3 export. No journal strings become asset paths.
+ const sentences={
+ "week":"Take a moment to look back at your week.",
+ "month":"Take a moment to look back at your month.",
+ "previous":"Take a moment to look back at last month.",
+ "selection":"Take a moment to look back at the entries you chose.",
+ "one":"You chose a single day. Which part of that day stays with you?",
+ "open":"These entries leave room for your own interpretation. What stands out to you?",
+ "Rest":"Words about rest came up on more than one day.",
+ "Connections":"Words about time together or relationships came up on more than one day.",
+ "Goals":"You returned to words about goals or practice on different days.",
+ "Quiet moments":"Words about quiet moments or breathing came up on different days.",
+ "Learning":"You used words about learning on more than one day.",
+ "Gratitude":"You used words about gratitude or kindness on different days.",
+ "both":"These two themes appeared together in the same entry. Do they feel connected to you?",
+ "recent":"The first theme appeared only in the later half of the days you chose.",
+ "early":"The first theme appeared only in the earlier half of the days you chose.",
+ "steady":"The first theme appeared on both sides of the review period.",
+ "started":"You marked a beginning. What helped you take that first step?",
+ "continuing":"You marked a step you kept going with. What made it possible?",
+ "paused":"You marked a pause. What might you need before deciding what comes next?",
+ "adapted":"You marked a change in approach. What would you try again?",
+ "completed":"You marked a step as complete. Take a moment to recognise what you did.",
+ "mixed":"You chose different progress labels on the same day. Which feels most useful to revisit?",
+ "tryRest":"If it feels right, set aside five quiet minutes before bed.",
+ "tryConnections":"Perhaps you could make time for a conversation with someone you choose.",
+ "tryGoals":"Consider spending just five minutes on one small part of a goal.",
+ "tryQuiet moments":"You could leave a little space between two tasks today.",
+ "tryLearning":"Pick one thing you want to remember and practise it once.",
+ "tryGratitude":"You might write down one small act of kindness you remember.",
+ "close":"What would you like to carry forward, in your own time?"
+};
+ const recapBox=by('recap-box'),recapText=by('recap-text'),recapNote=by('recap-note');
+ const recapButton=by('build-recap'),recapFiles=by('recap-file'),recapDetails=by('recap-details');
+ let recap=null;
+ function clearRecap(){
+  by('recap-phrases').replaceChildren();by('recap-phrases').hidden=true;
+  by('find-phrases').setAttribute?.('aria-expanded','false');
+  by('recap-panel').hidden=readOnly;
+  recap=null;recapBox.hidden=true;recapButton.hidden=readOnly;recapFiles.disabled=false;
+  recapText.textContent='';recapNote.textContent='';recapDetails.replaceChildren();
+ }
+ // Count a phrase once per writing day. Keep private wording out of the
+ // narration vocabulary, downloads and outbound links.
+ function repeatedPhrases(items){
+  const phrases=new Map();
+  const skip=new Set('this that these those with from they have when what then would were about some very there just been your will much into which really could today again more'.split(' '));
+  for(const [i,item] of items.entries()){
+   let previous='',end=0;
+   const words=item.text.slice(0,4000);
+   for(const token of words.matchAll(/[\p{L}\p{M}]+/gu)){
+    const word=token[0].toLowerCase();
+    const usable=word.length>=4&&word.length<=30&&!skip.has(word);
+    if(previous&&usable&&/^[ \t]+$/.test(words.slice(end,token.index))){
+     const phrase=previous+' '+word;
+     if(!phrases.has(phrase)&&phrases.size<6000)phrases.set(phrase,new Map());
+     const hits=phrases.get(phrase);
+     if(hits&&!hits.has(item.date))hits.set(item.date,i);
+    }
+    previous=usable?word:'';
+    end=token.index+token[0].length;
+   }
+  }
+  return [...phrases].filter(([,hits])=>hits.size>=2).sort((a,b)=>b[1].size-a[1].size).slice(0,3);
+ }
+ by('find-phrases').addEventListener('click',()=>{
+  if(!recap||locked||saving||readOnly||!current(epoch)||!previewSelection)return;
+  const list=by('recap-phrases'),button=by('find-phrases');
+  list.replaceChildren();list.hidden=!list.hidden;
+  button.setAttribute?.('aria-expanded',String(!list.hidden));
+  if(list.hidden)return;
+  const active=recap,items=previewItems.slice().reverse();
+  const phrases=repeatedPhrases(items);
+  if(!phrases.length){
+   const note=document.createElement('p');
+   note.textContent='No repeated pairs found in this sample. You can still search for your own words below.';
+   list.append(note);
+  }
+  for(const [phrase,hits] of phrases){
+   const indices=[...hits.values()];
+   let cursor=0;
+   const label=()=> '“'+phrase+'” · '+hits.size+' days · Read '+items[indices[cursor]].date;
+   const read=insightButton(label(),()=>{
+    if(locked||saving||readOnly||recap!==active||!current(epoch)||list.hidden)return;
+    const i=indices[cursor];showPage(i);
+    const title=pages[i][0];title.tabIndex=-1;title.focus();
+    cursor=(cursor+1)%indices.length;read.textContent=label();
+   });
+   list.append(read);
+  }
+ });
+ function recapFor(items,range){
+  const dates=[...new Set(items.map(item=>item.date))].sort();
+  const keys=[['week','month','previous'].includes(range)?range:'selection'];
+  const themes=topics.map(([name,pattern,,label,target])=>{
+   const hits=items.filter(item=>pattern.test(item.title)||pattern.test(item.text));
+   return {name,label,target,hits,days:new Set(hits.map(item=>item.date))};
+  }).filter(t=>t.days.size>1).sort((a,b)=>b.days.size-a.days.size||b.hits.length-a.hits.length).slice(0,2);
+  const [first,second]=themes;
+  keys.push(...themes.map(t=>t.name));
+  if(!first)keys.push(dates.length===1?'one':'open');
+  if(first&&dates.length>=4){
+   const split=dates[Math.floor(dates.length/2)];
+   const before=first.hits.some(item=>item.date<split);
+   const after=first.hits.some(item=>item.date>=split);
+   keys.push(before?(after?'steady':'early'):'recent');
+  }
+  if(second&&first.hits.some(item=>second.hits.includes(item)))keys.push('both');
+  const checks=items.filter(item=>item.progress?.type==='check');
+  if(checks.length){
+   const latest=checks.map(item=>item.date).sort().at(-1);
+   const labels=new Set(checks.filter(item=>item.date===latest).map(item=>item.progress.outcome));
+   keys.push(labels.size===1?[...labels][0]:'mixed');
+  }
+  if(first&&!keys.includes('paused')&&!keys.includes('mixed'))keys.push('try'+first.name);
+  if(!keys.includes('one')&&!keys.includes('open'))keys.push('close');
+  return {keys,themes,text:keys.map(k=>sentences[k]).join(' ')};
+ }
+ recapButton.addEventListener('click',()=>{
+  if(locked||readOnly||saving||!previewSelection||!current(epoch)||recap)return;
+  const items=previewItems.slice().reverse(),selection=previewSelection,version=epoch;
+  const result=recap=recapFor(items,period.value);
+  const valid=()=>recap===result&&current(version)&&!locked&&!readOnly&&!saving&&previewSelection===selection;
+  recapText.textContent=result.text;
+  recapBox.hidden=false;recapButton.hidden=true;
+  for(const {name,label,target,hits,days} of result.themes){
+   const row=document.createElement('section'),title=document.createElement('h3');
+   title.textContent=name+' · '+days.size+' days · '+hits.length+' of '+items.length+' entries';
+   let cursor=0;
+   const caption=()=> 'Revisit '+(cursor+1)+' of '+hits.length+' · '+hits[cursor].date;
+   const read=insightButton(caption(),()=>{
+    if(!valid())return;
+    const i=items.indexOf(hits[cursor]);showPage(i);
+    const title=pages[i][0];title.tabIndex=-1;title.focus();
+    cursor=(cursor+1)%hits.length;read.textContent=caption();
+   });
+   row.append(title,read,insightButton('Make a plan',()=>openPlan(name,valid)),
+    insightButton('Explore '+label,()=>visitExperience(label,target,valid)));
+   recapDetails.append(row);
+  }
+  recapText.focus();
+ });
+ function visitExperience(label,target,valid){
+  if(!valid()||readOnly)return;
+  if(!window.confirm('Lock your journal and open '+label+'? Unsaved words and edits will be cleared. No journal text will be sent.'))return;
+  if(valid()){lock();window.location.assign('/wellbeing/member-hub.html#'+target);}
+ }
+ by('read-recap').addEventListener('click',()=>readReview(false,true));
+ by('stop-recap').addEventListener('click',stopReading);
+ recapFiles.addEventListener('click',async()=>{
+  const result=recap;
+  const live=()=>result&&recap===result&&previewSelection&&!locked&&!readOnly&&current(epoch);
+  if(!live()||saving||recapFiles.disabled)return;
+  if(!window.confirm('Download this spoken recap as an unencrypted MP3? Anyone with the file can listen. Locking or deleting your journal will not remove it.'))return;
+  stopReading();recapFiles.disabled=true;recapNote.textContent='Preparing the voice file…';
+  try{
+   // Every selection requests the same public pack, without account cookies.
+   const response=await fetch('/assets/audio/reflect-phrases-v1.json',{
+    credentials:'omit',referrerPolicy:'no-referrer',mode:'same-origin',redirect:'error',
+    integrity:'sha256-RAdU8gn+Dt1u/AZti+ZhscqJ6nObp9+Ke67Whbsr+uw='
+   });
+   if(!response.ok)throw Error();
+   const pack=await response.json();
+   if(!live())return;
+   if(saving){recapNote.textContent='Please wait for the review to finish, then try again.';return;}
+   const parts=result.keys.map(k=>Uint8Array.from(window.atob(pack[k]),c=>c.charCodeAt(0)));
+   await prepareReport('audio',null,{result,parts});
+  }catch{
+   if(live())recapNote.textContent='Voice file unavailable. Your recap is still here. Try again later.';
+  }finally{if(live())recapFiles.disabled=false;}
  });
  function clearHighlights(){
   if(!stopSummary.hidden)stopReading();
@@ -1193,7 +1365,7 @@
   startReflection('');
  });
  function closeReport(focus=true){
-  resetComparison();clearHighlights();stopReading();pages=[];index=0;
+  clearRecap();resetComparison();clearHighlights();stopReading();pages=[];index=0;
   by('review-position').textContent='';by('review-prompt').selectedIndex=0;by('monthly-prompt').selectedIndex=0;monthly=false;
   previewSelection=null;previewItems=[];
   selectedStatus.textContent='';selectedFormat.value='txt';
@@ -1209,10 +1381,11 @@
   if(event.key==='Escape'&&previewSelection)closeReport();
   else if(event.key==='Escape'&&shell.dataset.focus==='on')focusMode(false);
  });
- async function prepareReport(output,range=null){
+ async function prepareReport(output,range=null,audio=null){
+  const recording=output==='audio';
   const exporting=output==='download',printing=output==='print';
   const adopting=output==='highlights';
-  const recheck=printing||exporting||adopting;
+  const recheck=printing||exporting||adopting||recording;
   const approved=adopting?highlightText.value:'';
   if(adopting&&(readOnly||highlightBox.hidden||!approved.trim()||approved.length>4000)){
    highlightNote.textContent='Use between 1 and 4,000 characters.';return;
@@ -1247,11 +1420,19 @@
    const items=visible.filter(item=>requested.get(item.entryId)===item.revision);
    const changed=recheck&&items.some((item,i)=>{
     const prior=previewItems[i];
-    return !prior||['entryId','revision','date','title','kind','text'].some(field=>prior[field]!==item[field]);
+    return !prior||JSON.stringify(item.progress)!==JSON.stringify(prior.progress)||['entryId','revision','date','title','kind','text'].some(field=>prior[field]!==item[field]);
    });
    if(changed||items.length!==requested.size||chosen.size!==requested.size||items.some(item=>!chosen.has(item.entryId))){
     closeReport();
     status.textContent=adopting?'Your selection changed. Reopen your reflections to make new highlights.':'Your selection changed. Review the entries before printing or downloading.';
+    return;
+   }
+   if(recording){
+    if(readOnly||recap!==audio.result){closeReport();return;}
+    try{
+     downloadFile(new Blob(audio.parts,{type:'audio/mpeg'}),'kindelora-reflect.mp3');
+     recapNote.textContent='Download requested. Keep your MP3 somewhere private.';
+    }catch{recapNote.textContent='Your browser could not download the file. Try again.';}
     return;
    }
    if(adopting){
@@ -1283,7 +1464,7 @@
    const breakdown=document.createElement('p');
    breakdown.textContent=days+(days===1?' day':' days')+' · '+[...counts].map(([kind,n])=>types[kind]+' ('+n+')').join(' · ');
    report.replaceChildren(heading,summary,breakdown);
-   resetComparison();clearHighlights();previewItems=items.slice();
+   clearRecap();resetComparison();clearHighlights();previewItems=items.slice();
    for(const item of items.reverse()){
     const title=document.createElement('h2'),words=document.createElement('p');
     title.textContent=item.date+' · '+(item.title||'Private reflection');
