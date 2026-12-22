@@ -157,7 +157,7 @@
 </form>
 <aside>
 <h2>Private library</h2>
-<div class="actions"><button type="button" id="review-week">Review the last 7 days</button><button type="button" id="review-month">Review this month</button></div>
+<div class="actions"><button type="button" id="review-week">Review the last 7 days</button><button type="button" id="review-month">Review this month</button><button type="button" id="review-history">Review my full history</button></div>
 <p class="privacy-note">Quick reviews include all entries for that period. Use the filters below to choose your own selection.</p>
 <div class="editor filters">
 <label for="library-search">Search your journal</label>
@@ -259,6 +259,22 @@
 <option>What did I learn about what I need?</option>
 <option>What would I like to carry into next month?</option>
 </select>
+<section class="insights" aria-label="Personal history">
+<button type="button" id="history-toggle" aria-controls="history-panel" aria-expanded="false">Look back over time</button>
+<div id="history-panel" hidden>
+<h2>What has changed for me?</h2>
+<p id="history-scope" tabindex="-1"></p>
+<div id="history-periods">
+<p>Compare two months in this review. REFLECT checks English words in titles and entries on this device. You decide what matters.</p>
+<label for="earlier-month">Earlier month</label>
+<select id="earlier-month" autocomplete="off"></select>
+<label for="later-month">Later month</label>
+<select id="later-month" autocomplete="off"></select>
+</div>
+<p id="history-message" role="status"></p>
+<div id="history-body"></div>
+</div>
+</section>
 <section id="recap-panel" class="insights" aria-labelledby="recap-heading">
 <h2 id="recap-heading">A moment to look back</h2>
 <p>Hear a short recap of your selected entries. REFLECT looks for English themes across different days and uses your latest check-in labels. You decide what fits.</p>
@@ -341,6 +357,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-recap" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-history" defer></script>
 </body>
 </html>
