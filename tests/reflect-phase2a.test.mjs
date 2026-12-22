@@ -179,7 +179,7 @@ async function screen(t,voicePreview=false){
   const request=new Request(origin+path,{...opts,headers});
   calls.push({path,method,opts});
   const handler=({'GET /api/member/entitlement':entitlement,'POST /api/reflect/read':privateRead,
-   'DELETE /api/reflect/vault':vaultDelete,'PUT /api/reflect/vault':vaultPut,'POST /api/reflect/entries':entriesPost})[method+' '+path];
+   'DELETE /api/reflect/vault':vaultDelete,'PUT /api/reflect/vault':vaultPut,'DELETE /api/reflect/entries':entriesDelete,'POST /api/reflect/entries':entriesPost})[method+' '+path];
   if(!handler)throw Error('Unexpected request');
   const response=await middleware({env,request,next:()=>handler({env,request})});
   if(path==='/api/reflect/entries'&&method==='POST'&&control.loseResponse){
@@ -2282,4 +2282,122 @@ test('changed source prevents plan adoption and cancellation clears context',asy
  assert.notEqual(by('entry-text').value,'Private plan');
  assert.equal(by('read-highlights').textContent,'Listen to my summary');
  assert.match(by('journal-status').textContent,/selection changed/i);
+});
+
+function progressCard(by,title){
+ return by('entries').children.find(card=>card.children[1]?.textContent===title);
+}
+function progressButton(card,label){
+ return card.children.find(child=>child.textContent===label);
+}
+async function progressFixture(t){
+ const ui=await screen(t),{by,window}=ui;
+ window.confirm=()=>true;
+ await by('create-vault').fire();
+ const code=by('recovery-code').textContent;
+ by('backup-ack').checked=true;
+ await by('confirm-vault').fire();
+ by('entry-title').value='A private intention';
+ by('entry-text').value='Take a short walk';
+ by('entry-date').value='2026-01-01';
+ by('progress-mode').value='plan';
+ await by('entry-form').fire('input');
+ await by('entry-form').fire('submit');
+ const original=by('entry-form').dataset.entryId;
+ async function checkIn(outcome,date,words){
+  await progressButton(progressCard(by,'A private intention'),'Check in').fire();
+  assert.equal(by('entry-form').dataset.entryId,undefined);
+  by('progress-mode').value=outcome;await by('progress-mode').fire('change');
+  by('entry-date').value=date;by('entry-text').value=words;
+  await by('entry-form').fire('input');await by('entry-form').fire('submit');
+ }
+ return {...ui,original,checkIn,code};
+}
+
+test('encrypted check-ins survive lock and unlock and preserve the original revision',async t=>{
+ const {by,sql,original,checkIn,code,calls}=await progressFixture(t);
+ await checkIn('started','2026-02-02','Walked for ten minutes');
+ await checkIn('adapted','2026-02-06','Took a different route');
+ const rows=sql.prepare('SELECT * FROM reflect_entries').all();
+ assert.equal(rows.length,3);
+ assert.equal(rows.find(row=>row.entry_id===original).revision,1);
+ assert.doesNotMatch(JSON.stringify(rows),/Took a different route|Walked for ten|private intention|adapted/);
+ const writes=calls.filter(c=>c.path==='/api/reflect/entries'&&c.method==='POST');
+ assert.equal(writes.length,3);
+ for(const {opts} of writes){
+  assert.deepEqual(Object.keys(JSON.parse(opts.body)).sort(),['ciphertext','entryId','iv','revision']);
+ }
+ await by('lock-vault').fire();
+ assert.equal(by('progress-source').textContent,'');assert.equal(by('progress-mode').value,'');
+ by('recovery-input').value=code;await by('unlock-vault').fire();
+ const root=progressCard(by,'A private intention');
+ assert.match(root.children.find(n=>n.className==='progress-label').textContent,/2 check-ins.*I changed my approach/);
+ await progressButton(root,'View progress').fire();
+ assert.equal(by('entries').children.length,3);
+ assert.equal(by('entries').children[0].children[1].textContent,'A private intention');
+ assert.match(by('timeline-title').textContent,/private intention/);
+ await by('lock-vault').fire();
+ assert.equal(by('timeline-title').textContent,'');
+ assert.equal(by('timeline-bar').hidden,true);
+});
+
+test('history filters isolate plans and updates, preserve edits and clear selection',async t=>{
+ const {by,checkIn,sql,original}=await progressFixture(t);
+ await checkIn('started','2026-03-01','Began today');
+ await by('select-visible').fire();
+ by('progress-filter').value='checks';await by('progress-filter').fire('change');
+ assert.equal(by('entries').children.length,1);
+ assert.equal(by('print-journal').disabled,true);
+ const check=progressCard(by,'My check-in');
+ assert.equal(progressButton(check,'Check in'),undefined);
+ await progressButton(check,'Edit').fire();
+ assert.equal(by('progress-mode').value,'started');
+ by('progress-mode').value='completed';await by('entry-form').fire('input');
+ await by('entry-form').fire('submit');
+ by('progress-filter').value='plans';await by('progress-filter').fire('change');
+ assert.equal(by('entries').children.length,1);
+ const root=progressCard(by,'A private intention');
+ assert.match(root.children.find(n=>n.className==='progress-label').textContent,/I completed it/);
+ assert.equal(sql.prepare('select revision from reflect_entries where entry_id=?').get(original).revision,1);
+ await progressButton(root,'View progress').fire();
+ assert.equal(by('entries').children.length,2);
+ await by('exit-timeline').fire();
+ assert.equal(by('timeline-bar').hidden,true);
+});
+
+test('check-in needs a member selected outcome, and New entry removes its link',async t=>{
+ const {by,checkIn,sql}=await progressFixture(t);
+ await checkIn('','2026-03-01','Unfinished');
+ assert.match(by('journal-status').textContent,/Choose your progress/);
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,1);
+ await by('new-entry').fire();
+ assert.equal(by('progress-source').textContent,'');
+ assert.equal(by('progress-group').disabled,true);
+ assert.equal(by('progress-mode').value,'');
+});
+
+test('deleting a root retains separate private check-ins without retaining the root title',async t=>{
+ const {by,checkIn,sql,window}=await progressFixture(t);
+ await checkIn('paused','2026-02-02','Taking a break');
+ let warning='';
+ window.confirm=message=>{warning=message;return true;};
+ await progressButton(progressCard(by,'A private intention'),'Delete').fire();
+ assert.match(warning,/check-ins will remain/);
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,1);
+ assert.doesNotMatch(by('progress-source').textContent,/private intention/);
+ const check=progressCard(by,'My check-in');
+ await progressButton(check,'View progress').fire();
+ assert.equal(by('timeline-title').textContent,'Original reflection unavailable');
+ assert.equal(by('entries').children[0].children[2].textContent,'Taking a break');
+});
+
+test('approved next step starts as a plan and remains editable before any write',async t=>{
+ const {by,planButton,sql}=await growthFixture(t);
+ await planButton.fire();by('growth-step').value='Go for a short walk';
+ await by('growth-preview').fire();await by('approve-highlights').fire();
+ assert.equal(by('progress-mode').value,'plan');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,3);
+ await by('entry-form').fire('submit');
+ const card=progressCard(by,'My next step · Connections');
+ assert.ok(progressButton(card,'Check in'));
 });

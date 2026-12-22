@@ -23,6 +23,7 @@
  const types={free:'Free reflection',gratitude:'Gratitude','small-victory':'Small victory',memory:'Meaningful memory',future:'Future self',weekly:'Weekly reflection',monthly:'Monthly reflection'};
  let monthly=false;
  function resetFilters(range='all'){
+  timelineRoot='';by('progress-filter').value='all';showTimeline();
   by('library-match').value='phrase';by('library-scope').value='both';by('library-order').value='recent';
   search.value='';period.value=range;kindFilter.value='all';
   from.value='';through.value='';by('custom-dates').hidden=true;
@@ -71,8 +72,102 @@
  by('writing-focus').addEventListener('click',()=>{
   if(!locked&&!readOnly)focusMode(shell.dataset.focus!=='on');
  });
+ // Progress belongs to the encrypted draft. The server still sees only the
+ // existing envelope. Never infer a plan from a member's title or prose.
+ const progressMode=by('progress-mode'),progressGroup=by('progress-group');
+ const progressSource=by('progress-source'),progressHint=by('progress-hint');
+ const progressFilter=by('progress-filter'),timelineBar=by('timeline-bar');
+ const outcomes=new Map([
+  ['started',['I started','What helped you get started?']],
+  ['continuing',['I kept going','What made it easier to keep going?']],
+  ['adapted',['I changed my approach','What did you change, and what might you try next?']],
+  ['paused',['I paused','What do you need before deciding what comes next?']],
+  ['completed',['I completed it','What would you like to remember about this step?']]
+ ]);
+ let draftParent='',timelineRoot='';
+ function validProgress(value,id){
+  if(value?.type==='plan')return {type:'plan'};
+  if(value?.type==='check'&&typeof value.parent==='string'&&/^reflect-[a-f0-9]{32}$/.test(value.parent)
+    &&value.parent!==id&&outcomes.has(value.outcome))
+   return {type:'check',parent:value.parent,outcome:value.outcome};
+ }
+ function draftProgress(){
+  if(draftParent)return validProgress({type:'check',parent:draftParent,outcome:progressMode.value},form.dataset.entryId);
+  return progressMode.value==='plan'?{type:'plan'}:undefined;
+ }
+ function describeProgress(){
+  const root=draftParent&&cache.find(row=>row.entryId===draftParent);
+  progressSource.textContent=draftParent?(root?'Checking in on '+root.date+' · '+(root.title||'Private reflection'):'The original reflection is unavailable.'):'';
+  progressHint.textContent=draftParent?(outcomes.get(progressMode.value)?.[1]||'Choose what fits today. You can change direction at any time.')
+   :progressMode.value==='plan'?'This entry will appear under My plans. Check in whenever you’re ready.':'';
+ }
+ function setProgress(progress){
+  draftParent=progress?.parent||'';
+  progressGroup.disabled=progressGroup.hidden=!draftParent;
+  by('progress-plan-option').disabled=by('progress-plan-option').hidden=!!draftParent;
+  by('progress-default').textContent=draftParent?'Choose your progress':'Regular entry';
+  progressMode.value=progress?.outcome||(progress?.type==='plan'?'plan':'');
+  describeProgress();
+ }
+ progressMode.addEventListener('change',describeProgress);
+ function progressIndex(){
+  const groups=new Map();
+  for(const item of cache){
+   const parent=item.progress?.parent;
+   if(!parent)continue;
+   if(!groups.has(parent))groups.set(parent,[]);
+   groups.get(parent).push(item);
+  }
+  return groups;
+ }
+ function matchesProgress(item,groups){
+  if(timelineRoot)return item.entryId===timelineRoot||item.progress?.parent===timelineRoot;
+  if(progressFilter.value==='plans')return item.progress?.type==='plan'||groups.has(item.entryId);
+  if(progressFilter.value==='checks')return item.progress?.type==='check';
+  return true;
+ }
+ function timeline(root=''){
+  resetFilters();timelineRoot=root;
+  if(root)order.value='oldest';
+  applyFilters();by(root?'exit-timeline':'progress-filter').focus();
+ }
+ by('exit-timeline').addEventListener('click',()=>timeline());
+ progressFilter.addEventListener('change',()=>{timelineRoot='';applyFilters();});
+ function showTimeline(){
+  timelineBar.hidden=!timelineRoot;
+  const root=timelineRoot&&cache.find(item=>item.entryId===timelineRoot);
+  by('timeline-title').textContent=timelineRoot?(root?'Progress · '+(root.title||root.date):'Original reflection unavailable'):'';
+ }
+ function addProgress(article,item,groups){
+  const related=groups.get(item.entryId)||[];
+  const parent=item.progress?.parent||item.entryId;
+  const isCheck=item.progress?.type==='check';
+  const version=epoch;
+  const live=()=>!locked&&current(version)&&!saving&&!previewSelection&&cache.includes(item)&&visible.includes(item);
+  const line=document.createElement('p');
+  line.className='progress-label';
+  if(isCheck)line.textContent=outcomes.get(item.progress.outcome)[0];
+  else if(related.length||item.progress?.type==='plan'){
+   const latest=related.reduce((a,b)=>!a||b.date>a.date||b.date===a.date&&b.updatedAt>a.updatedAt?b:a,null);
+   line.textContent=(item.progress?.type==='plan'?'My plan · ':'')+related.length+(related.length===1?' check-in':' check-ins')+
+    (latest?' · '+latest.date+' · '+outcomes.get(latest.progress.outcome)[0]:'');
+  }
+  if(line.textContent)article.append(line);
+  if(!timelineRoot&&(related.length||isCheck)){
+   article.append(insightButton('View progress',()=>{if(live())timeline(parent);}));
+  }
+  if(readOnly||isCheck)return;
+  article.append(insightButton('Check in',()=>{
+   if(!live()||readOnly||!canSwitch())return;
+   resetEditor();setProgress({parent});
+   by('entry-title').value='My check-in';
+   by('entry-date').value=localDay(new Date());
+   changes++;draftState();progressMode.focus();
+   status.textContent='Choose your progress and write a few words. Your original entry stays unchanged.';
+  }));
+ }
  function serialiseDraft(title,text){
-  return JSON.stringify({title,date:by('entry-date').value||localDay(new Date()),kind:by('entry-kind').value,text});
+  return JSON.stringify({title,date:by('entry-date').value||localDay(new Date()),kind:by('entry-kind').value,text,progress:draftProgress()});
  }
  // The API allows 60,034 hex digits including the 16-byte authentication tag.
  const maxBytes=60034/2-16;
@@ -104,7 +199,7 @@
  }
  function resetEditor(){
   story.reset();
-  form.reset();hidePrompt();
+  form.reset();setProgress();hidePrompt();
   delete form.dataset.entryId;
   delete form.dataset.revision;
   clean=changes;
@@ -217,7 +312,7 @@
   let data;
   try{data=JSON.parse(dec.decode(bytes));}catch{throw Error('invalid_entry');}
   if(!data||typeof data.text!=='string'||data.text.length>20000||typeof data.title!=='string'||typeof data.date!=='string'||!/^(free|gratitude|small-victory|memory|future|weekly|monthly)$/.test(data.kind))throw Error('invalid_entry');
-  return {...data,entryId:record.entryId,revision:record.revision,createdAt:record.createdAt,updatedAt:record.updatedAt};
+  return {...data,progress:validProgress(data.progress,record.entryId),entryId:record.entryId,revision:record.revision,createdAt:record.createdAt,updatedAt:record.updatedAt};
  }
  async function loadEntries(){
   const version=epoch;
@@ -235,7 +330,7 @@
   }
   if(!current(version)||locked)return;
   if(data.readOnly===true)setOwnerMode(true);
-  cache=rows.filter(Boolean);libraryHealth(data.entries.length-cache.length);renderEntries();
+  cache=rows.filter(Boolean);describeProgress();libraryHealth(data.entries.length-cache.length);renderEntries();
   return true;
  }
  function updateSelection(){
@@ -304,7 +399,8 @@
  function renderEntries(){
   const bounds=filterDates(new Date()),plan=searchPlan();
   const invalid=period.value==='custom'&&(!from.value||!through.value||from.value>through.value);
-  visible=cache.filter(item=>!invalid&&(!kindFilter.value||kindFilter.value==='all'||item.kind===kindFilter.value)&&(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
+  const groups=progressIndex();showTimeline();
+  visible=cache.filter(item=>!invalid&&matchesProgress(item,groups)&&(!kindFilter.value||kindFilter.value==='all'||item.kind===kindFilter.value)&&(!bounds||(item.date>=bounds[0]&&item.date<=bounds[1]))&&
    (!plan||plan.matches(item)))
    .sort((a,b)=>b.date.localeCompare(a.date));
   const revisions=new Map(visible.map(item=>[item.entryId,item.revision]));
@@ -332,14 +428,15 @@
    const open=document.createElement('button');open.type='button';open.textContent='Edit';
    open.addEventListener('click',()=>{
     if(!canSwitch())return;
-    story.reset();hidePrompt();by('entry-date').value=item.date;by('entry-kind').value=item.kind;
+    story.reset();setProgress(item.progress);hidePrompt();by('entry-date').value=item.date;by('entry-kind').value=item.kind;
     by('entry-title').value=item.title;by('entry-text').value=item.text;
     form.dataset.entryId=item.entryId;form.dataset.revision=String(item.revision);
     clean=changes;draftState();by('entry-text').focus();
    });
    const remove=document.createElement('button');remove.type='button';remove.textContent='Delete';remove.addEventListener('click',async()=>{
     if(form.dataset.entryId===item.entryId&&changes!==clean){status.textContent='Save or discard your draft before deleting this entry.';return;}
-    if(saving||locked||uncertain||!window.confirm('Delete this private reflection?'))return;
+    const warning=groups.has(item.entryId)?'Delete this reflection? Its check-ins will remain as separate private entries.':'Delete this private reflection?';
+    if(saving||locked||uncertain||!window.confirm(warning))return;
     const version=epoch;
     if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
   saving=true;
@@ -361,7 +458,7 @@
       error.message==='revision_conflict'?'This entry changed or was already deleted. Reopen your journal to check.':'Deletion could not be confirmed. Reopen your journal to check.';
     }finally{if(version===epoch)saving=false;}
    });
-   article.append(time,h,p,label);if(!readOnly)article.append(open);article.append(remove);entries.append(article);
+   article.append(time,h,p,label);if(!readOnly)article.append(open);article.append(remove);addProgress(article,item,groups);entries.append(article);
   }
  }
  function disconnect(){
@@ -539,6 +636,7 @@
   if(!checkSize())return;
   const text=by('entry-text').value.trim(),title=by('entry-title').value.trim();if(!text){status.textContent='Write a few words before saving.';return;}
   if(story.pending()){status.textContent='Finish or discard your recording first.';return;}
+  if(draftParent&&!draftProgress()){status.textContent='Choose your progress before saving.';progressMode.focus();return;}
   if(!story.approved())return;
   saving=true;
   const submittedAt=changes;
@@ -1024,10 +1122,12 @@
   if(!previewSelection||locked||readOnly||!current(epoch))return;
   if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
   if(!discardPlan()||changes!==clean&&!window.confirm('Discard the unsaved changes in your previous draft?'))return;
+  const newPlan=!!planTitle&&question===planTitle;
   const prompt=question||by(monthly?'monthly-prompt':'review-prompt').value;
   const reviewKind=question?'free':monthly?'monthly':'weekly';
   closeReport(false);resetEditor();
   resetFilters();applyFilters();
+  if(newPlan)setProgress({type:'plan'});
   by('entry-kind').value=reviewKind;by('entry-title').value=prompt;
   by('entry-text').value=text;
   changes++;draftState();by('entry-text').focus();

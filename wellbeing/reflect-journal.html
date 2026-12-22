@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-growth">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-progress">
 </head>
 <body translate="no">
 <div class="shell" id="journal-shell">
@@ -91,7 +91,7 @@
 
 <button id="export-journal" type="button">Download all entries (JSON)</button>
 </div>
-<p id="download-help">This downloads every saved entry, even when filters are active. To download fewer entries, select them in your library and open the preview. Files are unencrypted.</p>
+<p id="download-help">This downloads every saved entry, even when filters are active. To download fewer entries, select them in your library and open the preview. Files are unencrypted. Progress labels and links between entries stay in the journal.</p>
 <details id="story" class="editor" hidden>
 <summary>My Voice, My Story</summary>
 <p>Find a quiet spot. Please don’t use this while driving. In this preview, use made-up words only.</p>
@@ -133,6 +133,20 @@
 </div>
 </div>
 </div>
+<label for="progress-mode">Personal progress</label>
+<select id="progress-mode" autocomplete="off">
+<option id="progress-default" value="">Regular entry</option>
+<option id="progress-plan-option" value="plan">My plan</option>
+<optgroup id="progress-group" label="My check-in" hidden>
+<option value="started">I started</option>
+<option value="continuing">I kept going</option>
+<option value="adapted">I changed my approach</option>
+<option value="paused">I paused</option>
+<option value="completed">I completed it</option>
+</optgroup>
+</select>
+<p id="progress-source"></p>
+<p id="progress-hint" role="status"></p>
 <label for="entry-title">Title (optional)</label>
 <input id="entry-title" spellcheck="false" autocorrect="off" maxlength="120">
 <label for="entry-text">Your words</label>
@@ -158,6 +172,12 @@
 <select id="library-order"><option value="recent">Newest first</option><option value="oldest">Oldest first</option></select>
 <p>Search ignores capital letters and matches parts of words. Separate terms with spaces. Changing filters clears your selection.</p>
 </details>
+<label for="progress-filter">My progress</label>
+<select id="progress-filter" autocomplete="off">
+<option value="all">All entries</option>
+<option value="plans">My plans and entries with check-ins</option>
+<option value="checks">Check-ins only</option>
+</select>
 <label for="library-kind">Reflection type</label>
 <select id="library-kind"><option value="all">All types</option><option value="free">Free reflection</option><option value="gratitude">Gratitude</option><option value="small-victory">Small victory</option><option value="memory">Meaningful memory</option><option value="future">Future self</option><option value="weekly">Weekly reflection</option><option value="monthly">Monthly reflection</option></select>
 <label for="library-period">Reflection dates</label>
@@ -179,6 +199,11 @@
 </div>
 <div class="actions"><button type="button" id="clear-filters">Clear filters</button></div>
 </div>
+<section id="timeline-bar" hidden aria-label="Progress history">
+<h3 id="timeline-title"></h3>
+<p>Each check-in is a separate entry. Your filters apply within this history.</p>
+<button id="exit-timeline" type="button">Back to all entries</button>
+</section>
 <p id="library-count" role="status"></p>
 <div class="actions">
 <button id="select-visible" type="button">Select all shown</button>
@@ -293,6 +318,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-growth" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-progress" defer></script>
 </body>
 </html>
