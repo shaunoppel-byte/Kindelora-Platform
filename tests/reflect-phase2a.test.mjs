@@ -2543,3 +2543,91 @@ test('member phrase discovery counts days once and keeps words out of audio, rep
  await by('lock-preview').fire();assert.equal(list.children.length,0);
  assert.equal(list.hidden,true);
 });
+
+async function historyFixture(t){
+ const ui=await libraryFixture(t);
+ const {by,write}=ui;
+ await write('Older','Family','2025-11-21','small-victory');
+ await write('First','Read','2025-12-01');
+ await write('Second','Rest','2025-12-02');
+ await write('Duplicate','Rest again','2025-12-02');
+ await write('Third','Read','2025-12-03');
+ await write('Next','Rest with family','2026-02-01');
+ await write('Again','Family rest','2026-02-02');
+ await write('Last','Read','2026-02-03');
+ await by('review-history').fire();
+ return ui;
+}
+function historyCard(by,name){
+ return by('history-body').children.find(c=>c.children[0].textContent.startsWith(name));
+}
+test('history spans year boundaries, omits gaps and counts writing days once per theme',async t=>{
+ const {by,calls}=await historyFixture(t);
+ assert.equal(by('earlier-month').value,'2025-12');
+ assert.equal(by('later-month').value,'2026-02');
+ assert.equal(by('later-month').children.length,3);
+ const card=historyCard(by,'Rest');
+ assert.match(card.children[0].textContent,/larger share/);
+ assert.match(card.children[1].textContent,/December 2025 · 1 of 3/);
+ assert.match(card.children[3].textContent,/February 2026 · 2 of 3/);
+ assert.match(historyCard(by,'Connections').children[0].textContent,/Only in the later/);
+ const n=calls.length;
+ await card.children[4].fire();
+ assert.match(by('review-position').textContent,/Entry 6 of 8/);
+ await historyCard(by,'Milestones').children[2].fire();
+ assert.match(by('review-position').textContent,/Entry 1 of 8/);
+ assert.equal(calls.length,n);
+ by('earlier-month').value='2025-11';await by('earlier-month').fire('change');
+ assert.match(historyCard(by,'Rest').children[0].textContent,/limited sample/);
+ await card.children[4].fire();assert.match(by('review-position').textContent,/Entry 1 of 8/);
+ by('earlier-month').value='2026-02';await by('earlier-month').fire('change');
+ assert.match(by('history-message').textContent,/comes before/);
+ assert.equal(by('history-body').children.length,0);
+});
+test('history protects an edited plan and discards private controls and links on lock',async t=>{
+ const {by,window}=await historyFixture(t);
+ const card=historyCard(by,'Rest');
+ const plan=card.children.find(c=>c.textContent.startsWith('Plan a step'));
+ const journey=card.children.at(-1);
+ await plan.fire();assert.match(by('growth-question').textContent,/return to this topic/);
+ by('growth-step').value='A private intention';
+ window.confirm=()=>false;
+ by('earlier-month').value='2025-11';await by('earlier-month').fire('change');
+ assert.equal(by('earlier-month').value,'2025-12');
+ await by('history-toggle').fire();
+ assert.equal(by('growth-step').value,'A private intention');
+ assert.equal(by('history-panel').hidden,false);
+ let destination='';window.location={assign:url=>{destination=url;}};
+ await journey.fire();assert.equal(destination,'');
+ window.confirm=()=>true;await journey.fire();
+ assert.equal(destination,'/wellbeing/member-hub.html#guided-journeys');
+ assert.equal(by('history-body').children.length,0);
+ assert.equal(by('earlier-month').children.length,0);
+ assert.equal(by('growth-step').value,'');
+ await plan.fire();assert.equal(by('growth-plan').hidden,true);
+});
+test('history within a selection excludes other months and never invents milestones',async t=>{
+ const {by,write}=await libraryFixture(t);
+ await write('Hidden','Hidden personal milestone','2025-01-01','small-victory');
+ await write('Visible','I completed a walk','2025-02-01');
+ by('library-search').value='Visible';await by('library-search').fire('input');
+ await by('select-visible').fire();await by('print-journal').fire();await by('history-toggle').fire();
+ assert.match(by('history-scope').textContent,/1 selected entry · 1 month/);
+ assert.equal(by('history-periods').hidden,true);
+ assert.match(historyCard(by,'Milestones').children[1].textContent,/Mark an entry/);
+ await by('back-library').fire();assert.equal(by('history-scope').textContent,'');
+ await by('review-history').fire();
+ assert.match(by('history-scope').textContent,/2 selected entries/);
+ assert.match(historyCard(by,'Milestones').children[1].textContent,/1 entry/);
+});
+test('history recognises completed check-ins and clears when the vault locks',async t=>{
+ const {by,checkIn}=await progressFixture(t);
+ await checkIn('started','2026-02-01','First walk');
+ await checkIn('completed','2026-02-02','Second walk');
+ await by('review-history').fire();
+ const card=historyCard(by,'Milestones');
+ assert.match(card.children[1].textContent,/1 entry/);
+ await card.children[2].fire();assert.match(by('review-position').textContent,/Entry 3 of 3/);
+ await by('lock-preview').fire();assert.equal(by('history-body').children.length,0);
+ assert.equal(by('history-scope').textContent,'');
+});
