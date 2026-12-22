@@ -17,6 +17,7 @@ import {onRequestPost as read} from '../functions/api/reflect/read.js';
 
 const origin='https://1234abcd.kindelora.pages.dev';
 const files=new Map([
+ ['/assets/audio/reflect-phrases-v1.json','application/json'],
  ['/complimentary-pass.html','text/html'],
  ['/assets/js/complimentary-pass.js','text/javascript'],
  ['/assets/css/complimentary-pass.css','text/css'],
@@ -80,6 +81,10 @@ async function journey(browser,width,metadata){
     if(url.origin!==origin||url.search&&url.pathname.startsWith('/api/'))throw Error();
     if(url.pathname==='/fixture'&&req.method()==='GET')return await route.fulfill({contentType:'text/html',body:'<!doctype html><title>Offline fixture</title>'});
     if(files.has(url.pathname)&&req.method()==='GET'){
+     if(url.pathname.endsWith('reflect-phrases-v1.json')){
+      const headers=await req.allHeaders();
+      assert.equal(url.search,'');assert.ok(!headers.cookie&&!headers.referer);
+     }
      return await route.fulfill({contentType:files.get(url.pathname)+'; charset=utf-8',body:source(url.pathname)});
     }
     if(['/assets/js/cx-pwa.js','/icon.svg','/manifest.webmanifest','/favicon.ico','/assets/reflect-signature-hero.webp'].includes(url.pathname))return await route.abort();
@@ -174,6 +179,23 @@ async function journey(browser,width,metadata){
   const stored=JSON.stringify(sql.prepare('SELECT * FROM reflect_entries JOIN reflect_vaults USING(member_id)').all());
   assert.ok(!stored.includes(marker)&&!stored.includes(code));
   assert.equal(sql.prepare('SELECT count(*) n FROM reflect_entries').get().n,1);
+  await el('review-week').click();
+  await el('build-recap').click();
+  await el('recap-text').filter({hasText:'look back at your week'}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  page.once('dialog',async dialog=>{
+   if(dialog.type()==='confirm'&&dialog.message().includes('unencrypted MP3'))await dialog.accept();
+   else {failures.push('unexpected dialog');await dialog.dismiss();}
+  });
+  const audioDownload=page.waitForEvent('download');
+  await el('recap-file').click();
+  const mp3=await audioDownload;
+  assert.equal(mp3.suggestedFilename(),'kindelora-reflect.mp3');
+  const bytes=readFileSync(await mp3.path());
+  assert.ok(bytes.length>5000&&bytes[0]===255&&bytes[1]===243);
+  await mp3.delete();
+  await el('back-library').click();
+  assert.equal(await el('recap-text').textContent(),'');
   // Simulate lifecycle events. This is not a physical device attestation.
   await el('entry-text').fill(marker+' pause');
   await page.evaluate(()=>document.dispatchEvent(new Event('freeze')));
