@@ -118,3 +118,10 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #compare-settings input{display:block;width:100%;min-width:0;max-width:100%;padding:.8rem;color:inherit;background:#09231f;border:1px solid #c5b689;border-radius:12px}
 .period-comparison{border-left:3px solid #e6c47d;padding:.5rem .8rem;line-height:1.6}
 #compare-note,#highlight-audio-status{color:#f9deb1;overflow-wrap:anywhere}
+
+#growth-plan{margin-top:1.25rem;border-top:1px solid #d3b87566;padding-top:1rem}
+#growth-plan textarea{min-height:5rem;resize:vertical}
+#growth-plan input,#growth-plan textarea{width:100%;min-width:0;max-width:100%}
+#growth-plan label{display:block;margin:.75rem 0 .35rem}
+#growth-plan textarea::placeholder{color:#b9cfca;opacity:1}
+#growth-note,.related-topics{color:#f9deb1}

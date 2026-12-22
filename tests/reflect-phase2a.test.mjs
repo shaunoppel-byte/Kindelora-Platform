@@ -2099,8 +2099,11 @@ test('no patterns inferred for a single entry, even with many mentions',async t=
 });
 
 test('custom comparisons use selected entries only, keep same-day entries together and link to first and latest matches',async t=>{
- const {by,write,calls}=await libraryFixture(t);
+ const {by,write,calls,sql}=await libraryFixture(t);
  await write('First','Morning walks. Morning walks.','2026-01-01');
+ // Same-day results use updated_at and a random ID as a tie-breaker.
+ // Make this fixture's first write unambiguously earlier than the next one.
+ sql.exec("UPDATE reflect_entries SET updated_at='2026-01-01 00:00:00'");
  await write('Another','Green hills.','2026-01-01');
  await write('MORNING WALKS','By the sea.','2026-03-01');
  await by('select-visible').fire();await by('print-journal').fire();
@@ -2186,4 +2189,97 @@ test('long summary playback preserves all characters and discard stops subsequen
  await by('discard-highlights').fire();parts.at(-1).onend();
  assert.equal(parts.length,length);
  assert.equal(by('highlight-text').value,'');
+});
+
+async function growthFixture(t){
+ const ui=await libraryFixture(t),{by,write}=ui;
+ await write('Old','Old family gathering','2000-01-01');
+ await write('Study','Learning with family. Family lunch.','');
+ await write('Lesson','A new skill with my friends.','');
+ await by('review-week').fire();
+ await by('insight-toggle').fire();
+ const cards=by('insight-list').children;
+ const card=cards.find(c=>c.children[0].textContent.startsWith('Connections'));
+ const planButton=card.children.find(n=>n.textContent==='Plan one small step');
+ return {...ui,card,planButton};
+}
+
+test('related topics count shared entries once, only within the review, and write nothing',async t=>{
+ const {by,card,sql,calls,planButton}=await growthFixture(t);
+ assert.equal(card.children[0].textContent,'Connections · 2 of 2 entries');
+ const note=card.children.find(n=>n.className==='related-topics');
+ assert.match(note.textContent,/Learning \(2\)/);
+ assert.equal(by('growth-plan').hidden,true);
+ const count=calls.length;
+ await planButton.fire();
+ assert.match(by('growth-question').textContent,/time together/);
+ assert.equal(by('growth-step').value,'');
+ assert.match(by('growth-step').placeholder,/conversation/);
+ await by('growth-preview').fire();
+ assert.match(by('growth-note').textContent,/one small step/);
+ assert.equal(calls.length,count);
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,3);
+});
+
+test('member-written step, fallback and date require review then an explicit encrypted save',async t=>{
+ const {by,sql,calls,planButton}=await growthFixture(t);
+ await planButton.fire();
+ by('growth-step').value='Take a short walk';
+ by('growth-meaning').value='A personal intention';
+ by('growth-cue').value='After lunch';
+ by('growth-fallback').value='One minute outside';
+ by('growth-review').value='2000-01-01';
+ await by('growth-preview').fire();
+ assert.match(by('growth-note').textContent,/later date/);
+ by('growth-review').value='2099-12-31';
+ await by('growth-preview').fire();
+ const draft=by('highlight-text').value;
+ assert.match(draft,/A personal intention[\s\S]+Take a short walk[\s\S]+After lunch[\s\S]+One minute outside[\s\S]+2099-12-31/);
+ assert.doesNotMatch(draft,/conversation|Family lunch|Old family/);
+ assert.equal(by('growth-step').value,'');
+ assert.equal(by('read-highlights').textContent,'Listen to my plan');
+ by('highlight-text').value=draft+' edited';
+ await by('approve-highlights').fire();
+ assert.equal(by('entry-title').value,'My next step · Connections');
+ assert.equal(by('entry-kind').value,'free');
+ assert.equal(by('entry-text').value,draft+' edited');
+ assert.equal(by('entry-form').dataset.entryId,undefined);
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,3);
+ await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,4);
+ assert.doesNotMatch(JSON.stringify(calls),/personal intention|Take a short walk|One minute outside/);
+});
+
+test('plan replacement can be declined and a lock clears all fields and invalidates old controls',async t=>{
+ const {by,window,planButton}=await growthFixture(t);
+ await planButton.fire();
+ const ids=['meaning','step','cue','fallback','review'];
+ for(const id of ids)by('growth-'+id).value='Secret';
+ window.confirm=()=>false;
+ await by('suggest-highlights').fire();
+ assert.equal(by('growth-step').value,'Secret');
+ await by('lock-preview').fire();
+ await planButton.fire();
+ for(const id of ids)assert.equal(by('growth-'+id).value,'');
+ assert.equal(by('growth-plan').hidden,true);
+ assert.equal(by('growth-question').textContent,'');
+ assert.equal(by('growth-step').placeholder,'');
+ assert.equal(by('highlight-text').value,'');
+});
+
+test('changed source prevents plan adoption and cancellation clears context',async t=>{
+ const {by,sql,planButton}=await growthFixture(t);
+ await planButton.fire();
+ by('growth-step').value='An example';
+ await by('growth-cancel').fire();
+ assert.equal(by('growth-step').value,'');
+ await planButton.fire();
+ by('growth-step').value='Private plan';
+ await by('growth-preview').fire();
+ sql.exec('DELETE FROM reflect_entries');
+ await by('approve-highlights').fire();
+ assert.equal(by('highlight-text').value,'');
+ assert.notEqual(by('entry-text').value,'Private plan');
+ assert.equal(by('read-highlights').textContent,'Listen to my summary');
+ assert.match(by('journal-status').textContent,/selection changed/i);
 });

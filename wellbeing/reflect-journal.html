@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Private journal · REFLECT | KINDELORA</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-compare">
+<link rel="stylesheet" href="/assets/css/reflect-journal.css?v=20261222-growth">
 </head>
 <body translate="no">
 <div class="shell" id="journal-shell">
@@ -236,7 +236,7 @@
 </select>
 <section class="insights" aria-label="Personal insights">
 <h2>What keeps coming up?</h2>
-<p>Look for words about rest, goals, quiet moments and gratitude in two or more selected entries. This English word check runs on your device. You decide what the matches mean.</p>
+<p>Look for words about rest, goals, quiet moments, gratitude, connections and learning in two or more selected entries. This English word check runs on your device. You decide what the matches mean.</p>
 <details id="compare-settings" class="search-options">
 <summary>Compare a phrase or choose a turning point</summary>
 <label for="compare-phrase">Your own word or phrase (optional)</label>
@@ -247,7 +247,28 @@
 </details>
 <p id="compare-note" role="status"></p>
 <button type="button" id="insight-toggle" aria-controls="insight-list" aria-expanded="false">Explore patterns in these entries</button>
+<p>These are word matches for personal reflection. They cannot tell how you feel or assess your mental health.</p>
 <div id="insight-list" hidden></div>
+<section id="growth-plan" class="editor" aria-labelledby="growth-heading" hidden>
+<h3 id="growth-heading"></h3>
+<p id="growth-question"></p>
+<label for="growth-meaning">What matters to me (optional)</label>
+<textarea id="growth-meaning" rows="2" maxlength="900" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<label for="growth-step">One small step I want to try</label>
+<textarea id="growth-step" rows="2" maxlength="900" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<label for="growth-cue">When or where (optional)</label>
+<input id="growth-cue" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false">
+<label for="growth-fallback">A smaller option for busy days (optional)</label>
+<input id="growth-fallback" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false">
+<label for="growth-review">Date to check in (optional)</label>
+<input id="growth-review" type="date" autocomplete="off">
+<p>This date is a note to yourself. No reminder will be sent. Closing this review, changing the comparison, locking or switching apps clears unfinished work.</p>
+<div class="actions">
+<button id="growth-preview" type="button">Review my plan</button>
+<button id="growth-cancel" type="button">Discard plan</button>
+</div>
+<p id="growth-note" role="status"></p>
+</section>
 </section>
 <div id="highlights" class="editor">
 <button type="button" id="suggest-highlights">Find highlights in these entries</button>
@@ -272,6 +293,6 @@
 </section>
 <div id="print-report"></div>
 </section>
-<script src="/assets/js/reflect-journal.js?v=20261222-compare" defer></script>
+<script src="/assets/js/reflect-journal.js?v=20261222-growth" defer></script>
 </body>
 </html>

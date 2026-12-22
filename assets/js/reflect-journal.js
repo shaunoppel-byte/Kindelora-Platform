@@ -724,7 +724,7 @@
   if(!words.trim()){feedback.textContent='Add some words to listen to first.';return;}
   const voice=localVoice();
   if(!voice){feedback.textContent='No local English voice found. You can still read your words here.';return;}
-  const subject=summary?'edited summary':'entry';
+  const subject=summary?(planTitle?'plan':'edited summary'):'entry';
   if(!window.confirm('Read this '+subject+' aloud using the voice your browser marks as local? People nearby may hear your words.'))return;
   const run=++speechRun,version=epoch;
   let start=0;
@@ -738,7 +738,7 @@
   function play(){
    if(run!==speechRun||!current(version)||locked||!previewSelection)return;
    if(summary&&(highlightBox.hidden||words!==highlightText.value)){stopReading();return;}
-   if(start>=words.length){stopReading();feedback.textContent=summary?'End of summary.':'End of entry.';return;}
+   if(start>=words.length){stopReading();feedback.textContent=summary?(planTitle?'End of plan.':'End of summary.'):'End of entry.';return;}
    try{
     if(voice.localService!==true||!window.speechSynthesis.getVoices().some(v=>v.localService===true&&v.voiceURI===voice.voiceURI))return failed();
     let end=Math.min(start+180,words.length);
@@ -806,9 +806,81 @@
    'What is one small step you want to take next?','Your guided journey','guided-journeys'],
   ['Quiet moments',/\b(?:calm|quiet|breath|breathing|pause|meditation|meditate)\b/iu,
    'When did you last have a moment to yourself?','Daily Calm','wb-category-daily-calm'],
+  ['Connections',/\b(?:family|friends?|friendship|together|partner|siblings?|parents?|children)\b/iu,
+   'Which shared moment stayed with you?','Your guided journey','guided-journeys'],
+  ['Learning',/\b(?:learn|learned|learnt|learning|study|studying|skills?|lessons?)\b/iu,
+   'What would you like to try again?','Your guided journey','guided-journeys'],
   ['Gratitude',/\b(?:gratitude|grateful|thankful|appreciate|appreciated|kindness)\b/iu,
    'Is there a moment of kindness you want to remember?','Your guided journey','guided-journeys']
  ];
+ // Static prompts are writing aids, never conclusions about the member.
+ const guides=new Map([
+  ['Rest',['What made it easier to wind down on one particular evening?','Set aside five quiet minutes before bed.']],
+  ['Goals',['Which part of this goal is small enough to try today?','Spend five minutes on the first step.']],
+  ['Gratitude',['Which moment would you like to make room for again?','Write down one thing someone did that mattered to me.']],
+  ['Quiet moments',['Where did you find a little space in your day?','Take a short pause between two tasks.']],
+  ['Connections',['What kind of time together felt meaningful to you?','Make time for a conversation with someone I choose.']],
+  ['Learning',['What helped you understand something new?','Practise one thing I want to remember.']],
+  ['Your phrase',['What does this mean in your own words?','Try one small change and write about what happened.']]
+ ]);
+ const coach=by('growth-plan'),coachNote=by('growth-note');
+ const fields=['meaning','step','cue','fallback','review'].map(id=>by('growth-'+id));
+ let plan=null,planTitle='';
+ function resetPlan(){
+  plan=null;coach.hidden=true;coachNote.textContent='';
+  by('growth-heading').textContent='';by('growth-question').textContent='';
+  for(const field of fields){field.value='';field.placeholder='';}
+ }
+ function discardPlan(){
+  return !plan||!fields.some(field=>field.value.trim())||window.confirm('Discard your unfinished plan?');
+ }
+ function openPlan(name,valid){
+  if(!valid()||readOnly||!discardPlan())return;
+  if(!highlightBox.hidden&&!window.confirm('Replace the open draft with a new plan? Unsaved edits will be cleared.'))return;
+  if(!valid())return;
+  stopReading();clearHighlights();resetPlan();
+  const [question,example]=guides.get(name);
+  plan={valid,name};
+  by('growth-heading').textContent=name==='Your phrase'?'My next step':'My next step · '+name;
+  by('growth-question').textContent=question;
+  fields[1].placeholder=example;
+  coach.hidden=false;fields[0].focus();
+ }
+ by('growth-cancel').addEventListener('click',()=>{
+  if(saving)return;
+  resetPlan();insightToggle.focus();
+ });
+ by('growth-preview').addEventListener('click',()=>{
+  if(!plan?.valid()||readOnly||story.pending())return;
+  const [meaning,step,cue,fallback,reviewDate]=fields.map(field=>field.value.trim());
+  if(!step){coachNote.textContent='Choose one small step in your own words.';fields[1].focus();return;}
+  if(fields[4].validity?.valid===false||reviewDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)||reviewDate<localDay(new Date()))){
+   coachNote.textContent='Choose today or a later date, or leave the date blank.';fields[4].focus();return;
+  }
+  const lines=[meaning&&'What matters to me\n'+meaning,'My next step\n'+step,
+   cue&&'When I will try it\n'+cue,fallback&&'If the day gets busy\n'+fallback,
+   reviewDate&&'Check in on '+reviewDate];
+  const draft=lines.filter(Boolean).join('\n\n');
+  if(draft.length>4000){coachNote.textContent='Shorten your plan to 4,000 characters.';return;}
+  planTitle=by('growth-heading').textContent;
+  stopReading();resetPlan();highlightText.value=draft;
+  highlightBox.hidden=false;by('suggest-highlights').hidden=true;
+  listenSummary.textContent='Listen to my plan';
+  by('discard-highlights').textContent='Discard plan';
+  highlightNote.textContent='Edit your plan before approving. Nothing has been saved or scheduled.';
+  highlightText.focus();
+ });
+ function contextFor(topic,matches){
+  const group=new Set(topic.sources);
+  const related=matches.filter(other=>other!==topic&&other.target)
+   .map(other=>({name:other.name,count:other.sources.filter(i=>group.has(i)).length}))
+   .filter(other=>other.count>=2).sort((a,b)=>b.count-a.count);
+  if(!related.length)return null;
+  const note=document.createElement('p');
+  note.className='related-topics';
+  note.textContent='Also mentioned in these entries · '+related.map(other=>other.name+' ('+other.count+')').join(' · ')+'. Do these ideas feel connected to you?';
+  return note;
+ }
  const insightList=by('insight-list'),insightToggle=by('insight-toggle');
  const comparePhrase=by('compare-phrase'),splitDate=by('compare-date'),compareNote=by('compare-note');
  let insightGeneration=0;
@@ -828,7 +900,7 @@
   return {boundary,before,after:items.length-before};
  }
  function clearInsights(){
-  insightGeneration++;compareNote.textContent='';
+  resetPlan();insightGeneration++;compareNote.textContent='';
   insightList.replaceChildren();insightList.hidden=true;
   insightToggle.textContent='Explore patterns in these entries';
   insightToggle.setAttribute?.('aria-expanded','false');
@@ -868,7 +940,8 @@
    empty.textContent='No repeated topics found here. Try selecting more entries or exploring a different date range.';
    insightList.append(empty);return;
   }
-  for(const {name,question,label,target,sources} of matches){
+  for(const topic of matches){
+   const {name,question,label,target,sources}=topic;
    const card=document.createElement('section'),heading=document.createElement('h3');
    const prompt=document.createElement('p'),dates=new Set(sources.map(i=>items[i].date));
    heading.textContent=name+' · '+sources.length+' of '+items.length+' entries';
@@ -890,6 +963,10 @@
    });
    const dismiss=insightButton('Dismiss',()=>{
     if(!valid())return;
+    if(plan?.name===name){
+     if(!discardPlan())return;
+     resetPlan();
+    }
     card.remove();insightToggle.focus();
    });
    card.append(heading,prompt,source);
@@ -911,21 +988,28 @@
    }
    if(!readOnly)card.append(insightButton('Reflect on this question',()=>{
     if(!valid()||readOnly||story.pending())return;
-    if(!highlightBox.hidden&&!window.confirm('Discard the open highlights and start a new reflection?'))return;
+    if(!highlightBox.hidden&&!window.confirm('Discard the open draft and start a new reflection?'))return;
     if(valid())startReflection('',question);
    }));
+   const context=contextFor(topic,matches);
+   if(context)card.append(context);
+   if(!readOnly)card.append(insightButton('Plan one small step',()=>openPlan(name,valid)));
    card.append(dismiss);insightList.append(card);
   }
  });
  function clearHighlights(){
   if(!stopSummary.hidden)stopReading();
-  summaryStatus.textContent="";
+  planTitle='';
+  listenSummary.textContent='Listen to my summary';
+  by('discard-highlights').textContent='Discard highlights';
+  summaryStatus.textContent='';
   highlightBox.hidden=true;highlightText.value='';highlightNote.textContent='';
   by('highlights').hidden=readOnly;by('suggest-highlights').hidden=readOnly;
  }
  by('suggest-highlights').addEventListener('click',()=>{
   if(!previewSelection||locked||saving||readOnly||!current(epoch)||!highlightBox.hidden)return;
-  stopReading();
+  if(!discardPlan())return;
+  resetPlan();stopReading();
   highlightText.value=highlights(previewItems);
   highlightBox.hidden=false;by('suggest-highlights').hidden=true;
   highlightNote.textContent=highlightText.value?'Check the wording and dates. Nothing has been saved.':'No excerpts found. Write your own reflection below.';
@@ -939,7 +1023,7 @@
  function startReflection(text,question=''){
   if(!previewSelection||locked||readOnly||!current(epoch))return;
   if(uncertain){closeReport();status.textContent='Tap Save again to check the earlier attempt first.';return;}
-  if(changes!==clean&&!window.confirm('Discard the unsaved changes in your previous draft?'))return;
+  if(!discardPlan()||changes!==clean&&!window.confirm('Discard the unsaved changes in your previous draft?'))return;
   const prompt=question||by(monthly?'monthly-prompt':'review-prompt').value;
   const reviewKind=question?'free':monthly?'monthly':'weekly';
   closeReport(false);resetEditor();
@@ -947,11 +1031,11 @@
   by('entry-kind').value=reviewKind;by('entry-title').value=prompt;
   by('entry-text').value=text;
   changes++;draftState();by('entry-text').focus();
-  status.textContent=text?'Your edited highlights are in a new draft. Choose Save privately to keep them.':'Write in your own words. Save when you are ready.';
+  status.textContent=text?'Your words are in a new draft. Choose Save privately to keep them.':'Write in your own words. Save when you are ready.';
  }
  by('write-review').addEventListener('click',()=>{
   if(saving||story.pending())return;
-  if(!highlightBox.hidden&&!window.confirm('Discard these highlights and start with a blank reflection?'))return;
+  if(!highlightBox.hidden&&!window.confirm('Discard this open draft and start with a blank reflection?'))return;
   startReflection('');
  });
  function closeReport(focus=true){
@@ -1019,7 +1103,7 @@
    if(adopting){
     if(readOnly){closeReport();return;}
     if(approved!==highlightText.value){highlightNote.textContent='Your words changed. Review and approve them again.';return;}
-    startReflection(approved.trim());return;
+    startReflection(approved.trim(),planTitle);return;
    }
    if(exporting){
     downloadEntries(previewItems.slice().reverse(),format,true);
