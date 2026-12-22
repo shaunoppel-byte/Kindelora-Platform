@@ -125,3 +125,8 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #growth-plan label{display:block;margin:.75rem 0 .35rem}
 #growth-plan textarea::placeholder{color:#b9cfca;opacity:1}
 #growth-note,.related-topics{color:#f9deb1}
+
+#timeline-bar{border:1px solid #d3b87577;border-radius:1rem;background:#092d28;padding:1rem;margin:1rem 0;overflow-wrap:anywhere}
+#timeline-bar h3{font:1.4rem Georgia,serif;margin:0;color:#f9deb1}
+#progress-source,#progress-hint,.entry .progress-label{color:#f9deb1;overflow-wrap:anywhere;line-height:1.55}
+#progress-source:empty,#progress-hint:empty,#timeline-bar[hidden]{display:none}
