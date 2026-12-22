@@ -96,3 +96,12 @@ a{color:inherit}button,input,textarea,select{font:inherit}.shell{max-width:1120p
 #journal-shell[data-focus="on"] .grid{grid-template-columns:minmax(0,1fr)}
 #journal-shell[data-focus="on"] textarea{min-height:50svh;font:1.15rem/1.7 Georgia,serif}
 #writing-focus[aria-pressed="true"]{background:#f3d59b;color:#092720}
+
+#story[hidden],#story [hidden]{display:none!important}
+#story{margin:1rem 0;padding:1rem;border:1px solid #d3b87566;border-radius:18px;background:#092d28}
+#story summary{cursor:pointer;color:#f1d59b;font:1.4rem Georgia,serif;padding:.6rem 0}
+#story audio{display:block;width:100%;margin:1rem 0}
+#story input[type=checkbox]{width:1.25rem;height:1.25rem;vertical-align:middle}
+#story textarea{width:100%;min-height:9rem}
+#story summary:focus-visible{outline:3px solid #f1d59b;outline-offset:4px}
+@media print{#story{display:none!important}}

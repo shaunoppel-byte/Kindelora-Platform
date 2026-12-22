@@ -144,7 +144,7 @@ import {onRequestGet as entitlement} from '../functions/api/member/entitlement.j
 
 // Exercise the shipped script with synthetic DOM events and real handler responses.
 // Model browser requests without an Origin header on GET. No network or D1 account.
-async function screen(t){
+async function screen(t,voicePreview=false){
  const {sql,envFor}=fixture();t.after(()=>sql.close());
  const {env,cookie}=await envFor();
  const html=readFileSync(new URL('../wellbeing/reflect-journal.html',import.meta.url),'utf8');
@@ -166,7 +166,11 @@ async function screen(t){
  };
  by('entry-form').reset();
  const document={...element(),hidden:false,getElementById:by,createElement:element,querySelector:element};
- const window=element(),calls=[],control={};
+  const window=element(),calls=[],control={};
+ if(voicePreview){
+  window.location={origin:"https://1234abcd.kindelora.pages.dev"};
+  document.featurePolicy={allowsFeature:name=>name==="microphone"};
+ }
  async function fetch(path,opts){
   const method=opts.method||'GET';
   const headers=new Headers(opts.headers);
@@ -1746,4 +1750,121 @@ test('installing journal tables does not release any production route',async t=>
  assert.equal((await call(vaultGet,'GET','vault',{origin:'https://example.invalid'})).status,403);
  delete env.REFLECT_JOURNAL_RELEASE_APPROVED;
  assert.equal((await call(vaultGet,'GET','vault')).status,403);
+});
+
+test('microphone exception is restricted to opt-in synthetic journal HTML',async()=>{
+ const env={DB:{},REFLECT_PREVIEW_MODE:'synthetic-only',REFLECT_VOICE_PREVIEW:'synthetic-only'};
+ const preview='https://1234abcd.kindelora.pages.dev/wellbeing/reflect-journal';
+ const check=async(url,config)=>{
+  const response=await middleware({request:new Request(url),env:config,next:()=>new Response('',{headers:{
+   'content-type':'text/html','content-security-policy':"default-src 'self'",
+   'permissions-policy':'camera=(), microphone=(), payment=()'
+  }})});
+  return response.headers;
+ };
+ const enabled=await check(preview,env);
+ assert.equal(enabled.get('permissions-policy'),'camera=(), microphone=(self), payment=()');
+ assert.match(enabled.get('content-security-policy'),/media-src blob:/);
+ assert.match(enabled.get('cache-control'),/no-store/);
+ for(const [url,cfg] of [[preview.replace('1234abcd.',''),env],[preview+'/other',env],
+  [preview,{...env,REFLECT_VOICE_PREVIEW:undefined}],[preview,{...env,REPORT_INTAKE_DB:{}}],
+  [preview,{...env,PAYFAST_SANDBOX_DB:{}}],[preview.replace('1234abcd','branch'),env]]){
+  assert.match((await check(url,cfg)).get('permissions-policy'),/microphone=\(\)/);
+ }
+});
+
+async function voiceFixture(t){
+ const ui=await screen(t,true),{window,by}=ui;
+ const events={requests:0,stops:0};
+ const track={stop(){events.stops++;}};
+ const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
+ window.navigator={mediaDevices:{getUserMedia:async()=>{events.requests++;return stream;}}};
+ window.setTimeout=fn=>{events.timeout=fn;return 1;};
+ window.clearTimeout=()=>{};
+ window.SpeechRecognition=class{
+  processLocally=false;
+  static async available(opts){assert.equal(opts.processLocally,true);return 'available';}
+  start(input){assert.equal(input,track);assert.equal(this.processLocally,true);events.engine=this;}
+  abort(){}
+  stop(){}
+ };
+ window.MediaRecorder=class{
+  mimeType='audio/webm';
+  start(){this.state='recording';events.recorder=this;}
+  stop(){this.state='inactive';}
+ };
+ Object.assign(by('story-audio'),{pause(){},load(){},removeAttribute(){this.src='';}});
+ await by('create-vault').fire();by('backup-ack').checked=true;
+ await by('backup-ack').fire('change');await by('confirm-vault').fire();
+ assert.equal(by('story').hidden,false);
+ const begin=async()=>{
+  by('story-consent').checked=true;
+  await by('story-consent').fire('change');
+  await by('story-start').fire();
+ };
+ const finish=()=>{
+  events.engine.onresult({results:[{isFinal:true,0:{transcript:'Synthetic take'}}]});
+  events.recorder.ondataavailable({data:new Blob(['sample'])});
+  events.recorder.onstop();events.engine.onend();
+ };
+ return {...ui,events,stream,begin,finish};
+}
+
+test('voice requires consent and installed local support before requesting a microphone',async t=>{
+ const {by,events,window,begin}=await voiceFixture(t);
+ await by('story-start').fire();
+ assert.equal(events.requests,0);
+ window.SpeechRecognition.available=async()=>'downloadable';
+ await begin();
+ assert.equal(events.requests,0);
+ assert.match(by('story-status').textContent,/unavailable/);
+ assert.equal(by('story-consent').checked,false);
+});
+
+test('voice review, corrected local reading, revision approval and normal encrypted save',async t=>{
+ const {by,sql,window,events,calls,begin,finish}=await voiceFixture(t);
+ const spoken=[];
+ window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ window.speechSynthesis={getVoices:()=>[{lang:'en-US',localService:true}],cancel(){},speak:u=>spoken.push(u)};
+ by('entry-text').value='Existing';
+ await begin();
+ assert.equal(events.requests,1);
+ events.timeout();finish();
+ assert.ok(events.stops>0);
+ assert.equal(by('story-text').value,'Synthetic take');
+ assert.match(by('story-audio').src,/^blob:/);
+ await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,0);
+ by('story-text').value='Corrected words';
+ await by('story-text').fire('input');await by('story-listen').fire();
+ assert.equal(spoken[0].text,'Corrected words');
+ await by('story-add').fire();
+ assert.equal(by('entry-text').value,'Existing\n\nCorrected words');
+ assert.equal(by('story-audio').src,'');
+ assert.equal(by('story-text').value,'');
+ by('entry-text').value+=' edited';await by('entry-form').fire('input');
+ window.confirm=()=>false;await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,0);
+ window.confirm=()=>true;await by('entry-form').fire('submit');
+ assert.equal(sql.prepare('select count(*) n from reflect_entries').get().n,1);
+ assert.doesNotMatch(JSON.stringify(calls),/Corrected words|Synthetic take|blob:/);
+});
+
+test('lock stops audio and suppresses late recognition and recorder callbacks',async t=>{
+ const {by,events,begin,finish}=await voiceFixture(t);
+ await begin();await by('lock-vault').fire();finish();
+ assert.ok(events.stops>0);
+ assert.equal(by('story').hidden,true);
+ assert.equal(by('story-text').value,'');
+ assert.equal(by('story-review').hidden,true);
+ assert.equal(by('entry-text').value,'');
+});
+
+test('discard during pending permission immediately stops a late microphone stream',async t=>{
+ const {window,by,events,stream,begin}=await voiceFixture(t);
+ let resolve;
+ window.navigator.mediaDevices.getUserMedia=()=>new Promise(done=>{resolve=done;});
+ const pending=begin();await t.waitFor(()=>assert.ok(resolve));
+ await by('story-discard').fire();resolve(stream);await pending;
+ assert.equal(events.stops,1);assert.equal(events.engine,undefined);
 });

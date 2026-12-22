@@ -77,6 +77,24 @@ export async function onRequest(context) {
       (path === '/api/plus/payfast-live-itn' && context.request.method === 'POST')) {
     return context.next();
   }
+  // Only opt-in, isolated synthetic preview journal pages can request audio.
+  // Preserve the global denial on production, aliases and every other page.
+  if (rawPath === '/wellbeing/reflect-journal' && context.request.method === 'GET' &&
+      /^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(new URL(context.request.url).origin) &&
+      context.env?.REFLECT_PREVIEW_MODE === 'synthetic-only' &&
+      context.env.REFLECT_VOICE_PREVIEW === 'synthetic-only' && context.env.DB &&
+      !context.env.PAYFAST_SANDBOX_DB && !context.env.REPORT_INTAKE_DB) {
+    const response = await context.next();
+    const policy = response.headers.get('content-security-policy');
+    const permissions = response.headers.get('permissions-policy');
+    if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('text/html') ||
+        !policy || /media-src/i.test(policy) || !permissions?.includes('microphone=()')) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Permissions-Policy', permissions.replace('microphone=()', 'microphone=(self)'));
+    headers.set('Content-Security-Policy', policy + '; media-src blob:');
+    headers.set('Cache-Control', 'private, no-store');
+    return new Response(response.body, {status: response.status, headers});
+  }
   if (!protectedPaths.some(re => re.test(path))) return context.next();
   return new Response("KINDELORA PLUS access requires verified membership.", {
     status: 403,
