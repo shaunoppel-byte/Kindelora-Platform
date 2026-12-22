@@ -1868,3 +1868,67 @@ test('discard during pending permission immediately stops a late microphone stre
  await by('story-discard').fire();resolve(stream);await pending;
  assert.equal(events.stops,1);assert.equal(events.engine,undefined);
 });
+
+test('production hides the voice check and ignores even a synthetic click',async t=>{
+ const {by,window}=await screen(t);
+ assert.equal(by('story-support').hidden,true);
+ let probes=0;
+ window.SpeechRecognition=class{static available(){probes++;}};
+ await by('story-check').fire();
+ assert.equal(probes,0);
+ assert.equal(by('story-result').textContent,'');
+});
+
+test('preview checks installed local English support before setup without audio, network or downloads',async t=>{
+ const {by,window,calls,document}=await screen(t,true);
+ const count=calls.length,langs=[];
+ let sideEffects=0;
+ window.navigator={mediaDevices:{getUserMedia(){sideEffects++;}}};
+ window.MediaRecorder=class{constructor(){sideEffects++;}};
+ window.webkitSpeechRecognition=class{
+  processLocally=false;
+  start(){sideEffects++;}
+  static install(){sideEffects++;}
+  static async available({langs:[lang],processLocally}){
+   assert.equal(processLocally,true);langs.push(lang);
+   return lang==='en-GB'?'available':'downloadable';
+  }
+ };
+ assert.equal(by('story-support').hidden,false);
+ await by('story-check').fire();
+ assert.deepEqual(langs,['en-ZA','en-US','en-GB']);
+ assert.match(by('story-result').textContent,/en-GB/);
+ assert.equal(by('story-check').disabled,false);
+ assert.equal(calls.length,count);
+ assert.equal(sideEffects,0);
+ assert.equal(by('journal-panel').hidden,true);
+});
+
+test('uninstalled speech pack never triggers capture or implicit installation',async t=>{
+ const {by,window,events,begin}=await voiceFixture(t);
+ let installs=0;
+ window.SpeechRecognition.install=()=>installs++;
+ window.SpeechRecognition.available=async()=>'downloadable';
+ await by('story-check').fire();
+ assert.match(by('story-result').textContent,/speech pack/);
+ await begin();
+ assert.equal(events.requests,0);
+ assert.equal(installs,0);
+});
+
+test('recognizer without a usable local-only control never starts',async t=>{
+ const {window,events,begin,by}=await voiceFixture(t);
+ window.SpeechRecognition=class{static async available(){return 'available';}};
+ await begin();
+ assert.equal(events.requests,0);
+ assert.match(by('story-status').textContent,/unavailable/);
+});
+
+test('South African English goes first and is used by the actual capture path',async t=>{
+ const {window,events,begin,by}=await voiceFixture(t);
+ window.SpeechRecognition.available=async({langs})=>langs[0]==='en-ZA'?'available':'unavailable';
+ await begin();
+ assert.equal(events.engine.lang,'en-ZA');
+ await by('story-discard').fire();
+ assert.equal(events.stops,1);
+});

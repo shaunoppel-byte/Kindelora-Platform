@@ -869,7 +869,57 @@
   const review=get('review'),audio=get('audio'),words=get('text'),note=get('status');
   const listen=get('listen'),add=get('add');
   const host=window.location?.origin||'';
-  const preview=document.featurePolicy?.allowsFeature?.('microphone')===true&&/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(host);
+  const previewHost=/^https:\/\/[a-f0-9]{8}\.kindelora\.pages\.dev$/.test(host);
+  function microphoneAllowed(){
+   try{
+    const policy=document.permissionsPolicy||document.featurePolicy;
+    return policy?.allowsFeature?.('microphone')===true;
+   }catch{return false;}
+  }
+  const preview=previewHost&&microphoneAllowed();
+  // Capability checks never open a stream, install a language pack or start recognition.
+  async function localEngine(){
+   const unsupported='On-device English transcription is unavailable here. You can still type your entry.';
+   if(!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia)
+    return {message:'This browser cannot record audio here. You can still type your entry.'};
+   const Recognition=[window.SpeechRecognition,window.webkitSpeechRecognition]
+    .find(R=>typeof R==='function'&&typeof R.available==='function');
+   if(!Recognition)return {message:unsupported};
+   const rec=new Recognition();
+   if(!('processLocally' in rec))return {message:unsupported};
+   rec.processLocally=true;
+   if(rec.processLocally!==true)return {message:unsupported};
+   let missing=false,downloading=false;
+   for(const lang of ['en-ZA','en-US','en-GB']){
+    let state;
+    try{state=await Recognition.available({langs:[lang],processLocally:true});}
+    catch{continue;}
+    if(state==='available'){
+     rec.lang=lang;rec.continuous=true;rec.interimResults=false;
+     return {rec};
+    }
+    missing ||= state==='downloadable';
+    downloading ||= state==='downloading';
+   }
+   if(downloading)return {message:'An English speech pack is downloading. Check again when it finishes.'};
+   if(missing)return {message:'On-device English transcription is unavailable until an English speech pack is installed. Nothing was downloaded by REFLECT.'};
+   return {message:unsupported};
+  }
+  const check=get('check'),result=get('result');
+  get('support').hidden=!previewHost;
+  check.addEventListener('click',async()=>{
+   if(!previewHost||check.disabled)return;
+   check.disabled=true;result.textContent='Checking this browser…';
+   try{
+    const {rec,message}=await localEngine();
+    result.textContent=rec
+     ?'On-device English ('+rec.lang+') is available. '+(preview
+       ?'This preview permits a microphone request. Recording still needs your consent and a test account.'
+       :'Microphone access is closed for this preview.')
+     :message;
+   }catch{result.textContent='Could not verify on-device speech. You can still type your entry.';}
+   finally{check.disabled=false;}
+  });
   let take=null,approvedAt=null;
   const writable=()=>preview&&!!key&&!locked&&!readOnly&&!saving&&current(epoch);
   const active=t=>take===t&&t.version===epoch&&writable();
@@ -925,6 +975,7 @@
     if(t.recorder.state==='recording')t.recorder.stop();
    }catch{failure(t);}
    t.stream?.getTracks().forEach(track=>track.stop());
+   t.stream=null;
    finish(t);
   }
   consent.addEventListener('change',()=>{start.disabled=!consent.checked||!!take;});
@@ -937,17 +988,10 @@
    const t=take={version:epoch,chunks:[],bytes:0};
    start.disabled=consent.disabled=true;discard.hidden=false;
    note.textContent='Checking on-device speech support…';
-   const Recognition=window.SpeechRecognition;
-   const unsupported='On-device English transcription is unavailable here. You can still type your entry.';
    try{
-    if(!Recognition?.available||!window.MediaRecorder||!window.navigator?.mediaDevices?.getUserMedia)
-     return failure(t,unsupported);
-    const rec=t.recognition=new Recognition();
-    if(!('processLocally' in rec))return failure(t,unsupported);
-    rec.processLocally=true;
-    rec.lang='en-US';rec.continuous=true;rec.interimResults=false;
-    if(rec.processLocally!==true||await Recognition.available({langs:[rec.lang],processLocally:true})!=='available')
-     return failure(t,unsupported);
+    const {rec,message}=await localEngine();
+    if(!rec)return failure(t,message);
+    t.recognition=rec;
     if(!active(t))return failure(t);
     const vault=await readPrivate('vault');
     if(!active(t))return failure(t);
@@ -964,7 +1008,7 @@
      if(t.bytes>4000000)return failure(t,'Recording too large. Try a shorter take.');
      t.chunks.push(e.data);
     };
-    recorder.onerror=()=>failure(t);
+    recorder.onerror=()=>{if(!t.ready)failure(t);};
     recorder.onstop=()=>{if(active(t)){t.audioDone=true;end(t);finish(t);}};
     rec.onresult=e=>{
      if(!active(t)||t.textDone)return;
@@ -972,10 +1016,11 @@
      if(text.length>20000)return failure(t,'Try a shorter take.');
      words.value=text;
     };
-    rec.onerror=e=>{if(e.error!=='no-speech')failure(t);};
+    rec.onerror=e=>{if(!t.textDone&&e.error!=='no-speech')failure(t);};
     rec.onend=()=>{if(active(t)){t.textDone=true;end(t);finish(t);}};
     track.onended=()=>{if(active(t)&&!t.ending)failure(t);};
     recorder.start(1000);
+    if(rec.processLocally!==true)return failure(t);
     rec.start(track);
     t.timer=window.setTimeout(()=>end(t),60000);
     stop.hidden=false;note.textContent='Recording. Stop when you’re ready.';
