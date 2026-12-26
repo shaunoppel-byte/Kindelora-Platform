@@ -284,10 +284,10 @@
  function setOwnerMode(value){
   readOnly=value===true;
   if(readOnly||locked){focusMode(false);hidePrompt();}
-  if(readOnly&&previewSelection){stopReading();clearRecap();}
+  if(readOnly&&previewSelection){stopReading();clearRecap();resetPlan();}
   story.sync();
   form.hidden=!key||readOnly;
-  by('owner-notice').hidden=!readOnly;
+  by('owner-notice').hidden=!readOnly;by('review-history').hidden=readOnly;
  }
  function lock(message='Journal locked.'){
   epoch++;
@@ -938,15 +938,15 @@
  function discardPlan(){
   return !plan||!fields.some(field=>field.value.trim())||window.confirm('Discard your unfinished plan?');
  }
- function openPlan(name,valid){
+ function openPlan(name,valid,historyQuestion){
   if(!valid()||readOnly||!discardPlan())return;
   if(!highlightBox.hidden&&!window.confirm('Replace the open draft with a new plan? Unsaved edits will be cleared.'))return;
   if(!valid())return;
   stopReading();clearHighlights();resetPlan();
   const [question,example]=guides.get(name);
-  plan={valid,name};
+  plan={valid,name,history:!!historyQuestion};
   by('growth-heading').textContent=name==='Your phrase'?'My next step':'My next step · '+name;
-  by('growth-question').textContent=question;
+  by('growth-question').textContent=historyQuestion||question;
   fields[1].placeholder=example;
   coach.hidden=false;fields[0].focus();
  }
@@ -1004,7 +1004,8 @@
   return {boundary,before,after:items.length-before};
  }
  function clearInsights(){
-  resetPlan();insightGeneration++;compareNote.textContent='';
+  if(!plan?.history||!historySession)resetPlan();
+  insightGeneration++;compareNote.textContent='';
   insightList.replaceChildren();insightList.hidden=true;
   insightToggle.textContent='Explore patterns in these entries';
   insightToggle.setAttribute?.('aria-expanded','false');
@@ -1115,7 +1116,7 @@
    const explore=insightButton('Explore '+label,()=>visitExperience(label,target,valid));
    const dismiss=insightButton('Dismiss',()=>{
     if(!valid())return;
-    if(plan?.name===name){
+    if(plan?.name===name&&!plan.history){
      if(!discardPlan())return;
      resetPlan();
     }
@@ -1185,7 +1186,153 @@
  const recapBox=by('recap-box'),recapText=by('recap-text'),recapNote=by('recap-note');
  const recapButton=by('build-recap'),recapFiles=by('recap-file'),recapDetails=by('recap-details');
  let recap=null;
+ // The review already contains a verified snapshot. Restrict all evidence
+ // to that snapshot, including when the library has other linked records.
+ const historyPanel=by('history-panel'),historyToggle=by('history-toggle');
+ const historyBody=by('history-body'),earlierMonth=by('earlier-month'),laterMonth=by('later-month');
+ let historySession=null;
+ function clearHistory(){
+  historySession=null;
+  historyPanel.hidden=true;historyToggle.hidden=readOnly;
+  historyToggle.textContent='Look back over time';
+  historyToggle.setAttribute?.('aria-expanded','false');
+  historyBody.replaceChildren();earlierMonth.replaceChildren();laterMonth.replaceChildren();
+  by('history-scope').textContent='';by('history-message').textContent='';
+ }
+ function monthLabel(month){
+  return new Date(month+'-01T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ }
+ function historyLine(tag,words){
+  const node=document.createElement(tag);node.textContent=words;return node;
+ }
+ function openHistory(){
+  if(!previewSelection||locked||saving||readOnly||!current(epoch))return;
+  const items=previewItems.slice().reverse(),months=new Map(),milestones=[];
+  items.forEach((item,index)=>{
+   const month=item.date.slice(0,7);
+   if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return;
+   if(!months.has(month))months.set(month,{days:new Set(),hits:new Map()});
+   const bucket=months.get(month);
+   bucket.days.add(item.date);
+   if(item.kind==='small-victory'||item.progress?.outcome==='completed')milestones.push(index);
+   for(const [name,pattern] of topics){
+    if(!pattern.test(item.title)&&!pattern.test(item.text))continue;
+    if(!bucket.hits.has(name))bucket.hits.set(name,{days:new Set(),indices:[]});
+    const hit=bucket.hits.get(name);hit.days.add(item.date);hit.indices.push(index);
+   }
+  });
+  const keys=[...months.keys()].sort();
+  if(!keys.length)return;
+  for(const select of [earlierMonth,laterMonth]){
+   select.replaceChildren();
+   for(const key of keys){
+    const option=historyLine('option',monthLabel(key));option.value=key;select.append(option);
+   }
+  }
+  earlierMonth.value=keys.at(-2)||keys[0];laterMonth.value=keys.at(-1);
+  by('history-periods').hidden=keys.length<2;
+  historySession={items,months,milestones,selection:previewSelection,version:epoch};
+  by('history-scope').textContent=items.length+(items.length===1?' selected entry':' selected entries')+' · '+
+   keys.length+(keys.length===1?' month':' months')+' · '+items[0].date+' to '+items.at(-1).date+
+   (unreadable?' · Unreadable entries are excluded.':'');
+  historyToggle.textContent='Close my history';historyToggle.setAttribute?.('aria-expanded','true');
+  historyPanel.hidden=false;drawHistory();by('history-scope').focus();
+ }
+ function drawHistory(){
+  const session=historySession;
+  if(!session||locked||readOnly||saving||!current(session.version))return;
+  const {items,months,milestones,selection,version}=session;
+  const render=session.render={};
+  const valid=()=>session===historySession&&render===session.render&&previewSelection===selection&&
+   current(version)&&!locked&&!readOnly&&!saving;
+  const a=earlierMonth.value,b=laterMonth.value;
+  session.a=a;session.b=b;
+  historyBody.replaceChildren();
+  const note=by('history-message');
+  if(months.size>1&&a>=b){
+   note.textContent='Choose an earlier month that comes before the later month.';return;
+  }
+  function sources(label,indices){
+   let cursor=0;
+   const caption=()=>label+' '+(cursor+1)+' of '+indices.length+' · '+items[indices[cursor]].date;
+   const button=insightButton(caption(),()=>{
+    if(!valid())return;
+    const i=indices[cursor];showPage(i);
+    const title=pages[i][0];title.tabIndex=-1;title.focus();
+    cursor=(cursor+1)%indices.length;button.textContent=caption();
+   });
+   return button;
+  }
+  const wins=historyLine('section','');
+  wins.append(historyLine('h3','Milestones in this review'));
+  if(milestones.length){
+   wins.append(historyLine('p',milestones.length+(milestones.length===1?' entry':' entries')+
+    ' marked as a small victory or a completed step. What helped you get there?'),sources('Revisit milestone',milestones));
+  }else wins.append(historyLine('p','Mark an entry as a small victory or a check-in as completed to see it here.'));
+  historyBody.append(wins);
+  if(months.size>2){
+   const timeline=historyLine('details','');
+   timeline.className='search-options';
+   timeline.append(historyLine('summary','See all '+months.size+' months with entries'));
+   for(const [month,bucket] of months){
+    const line=historyLine('p',monthLabel(month)+' · '+bucket.days.size+
+     (bucket.days.size===1?' writing day':' writing days'));
+    const labels=[...bucket.hits].map(([name,hit])=>name+' ('+hit.days.size+')');
+    timeline.append(line,historyLine('p',labels.length?'Days with mentions · '+labels.join(' · '):'No matching themes'));
+   }
+   historyBody.append(timeline);
+  }
+  if(months.size===1){
+   note.textContent='Choose entries from at least two months to compare them.';return;
+  }
+  const left=months.get(a),right=months.get(b);
+  note.textContent='Each writing day counts once per theme. Months can be partial. Changes in wording may have many explanations.';
+  let found=false;
+  for(const [name] of topics){
+   const first=left.hits.get(name),last=right.hits.get(name);
+   if(!first&&!last)continue;
+   found=true;
+   const x=first?.days.size||0,y=last?.days.size||0;
+   const delta=y*left.days.size-x*right.days.size;
+   const sparse=Math.min(left.days.size,right.days.size)<3||x+y<2;
+   const summary=sparse?'A limited sample':!x?'Only in the later month':!y?'Only in the earlier month':
+    delta>0?'A larger share of writing days':delta<0?'A smaller share of writing days':'The same share of writing days';
+   const question=sparse?guides.get(name)[0]:!x?'What brought this into your writing, and would you like to make room for it?':
+    !y||delta<0?'Is this still a priority for you, even if you wrote about it less often?':
+    delta>0?'What made you return to this topic? What would you like to do next?':
+    'What, if anything, has changed in the way you think about this?';
+   const card=historyLine('section','');
+   card.append(historyLine('h3',name+' · '+summary));
+   for(const [key,group,hit,n] of [[a,left,first,x],[b,right,last,y]]){
+    const line=historyLine('p',monthLabel(key)+' · '+n+' of '+group.days.size+
+     (group.days.size===1?' writing day':' writing days'));
+    line.className='period-comparison';card.append(line);
+    if(hit)card.append(sources('Read match',hit.indices));
+   }
+   const journey=name==='Rest'?'Rest and unwind':name==='Quiet moments'?'A little calm':'A little encouragement';
+   card.append(historyLine('p',question),
+    insightButton('Plan a step · '+name,()=>openPlan(name,valid,question)),
+    historyLine('p','If this fits, try “'+journey+'” in Guided journeys.'),
+    insightButton('Explore guided journeys',()=>visitExperience('Guided journeys','guided-journeys',valid)));
+   historyBody.append(card);
+  }
+  if(!found)historyBody.append(historyLine('p','No matching themes in these months. You can explore your own phrase below.'));
+ }
+ function changeHistory(close){
+  const session=historySession;
+  if(!session)return;
+  if(saving||locked||readOnly||(plan?.history&&!discardPlan())){
+   earlierMonth.value=session.a;laterMonth.value=session.b;return;
+  }
+  if(plan?.history)resetPlan();
+  if(close){clearHistory();historyToggle.focus();return;}
+  drawHistory();
+ }
+ historyToggle.addEventListener('click',()=>historySession?changeHistory(true):openHistory());
+ for(const select of [earlierMonth,laterMonth])select.addEventListener('change',()=>changeHistory(false));
+ by('review-history').addEventListener('click',()=>prepareReport('history','all'));
  function clearRecap(){
+  clearHistory();
   by('recap-phrases').replaceChildren();by('recap-phrases').hidden=true;
   by('find-phrases').setAttribute?.('aria-expanded','false');
   by('recap-panel').hidden=readOnly;
@@ -1411,7 +1558,7 @@
      status.textContent='Your filters changed. Choose entries to review.';return;
     }
     if(!visible.length){
-     status.textContent=unreadable?'No readable entries for this period.':range==='week'?'No entries in the last seven days.':'No entries yet this month.';
+     status.textContent=unreadable?'No readable entries for this period.':range==='all'?'Save a reflection to start your history.':range==='week'?'No entries in the last seven days.':'No entries yet this month.';
      return;
     }
     for(const item of visible){chosen.set(item.entryId,item.revision);requested.set(item.entryId,item.revision);}
@@ -1476,6 +1623,7 @@
    shell.hidden=true;
    preview.hidden=false;
    by('back-library').focus();
+   if(output==='history'&&!readOnly){saving=false;openHistory();}
   }catch{
    if(current(version)){
     closeReport();

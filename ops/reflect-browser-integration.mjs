@@ -196,6 +196,13 @@ async function journey(browser,width,metadata){
   await mp3.delete();
   await el('back-library').click();
   assert.equal(await el('recap-text').textContent(),'');
+  await el('review-history').click();
+  await el('history-message').filter({hasText:'at least two months'}).waitFor();
+  assert.ok(await el('history-periods').isHidden());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await el('history-toggle').click();
+  assert.ok(await el('history-panel').isHidden());
+  await el('back-library').click();
   // Simulate lifecycle events. This is not a physical device attestation.
   await el('entry-text').fill(marker+' pause');
   await page.evaluate(()=>document.dispatchEvent(new Event('freeze')));
