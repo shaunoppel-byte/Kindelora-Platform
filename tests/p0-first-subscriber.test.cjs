@@ -45,15 +45,15 @@ test('SEREN sample provides accessible text even without JavaScript',()=>{
 
 function sampleHarness(){
  const vm=require('node:vm');let resolve,reject,timeout,error,options,cleared=false;
- const status={textContent:''},player={hidden:true,addEventListener(n,fn){assert.equal(n,'error');error=fn;},removeAttribute(n){assert.equal(n,'src');delete this.src;}};
+ const listeners={};const button={hidden:true,addEventListener(n,fn){listeners[n]=fn;}};const status={textContent:'',insertAdjacentElement(position,element){assert.equal(position,'afterend');assert.equal(element,button);}},player={hidden:true,pause(){},addEventListener(n,fn){assert.ok(['error','playing','ended'].includes(n));listeners[n]=fn;if(n==='error')error=fn;},removeAttribute(n){assert.equal(n,'src');delete this.src;}};
  vm.runInNewContext(read('assets/js/seren-public-sample.js'),{
-  document:{getElementById(id){return id==='sample-player'?player:status;}},
+  document:{getElementById(id){return id==='sample-player'?player:status;},createElement(tag){assert.equal(tag,'button');return button;}},
   AbortController,
   setTimeout(fn,ms){assert.equal(ms,8000);timeout=fn;return 1;},
   clearTimeout(id){assert.equal(id,1);cleared=true;},
   fetch(url,opt){assert.equal(url,'/api/public/seren-sample');options=opt;return new Promise((ok,fail)=>{resolve=ok;reject=fail;});}
  });
- return {status,player,options,resolve,reject,timeout,error,cleared:()=>cleared};
+ return {status,player,button,listeners,get options(){return options;},resolve:(v)=>resolve(v),reject:(v)=>reject(v),timeout:()=>timeout(),error,cleared:()=>cleared};
 }
 const settleSample=()=>new Promise(resolve=>setImmediate(resolve));
 const sampleResponse=(ok=true,type='audio/mpeg')=>({ok,headers:{get:()=>type}});
@@ -76,4 +76,10 @@ test('SEREN bad status, invalid content type and network rejection stay fail-clo
   if(mode==='network')h.reject(Error('offline'));else h.resolve(sampleResponse(mode!=='status',mode==='type'?'text/html':'audio/mpeg'));
   await settleSample();assert.equal(h.cleared(),true);assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);assert.match(h.status.textContent,/quiet text reflection/);
  }
+});
+
+test('SEREN retry recovers after failure and announces playback and completion',async()=>{
+ const h=sampleHarness();h.reject(Error('offline'));await settleSample();assert.equal(h.button.hidden,false);assert.equal(h.button.disabled,false);
+ const retry=h.listeners.click();assert.equal(h.button.disabled,true);h.resolve(sampleResponse());await retry;assert.equal(h.player.hidden,false);assert.equal(h.button.hidden,true);
+ h.listeners.playing();assert.match(h.status.textContent,/Playing/);h.listeners.ended();assert.match(h.status.textContent,/complete/);
 });
