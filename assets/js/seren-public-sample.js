@@ -9,12 +9,12 @@ let generation=0,controller,timer,state='idle';
 function unavailable(){
  state='unavailable';clearTimeout(timer);controller?.abort();
  player.pause();player.hidden=true;player.removeAttribute('src');
- status.textContent='Audio is not available right now. You can retry or enjoy the text reflection below.';
+ status.textContent='Audio is not available right now. You can retry or enjoy the quiet text reflection below.';
  retry.hidden=false;retry.disabled=false;
 }
 async function check(){
  const attempt=++generation;
- controller?.abort();clearTimeout(timer);
+ controller?.abort();if(timer!==undefined)clearTimeout(timer);
  controller=new AbortController();state='checking';
  retry.disabled=true;player.hidden=true;
  status.textContent='Checking audio availability…';
