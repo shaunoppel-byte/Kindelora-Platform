@@ -2,7 +2,7 @@
 const d=document,n=navigator,section=d.getElementById('new-year-reflection');
 if(!section)return;
 const get=id=>d.getElementById('guest-monday-'+id);
-const url="https://kindelora.pages.dev/motivational-monday.html#new-year-reflection",title="A New Chapter Awaits… | KINDELORA Motivational Monday";
+const url="https://kindelora.pages.dev/motivational-monday.html#new-year-reflection",title=(section.querySelector?.('h2')?.textContent?.trim()||'KINDELORA')+" | Motivational Monday";
 const share=get('share'),copy=get('copy'),ss=get('share-status');
 if(typeof n.share==='function'){share.hidden=false;share.addEventListener('click',async()=>{try{await n.share({title,url});ss.textContent='Reflection shared.';}catch(e){if(e.name!=='AbortError')ss.textContent='Sharing unavailable. Use WhatsApp or copy the direct link.';}});}
 if(n.clipboard&&typeof n.clipboard.writeText==='function'){copy.hidden=false;copy.addEventListener('click',async()=>{try{await n.clipboard.writeText(url);ss.textContent='Reflection link copied.';}catch{ss.textContent='Copy unavailable. Use the direct link below.';}});}
