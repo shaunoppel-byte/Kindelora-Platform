@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict');const data=require('../editorial/podcasts/conversations-week-one.json'),calendar=require('../editorial/podcasts/conversations-calendar.json');
+test('week one matches calendar and remains unpublished',()=>{assert.equal(data.publicationAllowed,false);assert.deepEqual(data.episodes.map(e=>e.title),calendar.calendar[0].days.map(d=>d.title));for(const e of data.episodes){assert.equal(e.recordingStatus,'not-recorded');assert.equal(e.rightsVerified,false);assert.ok(e.script.length>500);}});
