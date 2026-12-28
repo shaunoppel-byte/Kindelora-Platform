@@ -1,0 +1,32 @@
+/* Scoped premium LISTEN experience; no external assets or dependencies. */
+.listen-premium{--gold:#e8c98e;--ink:#fff5e7;--panel:#30223e;background:#1c1528;color:var(--ink)}
+.listen-premium .hero{display:block;max-width:1120px;margin:auto;padding:20px 20px 48px}
+.listen-premium .hero>div{max-width:none;min-width:0}
+.listen-premium .listen-banner{padding:clamp(24px,6vw,72px);min-height:320px;border-radius:26px;background:linear-gradient(90deg,rgba(24,15,37,.94),rgba(24,15,37,.48)),url('/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png') center/cover;border:1px solid #80694e;display:flex;flex-direction:column;justify-content:center}
+.listen-premium .listen-banner h1{font-size:clamp(2rem,6vw,4rem);line-height:1.05;margin:.3em 0}
+.listen-premium .listen-banner h2{font-size:clamp(1.3rem,3vw,2rem);margin:.3em 0}
+.listen-premium .listen-banner p{max-width:45ch}
+.listen-premium nav[aria-label="LISTEN formats"]{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.listen-premium nav a,.listen-premium .listen-plus,.listen-premium button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border:1px solid #a68b66;border-radius:999px;background:#30223e;color:var(--ink);font:inherit;text-decoration:none}
+.listen-premium nav a:first-child,.listen-premium .listen-plus{background:var(--gold);color:#24182e;font-weight:700}
+.listen-premium .listen-intro,.listen-premium .listen-feature,.listen-premium .listen-series,.listen-premium #reviewed-podcast-list article{margin:18px 0;padding:20px;border:1px solid #6c5677;border-radius:20px;background:linear-gradient(145deg,#382746,#251c34)}
+.listen-premium .listen-feature{border-color:#a68b66}
+.listen-premium .listen-feature h3{font-size:clamp(1.6rem,4vw,2.4rem);margin:.3em 0}
+.listen-premium audio{width:100%;margin:12px 0;accent-color:var(--gold)}
+.listen-premium #listen-discovery:not([hidden]){display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin:20px 0}
+.listen-premium #listen-discovery label,.listen-premium #listen-results{grid-column:1/-1}
+.listen-premium #listen-search{width:100%;min-width:0;box-sizing:border-box;min-height:48px;border:1px solid #a68b66;border-radius:14px;padding:12px;background:#21182e;color:var(--ink);font:inherit}
+.listen-premium #listen-search::placeholder{color:#c8b9cf}
+.listen-premium .listen-series>summary{cursor:pointer;min-height:80px;padding:14px 14px 14px 100px;border-radius:14px;background:linear-gradient(90deg,transparent,#30223e 95%),url('/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png') left center/cover;list-style-position:inside}
+.listen-premium .listen-series:nth-of-type(3)>summary{background-position:center 25%}
+.listen-premium .listen-series:nth-of-type(4)>summary{background-position:center 70%}
+.listen-premium .listen-series:nth-of-type(5)>summary{background-position:right center}
+.listen-premium .listen-series-title{font-size:1.3rem;font-weight:700}
+.listen-premium .listen-series-meta{display:block;color:var(--gold);font-size:.85rem;margin-top:6px}
+.listen-premium .listen-series ol{padding-left:22px}
+.listen-premium .listen-series li{padding:8px 0;border-bottom:1px solid #604b6b}
+.listen-premium .listen-series li summary,.listen-premium .listen-intro summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--gold)}
+.listen-premium :focus-visible{outline:3px solid var(--gold);outline-offset:4px}
+.listen-premium [hidden]{display:none!important}
+@media(max-width:480px){.listen-premium .hero{padding:12px 14px 32px}.listen-premium .listen-banner{padding:24px;min-height:280px}.listen-premium .listen-series{padding:12px}.listen-premium .listen-series>summary{padding-left:20px;background-image:linear-gradient(90deg,#30223ee8,#30223e99),url('/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png')}.listen-premium #listen-discovery:not([hidden]){grid-template-columns:1fr}.listen-premium #listen-discovery button{justify-self:start}}
+@media(prefers-reduced-motion:reduce){.listen-premium *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
