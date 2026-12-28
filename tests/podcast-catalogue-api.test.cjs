@@ -1,0 +1,4 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+test('public podcast endpoint exposes empty reviewed catalogue and no cache',async()=>{const {catalogueResponse:f}=await import('../functions/api/public/podcast-catalogue.js');const r=f(new Request('https://example.test/api/public/podcast-catalogue'));assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{episodes:[]});});
+test('public podcast endpoint rejects query and writes and supports HEAD',async()=>{const {catalogueResponse:f}=await import('../functions/api/public/podcast-catalogue.js');assert.equal(f(new Request('https://example.test/?id=private')).status,400);assert.equal(f(new Request('https://example.test/',{method:'POST'})).status,405);assert.equal(await f(new Request('https://example.test/',{method:'HEAD'})).text(),'');});
