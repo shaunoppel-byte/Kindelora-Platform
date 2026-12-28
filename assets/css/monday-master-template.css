@@ -1,0 +1,18 @@
+/* Shared editorial card controls: guest and archive editions. */
+.monday-tools{margin:24px auto 8px;max-width:74ch;padding:clamp(16px,3vw,26px);border:1px solid #c6a56b;border-radius:20px;background:radial-gradient(ellipse at top right,#57345d,#281333 75%);color:#fff3df;box-shadow:0 8px 24px #29133322}
+.monday-tools .monday-tool-title{font:600 clamp(1.2rem,3vw,1.5rem)/1.3 Georgia,serif;color:#ffe2a2;margin:0 0 6px}
+.monday-tools p{font-size:.9rem;line-height:1.55;margin:6px 0 12px;color:#f0ddeb}
+.monday-tools .monday-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.monday-tools .monday-controls button,.monday-tools .monday-controls a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 14px;border:1px solid #b89465;border-radius:24px;background:#43234e;color:#ffe2a2;font:600 .85rem/1.3 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.monday-tools .monday-controls [hidden],.monday-tools [hidden]{display:none!important}
+.monday-tools .monday-controls :focus-visible{outline:3px solid #ffe2a2;outline-offset:3px}
+.monday-tools .monday-controls button:disabled{opacity:.6;cursor:default}
+.monday-tools .monday-controls .monday-primary{background:#efd099;color:#32163e}
+.monday-tools .monday-share-group{border-top:1px solid #b8946566;padding-top:16px;margin-top:16px}
+.monday-tools .monday-share-group .monday-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px}
+.monday-tools .monday-share-group .monday-controls>*{flex-direction:column;border:0;background:transparent;padding:4px;min-width:0;text-align:center}
+.monday-tools .monday-share-group .monday-controls .tool-icon{display:grid;place-items:center;width:44px;height:44px;border:1px solid #b89465;border-radius:50%;font-size:1.15rem}
+.monday-tools [role=status]:empty{display:none}
+.monday-tools audio{width:100%;min-height:44px}
+.monday-tools .monday-direct{font-size:.8rem;color:#ffe2a2}
+@media(forced-colors:active){.monday-tools,.monday-tools .monday-controls>*{border:1px solid CanvasText}}
