@@ -16,3 +16,6 @@
 .monday-tools audio{width:100%;min-height:44px}
 .monday-tools .monday-direct{font-size:.8rem;color:#ffe2a2}
 @media(forced-colors:active){.monday-tools,.monday-tools :is(.monday-controls,.message-actions)>*{border:1px solid CanvasText}}
+
+/* Premium shared listening surface and vector sharing controls. */
+.monday-tools .monday-listen-heading{display:flex;align-items:center;gap:10px}.monday-tools .monday-listen-heading svg{flex:none;color:#efd099}.monday-audio-surface,.monday-tools #monday-player:not([hidden]){background:#ffffff0b;border:1px solid #b8946544;border-radius:14px;padding:14px}.monday-audio-surface strong{color:#ffe2a2;font:600 1rem Georgia,serif}.monday-audio-surface p{margin:5px 0}.monday-tools .monday-share-group .monday-controls{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.monday-tools .monday-share-group .monday-controls>*{font-size:.75rem;overflow-wrap:anywhere}.monday-tools .tool-icon svg{display:block}.monday-link-fallback{font-size:.78rem;color:#ffe2a2;margin-top:8px}.monday-link-fallback summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.monday-tools .monday-share-group{margin-top:12px;padding-top:12px}@media(max-width:350px){.monday-tools .monday-share-group .monday-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
