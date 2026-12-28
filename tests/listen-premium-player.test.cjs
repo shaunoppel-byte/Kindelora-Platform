@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'listen.html'),'utf8'),js=fs.readFileSync(path.join(root,'assets/js/listen-premium-player.js'),'utf8');
+test('player preserves native fallback and uses actual duration',()=>{assert.match(html,/<audio id="sample-player" controls preload="metadata"/);assert.match(js,/Number.isFinite\(duration\)/);assert.match(js,/a\.play\(\)/);assert.match(js,/a\.playbackRate=v/);});
+test('all twenty previews remain',()=>assert.equal((html.match(/<li><details>/g)||[]).length,20));
