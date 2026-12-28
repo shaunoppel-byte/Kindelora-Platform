@@ -1,0 +1,374 @@
+{
+  "status": "editorial-plan",
+  "publicationAllowed": false,
+  "flagship": "KINDELORA CONVERSATIONS",
+  "hosts": {
+    "Alex": "Warm, witty, curious; relatable examples and self-directed humour.",
+    "Sophia": "Compassionate, insightful, playful; respectful challenges and practical perspective.",
+    "SEREN": "Gentle guided reflections; no forced positivity."
+  },
+  "calendar": [
+    {
+      "week": 1,
+      "status": "planned",
+      "days": [
+        {
+          "day": "Monday",
+          "show": "Motivational Monday",
+          "title": "The Monday reset",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ],
+          "companion": "SEREN"
+        },
+        {
+          "day": "Tuesday",
+          "show": "The Power of Positivity",
+          "title": "A kinder inner voice",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Wednesday",
+          "show": "The Champion Within",
+          "title": "Belief before the starting line",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Thursday",
+          "show": "Becoming a Better You",
+          "title": "What matters to you",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Friday",
+          "show": "The Funny Side of Life",
+          "title": "The lost keys Olympics",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Saturday",
+          "show": "Rise Again",
+          "title": "When plans fall apart",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Sunday",
+          "show": "Unwind with SEREN",
+          "title": "Let the day settle",
+          "hosts": [
+            "SEREN"
+          ]
+        }
+      ]
+    },
+    {
+      "week": 2,
+      "status": "planned",
+      "days": [
+        {
+          "day": "Monday",
+          "show": "Motivational Monday",
+          "title": "When motivation takes a day off",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ],
+          "companion": "SEREN"
+        },
+        {
+          "day": "Tuesday",
+          "show": "The Power of Positivity",
+          "title": "Finding what is still good",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Wednesday",
+          "show": "The Champion Within",
+          "title": "Focus on what you control",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Thursday",
+          "show": "Becoming a Better You",
+          "title": "Building a realistic vision",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Friday",
+          "show": "The Funny Side of Life",
+          "title": "The unread email mountain",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Saturday",
+          "show": "Rise Again",
+          "title": "Making room for disappointment",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Sunday",
+          "show": "Unwind with SEREN",
+          "title": "A quiet moment of gratitude",
+          "hosts": [
+            "SEREN"
+          ]
+        }
+      ]
+    },
+    {
+      "week": 3,
+      "status": "planned",
+      "days": [
+        {
+          "day": "Monday",
+          "show": "Motivational Monday",
+          "title": "Small wins count",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ],
+          "companion": "SEREN"
+        },
+        {
+          "day": "Tuesday",
+          "show": "The Power of Positivity",
+          "title": "Gratitude without pretending",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Wednesday",
+          "show": "The Champion Within",
+          "title": "Visualising the process",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Thursday",
+          "show": "Becoming a Better You",
+          "title": "Keeping promises to yourself",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Friday",
+          "show": "The Funny Side of Life",
+          "title": "When your alarm wins",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Saturday",
+          "show": "Rise Again",
+          "title": "Starting small again",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Sunday",
+          "show": "Unwind with SEREN",
+          "title": "Release the unfinished list",
+          "hosts": [
+            "SEREN"
+          ]
+        }
+      ]
+    },
+    {
+      "week": 4,
+      "status": "planned",
+      "days": [
+        {
+          "day": "Monday",
+          "show": "Motivational Monday",
+          "title": "A kinder start",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ],
+          "companion": "SEREN"
+        },
+        {
+          "day": "Tuesday",
+          "show": "The Power of Positivity",
+          "title": "Small habits of hope",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Wednesday",
+          "show": "The Champion Within",
+          "title": "Recovering after a setback",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Thursday",
+          "show": "Becoming a Better You",
+          "title": "Growing through feedback",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Friday",
+          "show": "The Funny Side of Life",
+          "title": "The art of doing nothing",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Saturday",
+          "show": "Rise Again",
+          "title": "Asking for support",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Sunday",
+          "show": "Unwind with SEREN",
+          "title": "Rest without earning it",
+          "hosts": [
+            "SEREN"
+          ]
+        }
+      ]
+    },
+    {
+      "week": 5,
+      "status": "planned",
+      "days": [
+        {
+          "day": "Monday",
+          "show": "Motivational Monday",
+          "title": "Make room for joy",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ],
+          "companion": "SEREN"
+        },
+        {
+          "day": "Tuesday",
+          "show": "The Power of Positivity",
+          "title": "Choosing your next step",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Wednesday",
+          "show": "The Champion Within",
+          "title": "Confidence through practice",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Thursday",
+          "show": "Becoming a Better You",
+          "title": "Celebrating quiet progress",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Friday",
+          "show": "The Funny Side of Life",
+          "title": "Perfectly imperfect plans",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Saturday",
+          "show": "Rise Again",
+          "title": "Recognising your progress",
+          "hosts": [
+            "Alex",
+            "Sophia"
+          ]
+        },
+        {
+          "day": "Sunday",
+          "show": "Unwind with SEREN",
+          "title": "A gentle new beginning",
+          "hosts": [
+            "SEREN"
+          ]
+        }
+      ]
+    }
+  ],
+  "bonusShow": {
+    "title": "Coffee with KINDELORA",
+    "minutes": [
+      3,
+      5
+    ],
+    "cadence": "capacity dependent"
+  },
+  "production": {
+    "source": "original editorial material only",
+    "candidate": "NotebookLM",
+    "rightsVerified": false,
+    "recordingsVerified": false,
+    "additionalSpendAllowed": false,
+    "disclosure": "AI hosts; no invented lived experiences or credentials",
+    "release": "Require rights, audio QA, actual duration, accessibility, and existing release gates"
+  }
+}
