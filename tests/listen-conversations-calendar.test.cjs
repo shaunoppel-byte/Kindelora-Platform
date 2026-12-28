@@ -1,0 +1,3 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..'),cal=JSON.parse(fs.readFileSync(path.join(root,'editorial/podcasts/conversations-calendar.json'),'utf8')),html=fs.readFileSync(path.join(root,'listen.html'),'utf8');
+test('all 35 planned titles appear without publication claims',()=>{assert.equal(cal.publicationAllowed,false);assert.equal(cal.calendar.flatMap(w=>w.days).length,35);for(const d of cal.calendar.flatMap(w=>w.days))assert.ok(html.includes(d.title));assert.ok(html.includes('Recordings and release dates are not yet confirmed.'));});
