@@ -1,0 +1,6 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const record=()=>({id:'discover-kindelora',title:'Discover KINDELORA',access:'guest',voice:'synthetic test',sha256:'a'.repeat(64),bytes:1000,durationSeconds:60,rightsVerified:true,audioQaPassed:true,releaseApproved:true,zeroCostVerified:true,rightsEvidence:'fixture',qaEvidence:'fixture',approvalEvidence:'fixture',capacityEvidence:'fixture',transcript:'fixture',syntheticVoice:true});
+test('empty release manifest exposes nothing',async()=>{const {publicPodcastCatalogue:f}=await import('../wellbeing/podcast-public-catalogue.mjs');assert.deepEqual(f(),[]);});
+test('public projection excludes private evidence and premium records',async()=>{const {publicPodcastCatalogue:f}=await import('../wellbeing/podcast-public-catalogue.mjs');const x=record();assert.deepEqual(f([x,{...x,id:'premium',access:'plus'}]),[{id:x.id,title:x.title,voice:x.voice,durationSeconds:60,syntheticVoice:true}]);});
+test('invalid and duplicate records fail closed',async()=>{const {publicPodcastCatalogue:f}=await import('../wellbeing/podcast-public-catalogue.mjs');const x=record();assert.deepEqual(f([x,x,{...x,id:'bad',rightsVerified:false},null]),[]);assert.deepEqual(f(null),[]);});
