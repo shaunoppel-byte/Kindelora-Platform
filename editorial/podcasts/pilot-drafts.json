@@ -1,0 +1,71 @@
+{
+  "status": "editorial-draft",
+  "publicationAllowed": false,
+  "episodes": [
+    {
+      "id": "discover-kindelora",
+      "title": "Discover KINDELORA",
+      "segments": [
+        "Welcome. Wherever you are today, there is room here for you.",
+        "Think about the last time someone offered you a small kindness. Perhaps they listened without interrupting, or remembered something important to you. Those moments remind us that connection need not be complicated.",
+        "KINDELORA brings together encouragement, guided wellbeing and reflection. You can explore at your own pace. There is no requirement to feel positive all the time.",
+        "Choose one experience that feels useful today. A reflection, a moment of quiet, or a few words of encouragement. You do not have to finish everything.",
+        "Wherever you are, However You Feel, KINDELORA has Absolutely Got You!"
+      ],
+      "voice": "unassigned",
+      "recordingStatus": "not-recorded"
+    },
+    {
+      "id": "a-kinder-inner-voice",
+      "title": "A kinder inner voice",
+      "segments": [
+        "How do you speak to yourself when something goes wrong?",
+        "Imagine missing an important appointment. You might immediately call yourself careless. Yet if a friend made the same mistake, you might ask what happened and help them make another plan.",
+        "Try separating what happened from who you are. Say: I missed an appointment. I can set a reminder and apologise. That is more useful than deciding you are a failure.",
+        "Choose one sentence you often say to yourself. Replace it with a fair observation and one practical action. You can be accountable without being cruel.",
+        "Carry that kinder voice into the next small challenge."
+      ],
+      "voice": "unassigned",
+      "recordingStatus": "not-recorded"
+    },
+    {
+      "id": "belief-before-the-starting-line",
+      "title": "Belief before the starting line",
+      "segments": [
+        "Confidence does not always arrive before we begin.",
+        "Imagine standing on the first tee, aware of the people watching. Instead of trying to guarantee a perfect shot, notice the things you can influence: your stance, your target and your routine.",
+        "A useful performance routine is simple. Pick a target, prepare, commit, and accept the outcome. Repeat it in practice so it becomes familiar under pressure.",
+        "Before your next practice session, choose one process goal. Evaluate how consistently you followed it, not just the final score.",
+        "Give yourself permission to learn while you compete."
+      ],
+      "voice": "unassigned",
+      "recordingStatus": "not-recorded"
+    },
+    {
+      "id": "when-plans-fall-apart",
+      "title": "When plans fall apart",
+      "segments": [
+        "Some days ask more of us than we expected.",
+        "Imagine a project you cared about being cancelled. You may feel disappointed, frustrated or uncertain. Those feelings need not be pushed aside to make progress.",
+        "Separate the facts from the predictions. The plan changed. That does not establish that every future plan will fail. Consider what support or information would help you now.",
+        "Choose one manageable action: speak to someone you trust, write down your options, or give yourself time before making a decision.",
+        "A setback can be difficult without defining the rest of your story."
+      ],
+      "voice": "unassigned",
+      "recordingStatus": "not-recorded"
+    },
+    {
+      "id": "what-matters-to-you",
+      "title": "What matters to you",
+      "segments": [
+        "Growth begins with noticing what matters, not copying someone else's life.",
+        "Imagine a week filled with obligations. At its end, ask which moments felt meaningful. Perhaps a conversation with family, learning a skill, or helping someone.",
+        "Values can guide decisions when goals compete. Choose one value and consider how it could appear in an ordinary day. Connection might mean putting your phone away during dinner.",
+        "Pick one small action for the coming week. Make it specific enough to recognise when you have done it. Review it kindly, without turning it into another demand.",
+        "Your direction matters more than appearing to have everything figured out."
+      ],
+      "voice": "unassigned",
+      "recordingStatus": "not-recorded"
+    }
+  ]
+}
