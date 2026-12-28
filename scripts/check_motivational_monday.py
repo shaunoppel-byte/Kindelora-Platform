@@ -92,6 +92,20 @@ def main():
     check(manifest.get("scope") == "/", "PWA manifest scope must include Monday page", errors)
     for target in ("/icon.svg", "/affirmation-library.html", "/contact.html"):
         check((ROOT / target.lstrip("/")).is_file(), f"Missing local navigation target: {target}", errors)
+    # Shared weekly publication contract: fail closed on layout or link drift.
+    check(page_text.count('class="monday-tools"') == 2, "Guest and archive must share the master controls", errors)
+    for hook in ("guest-monday-listen", "guest-monday-share", "guest-monday-copy", "archive-monday-share", "archive-monday-copy", "archive-monday-share-status"):
+        check(page.ids.count(hook) == 1, f"Missing or duplicate weekly control: {hook}", errors)
+    check(page_text.count('data-archive-share=') == 2, "Archive social controls missing", errors)
+    check("data-monday-guest-edition" in page_text, "Guest edition template marker missing", errors)
+    import re
+    reader = (ROOT / "monday-plus-reader.js").read_text(encoding="utf-8")
+    sharing = (ROOT / "assets/js/monday-archive-sharing.js").read_text(encoding="utf-8")
+    match = re.search(r"const allowed=\[([^\]]+)\]", sharing)
+    allowed = re.findall(r"'(mm-\d{4}-\d{2}-\d{2})'", match.group(1)) if match else []
+    reader_ids = re.findall(r"'(mm-\d{4}-\d{2}-\d{2})':\{title:", reader)
+    check(bool(allowed) and allowed == reader_ids, "Archive sharing editions/default must match protected reader", errors)
+    check("Complimentary · Device narration" in page_text, "Guest device narration must be accurately labelled", errors)
     if errors:
         for error in errors:
             print("FAIL:", error)
