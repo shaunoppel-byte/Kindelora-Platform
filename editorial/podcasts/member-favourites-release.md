@@ -1,0 +1,2 @@
+# Member favourites release gates
+Disabled unless MEMBER_FAVOURITES_ENABLED=true. Apply additive SQL only in isolated synthetic staging first. Verify member ID schema, account deletion, two-account isolation, CSRF, expired sessions, missing schema, quota and concurrent save/remove. No production flag or migration in this PR. Client integration follows verified API and staging. Do not import device favourites without consent. Only 20 public preview IDs are accepted; no journal content, tokens or email stored. Existing auth and billing untouched.
