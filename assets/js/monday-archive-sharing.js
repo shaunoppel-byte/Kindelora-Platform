@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const d=document,n=navigator,section=d.getElementById('weekly-message');if(!section)return;
-const allowed=['mm-2026-12-21','mm-2026-12-07','mm-2026-11-16'];
+const allowed=['mm-2026-12-21','mm-2026-12-07','mm-2026-11-16']; // Must match protected reader; enforced by static release check.
 const requested=new URLSearchParams(location.search).get('edition'),edition=allowed.includes(requested)?requested:allowed[0];
 const url='https://kindelora.pages.dev/motivational-monday.html?edition='+edition+'#weekly-message',title='KINDELORA Motivational Monday';
 const status=d.getElementById('archive-monday-share-status');
