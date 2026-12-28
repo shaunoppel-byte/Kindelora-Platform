@@ -1,0 +1,4 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../assets/js/guest-monday-tools.js'),'utf8');
+test('guest tools tolerate absent section',()=>{vm.runInNewContext(source,{document:{getElementById:()=>null},navigator:{}});});
+test('guest share and copy use only fixed public edition URL',async()=>{const nodes={};const get=id=>nodes[id]??=( {hidden:true,addEventListener(k,f){this[k]=f;}} );let shared,copied;vm.runInNewContext(source,{document:{getElementById:get},navigator:{share:async x=>{shared=x},clipboard:{writeText:async x=>{copied=x}}},window:{}});await get('guest-monday-share').click();await get('guest-monday-copy').click();assert.equal(shared.url,'https://kindelora.pages.dev/motivational-monday.html#new-year-reflection');assert.equal(copied,shared.url);assert.equal(get('guest-monday-listen').hidden,true);});
