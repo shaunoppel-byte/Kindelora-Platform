@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {recordingReady} from '../wellbeing/podcast-recording-intake.mjs';
+const fixture={"id":"synthetic-pilot","key":"podcasts/reviewed/synthetic-pilot.mp3","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","bytes":1000,"durationSeconds":60,"mime":"audio/mpeg","format":"dual-host","originalSourceVerified":true,"commercialRightsVerified":true,"downloadRightsVerified":true,"audioQualityVerified":true,"transcriptVerified":true,"brandArtworkVerified":true,"qrVerified":true,"aiDisclosure":true,"releaseApproved":true,"evidenceRef":"synthetic fixture only"};
+test('synthetic complete record passes shape checks',()=>assert.equal(recordingReady(fixture),true));
+test('every approval flag is mandatory',()=>{for(const k of Object.keys(fixture).filter(k=>fixture[k]===true))assert.equal(recordingReady({...fixture,[k]:false}),false,k);});
+test('reject invalid media and arbitrary storage keys',()=>{for(const patch of [{key:'../private'},{sha256:'bad'},{bytes:0},{durationSeconds:0},{evidenceRef:''},{mime:'text/html'}])assert.equal(recordingReady({...fixture,...patch}),false);});
