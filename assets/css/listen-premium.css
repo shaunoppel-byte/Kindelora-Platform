@@ -30,3 +30,22 @@
 .listen-premium [hidden]{display:none!important}
 @media(max-width:480px){.listen-premium .hero{padding:12px 14px 32px}.listen-premium .listen-banner{padding:24px;min-height:280px}.listen-premium .listen-series{padding:12px}.listen-premium .listen-series>summary{padding-left:20px;background-image:linear-gradient(90deg,#30223ee8,#30223e99),url('/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png')}.listen-premium #listen-discovery:not([hidden]){grid-template-columns:1fr}.listen-premium #listen-discovery button{justify-self:start}}
 @media(prefers-reduced-motion:reduce){.listen-premium *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Refined compact mobile layout and actual media controls. */
+.listen-premium .hero{margin-top:0;padding-top:8px}
+.listen-premium .listen-banner{min-height:240px;background-image:linear-gradient(90deg,rgba(24,15,37,.82),rgba(24,15,37,.35)),url('/assets/Lavender%20Lake%20Sunrise%20Serenity-5.png')}
+.listen-premium .listen-banner nav{gap:8px}
+.listen-premium .listen-banner nav a{padding:8px 12px;font-size:.9rem}
+.listen-premium .listen-player{background:#21182e;border:1px solid #80694e;border-radius:18px;padding:16px;margin:12px 0}
+.listen-premium .listen-native-fallback{display:none}
+.listen-premium .listen-transport{display:flex;align-items:center;justify-content:center;gap:8px}
+.listen-premium #listen-play{background:var(--gold);color:#24182e;font-weight:700;min-width:76px}
+.listen-premium #listen-progress{width:100%;accent-color:var(--gold)}
+.listen-premium #listen-speed{background:#30223e;color:var(--ink);border:1px solid #a68b66;border-radius:8px;padding:8px}
+.listen-premium .listen-voice,.listen-premium #listen-time{color:var(--gold);font-size:.9rem}
+.listen-premium .listen-series>summary{padding:16px;background-image:linear-gradient(125deg,#5b402c,#30223e 70%)}
+.listen-premium .listen-series:nth-of-type(3)>summary{background-image:linear-gradient(125deg,#354a52,#30223e 70%)}
+.listen-premium .listen-series:nth-of-type(4)>summary{background-image:linear-gradient(125deg,#59405d,#30223e 70%)}
+.listen-premium .listen-series:nth-of-type(5)>summary{background-image:linear-gradient(125deg,#405a46,#30223e 70%)}
+.listen-premium .listen-series li{margin:8px 0;padding:8px 12px;border:1px solid #604b6b;border-radius:12px}
+@media(max-width:480px){.listen-premium .listen-banner{min-height:220px;padding:20px}.listen-premium .listen-feature{padding:16px}}
