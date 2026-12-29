@@ -9,6 +9,7 @@ let generation=0,controller,timer,state='idle';
 function unavailable(){
  state='unavailable';clearTimeout(timer);controller?.abort();
  player.pause();player.hidden=true;player.removeAttribute('src');
+ if(typeof player.load==='function')player.load();
  status.textContent='Audio is not available right now. You can retry or enjoy the quiet text reflection below.';
  retry.hidden=false;retry.disabled=false;
 }

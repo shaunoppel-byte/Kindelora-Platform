@@ -45,7 +45,7 @@ test('SEREN sample provides accessible text even without JavaScript',()=>{
 
 function sampleHarness(){
  const vm=require('node:vm');let resolve,reject,timeout,error,options,cleared=false;
- const listeners={};const button={hidden:true,addEventListener(n,fn){listeners[n]=fn;}};const status={textContent:'',insertAdjacentElement(position,element){assert.equal(position,'afterend');assert.equal(element,button);}},player={hidden:true,pause(){},addEventListener(n,fn){assert.ok(['error','playing','ended'].includes(n));listeners[n]=fn;if(n==='error')error=fn;},removeAttribute(n){assert.equal(n,'src');delete this.src;}};
+ const listeners={};const button={hidden:true,addEventListener(n,fn){listeners[n]=fn;}};const status={textContent:'',insertAdjacentElement(position,element){assert.equal(position,'afterend');assert.equal(element,button);}},player={hidden:true,loads:0,load(){assert.equal(this.src,undefined);this.loads++;},pause(){},addEventListener(n,fn){assert.ok(['error','playing','ended'].includes(n));listeners[n]=fn;if(n==='error')error=fn;},removeAttribute(n){assert.equal(n,'src');delete this.src;}};
  vm.runInNewContext(read('assets/js/seren-public-sample.js'),{
   document:{getElementById(id){return id==='sample-player'?player:status;},createElement(tag){assert.equal(tag,'button');return button;}},
   AbortController,
@@ -68,7 +68,7 @@ test('SEREN valid response enables only the public sample; playback errors resto
  const h=sampleHarness();h.resolve(sampleResponse());await settleSample();
  assert.equal(h.cleared(),true);assert.equal(h.player.hidden,false);assert.equal(h.player.src,'/api/public/seren-sample');
  h.timeout();assert.equal(h.player.hidden,false);
- h.error();assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);assert.match(h.status.textContent,/quiet text reflection/);
+ h.error();assert.equal(h.player.loads,1);assert.equal(h.player.hidden,true);assert.equal(h.player.src,undefined);assert.match(h.status.textContent,/quiet text reflection/);
 });
 test('SEREN bad status, invalid content type and network rejection stay fail-closed',async()=>{
  for(const mode of ['status','type','network']){
